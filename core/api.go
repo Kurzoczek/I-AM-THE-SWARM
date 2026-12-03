@@ -86,6 +86,10 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/internal/speed", a.auth(a.handleSpeed))
 	mux.HandleFunc("/internal/model-file", a.auth(a.handleModelFile))
 	a.testRoutes(mux)
+	mux.HandleFunc("/internal/wake-request", a.auth(a.leaderOnly(a.handleWakeRequest)))
+	mux.HandleFunc("/internal/wake-status", a.auth(a.handleWakeStatus))
+	mux.HandleFunc("/api/wake", a.auth(a.leaderOnly(a.handleWakeDecision)))
+	mux.HandleFunc("/api/local/gate", a.localOnly(a.handleGate))
 	mux.HandleFunc("/internal/merge", a.auth(a.leaderOnly(a.handleMerge)))
 	mux.HandleFunc("/internal/file-adopt", a.auth(a.leaderOnly(a.handleFileAdopt)))
 	mux.HandleFunc("/internal/model-source", a.auth(a.leaderOnly(func(w http.ResponseWriter, r *http.Request) {
@@ -109,7 +113,7 @@ func (a *App) routes() http.Handler {
 func (a *App) auth(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cfg := a.cfg.Snapshot()
-		if testBlocked(r) {
+		if testBlocked(r) || (gate.active.Load() && strings.HasPrefix(r.URL.Path, "/internal/")) {
 			httpErr(w, 503, "test: brak sieci")
 			return
 		}
@@ -476,6 +480,9 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 				c.Shares = q.Shares
 			}
 			c.Web = q.Web
+			if q.AutoJoin == "ask" || q.AutoJoin == "auto" || q.AutoJoin == "off" {
+				c.AutoJoin = q.AutoJoin
+			}
 		})
 		cfg := a.cfg.Snapshot()
 		a.self.Name, a.cl.self.Name, a.ag.self.Name = cfg.Name, cfg.Name, cfg.Name

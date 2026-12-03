@@ -4,13 +4,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 
-/** Start roju po uruchomieniu telefonu lub aktualizacji aplikacji (jeśli włączone). */
+/** Po uruchomieniu telefonu / aktualizacji aplikacji: rejestracja „połączono z Wi‑Fi” i dołączanie wg ustawienia. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val auto = context.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).getBoolean("autostart", true)
-        if (!auto) return
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
-            try { SwarmService.start(context) } catch (_: Exception) {}
-        }
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        AutoJoin.register(context)
+        AutoJoin.onTrigger(context, if (intent.action == Intent.ACTION_BOOT_COMPLETED) "boot:" + System.currentTimeMillis() else "update")
     }
 }

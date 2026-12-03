@@ -31,6 +31,7 @@ class SwarmService : Service() {
         const val CHANNEL = "swarm"
         const val NOTIF_ID = 7700
         const val ACTION_STOP = "pl.iamtheswarm.app.STOP"
+        const val ACTION_JOIN = "pl.iamtheswarm.app.JOIN" // „Dołącz” w powiadomieniu
         const val PORT = 7700
 
         @Volatile var running = false
@@ -91,6 +92,9 @@ class SwarmService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        // rój startuje (ręcznie, „Dołącz” albo zgoda koordynatora) – koniec pytania o zgodę
+        WakeJobService.stopWake(this)
+        AutoJoin.cancelNotification(this)
         val n = buildNotification("Rój działa · panel: http://${lanIp()}:$PORT")
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)

@@ -60,7 +60,7 @@ public sealed class MainForm : Form
         var menu = new ContextMenuStrip();
         menu.Items.Add("Otwórz panel", null, (_, _) => ShowWindow());
         menu.Items.Add("Otwórz w przeglądarce", null, (_, _) => OpenExternal(_panel));
-        var auto = new ToolStripMenuItem("Uruchamiaj z Windows") { Checked = IsAutostart(), CheckOnClick = true };
+        var auto = new ToolStripMenuItem("Uruchamiaj samo (logowanie, połączenie z siecią)") { Checked = IsAutostart(), CheckOnClick = true };
         auto.CheckedChanged += (_, _) => SetAutostart(auto.Checked);
         menu.Items.Add(auto);
         menu.Items.Add("Dziennik rdzenia", null, (_, _) =>
@@ -69,7 +69,8 @@ public sealed class MainForm : Form
         });
         menu.Items.Add("Folder aplikacji", null, (_, _) => OpenExternal(CoreHost.AppDir));
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Zakończ (rój na tym komputerze zostanie zatrzymany)", null, (_, _) => ExitApp());
+        menu.Items.Add("Zakończ (zapyta ponownie po połączeniu z siecią)", null, (_, _) => ExitApp());
+        menu.Items.Add("Wyłącz udział w roju (do ręcznego uruchomienia)", null, (_, _) => { SetAutostart(false); ExitApp(); });
         _tray.ContextMenuStrip = menu;
         _tray.DoubleClick += (_, _) => ShowWindow();
         _tray.Visible = true;
@@ -186,8 +187,72 @@ public sealed class MainForm : Form
     private static void SetAutostart(bool on)
     {
         using var k = Registry.CurrentUser.CreateSubKey(RunKey);
-        if (on) k.SetValue("IamTheSwarm", $"\"{Environment.ProcessPath}\" --tray");
+        if (on) k.SetValue("IamTheSwarm", $"\"{Environment.ProcessPath}\" --autostart");
         else k.DeleteValue("IamTheSwarm", false);
+        SetNetworkTask(on);
+    }
+
+    private const string TaskName = "IamTheSwarm-po-polaczeniu-z-siecia";
+
+    /// <summary>Przy starcie: jeśli autostart jest włączony, upewnij się, że jest też zadanie „po połączeniu z siecią”.</summary>
+    public static void EnsureAutostartTask()
+    {
+        try
+        {
+            if (!IsAutostart()) return;
+            using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
+                k.SetValue("IamTheSwarm", $"\"{Environment.ProcessPath}\" --autostart");
+            var marker = Path.Combine(CoreHost.AppDir, "network-task.txt");
+            if (File.Exists(marker) && File.ReadAllText(marker) == Environment.ProcessPath) return;
+            if (SetNetworkTask(true)) File.WriteAllText(marker, Environment.ProcessPath ?? "");
+        }
+        catch { }
+    }
+
+    /// <summary>Harmonogram zadań: po połączeniu z siecią (zdarzenie NetworkProfile 10000) uruchom aplikację z --autostart.</summary>
+    private static bool SetNetworkTask(bool on)
+    {
+        try
+        {
+            if (!on)
+            {
+                RunSchtasks($"/Delete /TN \"{TaskName}\" /F");
+                try { File.Delete(Path.Combine(CoreHost.AppDir, "network-task.txt")); } catch { }
+                return true;
+            }
+            var user = System.Security.Principal.WindowsIdentity.GetCurrent().Name;
+            var exe = Environment.ProcessPath ?? "";
+            string esc(string s) => System.Security.SecurityElement.Escape(s) ?? "";
+            var query = "<QueryList><Query Id=\"0\" Path=\"Microsoft-Windows-NetworkProfile/Operational\"><Select Path=\"Microsoft-Windows-NetworkProfile/Operational\">*[System[(EventID=10000)]]</Select></Query></QueryList>";
+            var xml = $@"<?xml version=""1.0"" encoding=""UTF-16""?>
+<Task version=""1.2"" xmlns=""http://schemas.microsoft.com/windows/2004/02/mit/task"">
+  <RegistrationInfo><Description>I am THE SWARM: po połączeniu z siecią zapytaj o dołączenie do roju</Description></RegistrationInfo>
+  <Triggers>
+    <EventTrigger><Enabled>true</Enabled><Delay>PT10S</Delay><Subscription>{esc(query)}</Subscription></EventTrigger>
+  </Triggers>
+  <Principals><Principal id=""Author""><UserId>{esc(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context=""Author""><Exec><Command>{esc(exe)}</Command><Arguments>--autostart</Arguments></Exec></Actions>
+</Task>";
+            var file = Path.Combine(CoreHost.AppDir, "network-task.xml");
+            File.WriteAllText(file, xml, System.Text.Encoding.Unicode);
+            return RunSchtasks($"/Create /TN \"{TaskName}\" /XML \"{file}\" /F") == 0;
+        }
+        catch { return false; }
+    }
+
+    private static int RunSchtasks(string args)
+    {
+        using var p = Process.Start(new ProcessStartInfo("schtasks.exe", args) { CreateNoWindow = true, UseShellExecute = false });
+        if (p == null) return -1;
+        p.WaitForExit(15000);
+        return p.HasExited ? p.ExitCode : -1;
     }
 
     protected override void Dispose(bool disposing)

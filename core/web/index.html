@@ -104,6 +104,7 @@ pre{background:rgba(0,0,0,.4);padding:10px;border-radius:8px;overflow:auto;max-h
   <div class="logo">I am <b>THE SWARM</b><small id="hdrSub">…</small></div>
   <nav id="nav"></nav>
 </header>
+<div id="wakeBar"></div>
 <main id="main"></main>
 <div id="modalRoot"></div>
 
@@ -154,8 +155,34 @@ async function boot(){
     return setupWizard();
   }
   if(!KEY) return showLogin();
+  if(HELLO.local){ try{ const g=await api("/api/local/gate"); if(g.gated) return showGate(g); }catch(e){} }
   buildNav(); refresh(); setInterval(refresh, 1500);
 }
+
+// ---------- urządzenie uruchomione automatycznie czeka na zgodę ----------
+function showGate(g){
+  $("#nav").innerHTML="";
+  const draw=g=>{ $("#main").innerHTML=`<div class="card" style="max-width:620px;margin:40px auto">
+    <h3>📶 To urządzenie wróciło do sieci roju „${esc(g.cluster||"")}”</h3>
+    <p>Aplikacja uruchomiła się automatycznie i czeka na zgodę na dołączenie. Zgodę możesz dać tutaj albo w panelu koordynatora (lub innego urządzenia roju).</p>
+    <p class="muted small">${esc(g.message||"")}</p>
+    <div style="display:flex;gap:8px;margin-top:10px"><button class="b" id="gJoin">Dołącz do roju</button><button class="b2" id="gNo">Nie teraz</button></div>
+    <p class="muted small" style="margin-top:12px">Zmień zachowanie: Urządzenia → ustawienia urządzenia → „Po starcie lub połączeniu z Wi‑Fi”.</p></div>`;
+    $("#gJoin").onclick=async()=>{ await api("/api/local/gate",{json:{action:"join"}}); toast("Dołączanie…"); };
+    $("#gNo").onclick=async()=>{ await api("/api/local/gate",{json:{action:"decline"}}); toast("Urządzenie zostaje poza rojem"); };
+  };
+  draw(g);
+  const t=setInterval(async()=>{ try{ const n=await api("/api/local/gate"); if(!n.gated){ clearInterval(t); location.reload(); return; } if(n.message!==g.message){ g=n; draw(g); } }catch(e){} },2000);
+}
+
+// ---------- prośby o dołączenie (widoczne na każdym panelu) ----------
+function drawWakeBar(){
+  const box=$("#wakeBar"); if(!box||!S) return;
+  const reqs=Object.values(S.state.wakeRequests||{}).filter(w=>w.status==="pending");
+  box.innerHTML=reqs.map(w=>`<div class="banner warn" style="margin:10px 16px 0"><div class="dot"></div><div style="flex:1">📶 <b>${esc(w.name||nodeName(w.id))}</b> (${platIcon(w.platform)}) wróciło do sieci i prosi o zgodę na dołączenie do roju.</div>
+    <button class="b" onclick="wakeDo('${w.id}','approve')">Zgoda</button> <button class="b2" onclick="wakeDo('${w.id}','always')">Zawsze zezwalaj</button> <button class="b2" onclick="wakeDo('${w.id}','reject')">Odmowa</button></div>`).join("");
+}
+async function wakeDo(id,action){ try{ await api("/api/wake",{json:{id,action}}); toast({approve:"Zgoda wysłana",always:"To urządzenie będzie dołączać bez pytania",reject:"Odmówiono",forget:"Usunięto z „zawsze zezwalaj”"}[action]); refresh(); }catch(e){ toast(e.message); } }
 
 function showLogin(){
   $("#nav").innerHTML="";
@@ -174,7 +201,7 @@ function buildNav(){
 let refreshing=false;
 async function refresh(){
   if(refreshing) return; refreshing=true;
-  try{ S = await api("/api/state"); render(false); }catch(e){ if(S){ S._stale=true; } renderBannerOnly(e.message); }
+  try{ S = await api("/api/state"); render(false); drawWakeBar(); }catch(e){ if(S){ S._stale=true; } renderBannerOnly(e.message); }
   refreshing=false;
 }
 
@@ -643,6 +670,8 @@ async function editDevice(id){
       <div class="row"><div><label>Min. bateria bez ładowarki (%)</label><input id="e_bat" type="number" value="${L.minBattery}"></div></div>
       <label class="check"><input type="checkbox" id="e_chg" ${L.requireCharging?"checked":""}> Pracuj tylko podczas ładowania</label>
       <label>Rola w roju</label><select id="e_role">${roleOptions(L.role||(L.allowCoordinator===false?"agent":"auto"))}</select>
+      <label>Po starcie lub połączeniu z Wi‑Fi</label><select id="e_aj">${[["ask","zapytaj o zgodę (tutaj albo w panelu koordynatora)"],["auto","dołącz do roju bez pytania"],["off","nie uruchamiaj się samo"]].map(([v,t])=>`<option value="${v}" ${(c.autoJoin||"ask")===v?"selected":""}>${t}</option>`).join("")}</select>
+      ${(S.state.settings.wakeAutoApprove||[]).includes(id)?`<div class="small muted">Koordynator zawsze zezwala temu urządzeniu · <a href="#" onclick="wakeDo('${id}','forget');return false">pytaj znowu</a></div>`:""}
       <div class="small muted">Teraz: ${r.threads} wątków, ${fmtB(r.ramBudget)} RAM${r.reason?", "+esc(r.reason):""}</div>
     </div>
     <div><h3>Silnik LLM (llama.cpp)</h3>
@@ -679,7 +708,7 @@ async function editDevice(id){
     const nc={ name:$("#e_name").value.trim(), dirs:{models:$("#e_dm").value,outputs:$("#e_do").value,downloads:$("#e_dd").value,cache:$("#e_dc").value},
       limits:{mode:$("#e_mode").value,maxRamPercent:+$("#e_ram").value,maxThreads:+$("#e_thr").value,slots:+$("#e_slots").value,minBattery:+$("#e_bat").value,requireCharging:$("#e_chg").checked,maxTempC:+$("#e_temp").value,role:$("#e_role").value},
       llama:{serverPath:$("#e_ls").value.trim(),ctxSize:+$("#e_ctx").value,extraArgs:$("#e_xa").value,keepLoaded:$("#e_keep").checked,rpcPath:$("#e_rp").value.trim(),shareRam:$("#e_share").checked,shareRamMb:+$("#e_rmb").value,rpcPort:+$("#e_rport").value,rpcArgs:$("#e_rargs").value},
-      externals:ext, tools };
+      externals:ext, tools, autoJoin:$("#e_aj").value };
     try{ await api(`/api/node/${id}/local/config`,{method:"PUT",json:nc}); toast("Zapisano ustawienia urządzenia"); }catch(e){ toast(e.message); }
   };
 }

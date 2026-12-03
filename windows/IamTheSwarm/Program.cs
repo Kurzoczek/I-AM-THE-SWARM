@@ -30,19 +30,37 @@ internal static class Program
             Directory.CreateDirectory(CoreHost.AppDir);
             File.WriteAllText(PendingJoinPath, join);
         }
+        // uruchomienie automatyczne: logowanie (Run) albo połączenie z siecią (Harmonogram zadań)
+        bool auto = args.Contains("--autostart") || args.Contains("--tray");
         using var mutex = new Mutex(true, MutexName, out bool first);
         if (!first)
         {
+            if (auto) return; // aplikacja już działa – nic nie robimy
             // aplikacja już działa – pokaż jej okno (i przekaż kod roju)
             try { using var ev = EventWaitHandle.OpenExisting(ShowEventName); ev.Set(); } catch { }
             return;
         }
         RegisterUriScheme();
         ApplicationConfiguration.Initialize();
-        bool startHidden = args.Contains("--tray");
-        using var host = new CoreHost();
+        MainForm.EnsureAutostartTask();
+        using var host = new CoreHost { AutoStart = auto };
         host.Start();
-        Application.Run(new MainForm(host, startHidden));
+        if (auto)
+        {
+            // tryb „zapytaj”: czekamy na zgodę (tutaj albo w panelu koordynatora)
+            var wake = new WakeForm();
+            var ctx = new ApplicationContext();
+            wake.Finished += () => ctx.ExitThread();
+            Application.Run(ctx); // okno pokaże się samo, jeśli trzeba zapytać
+            wake.Dispose();
+            if (!wake.Joined)
+            {
+                host.Stop();
+                return;
+            }
+            host.AutoStart = false; // ewentualny restart rdzenia już bez pytania
+        }
+        Application.Run(new MainForm(host, auto));
         host.Stop();
     }
 }

@@ -122,6 +122,7 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
         }
         pendingJoin = joinFrom(intent)
+        AutoJoin.register(this) // start po połączeniu z Wi‑Fi (wg ustawienia urządzenia)
         SwarmService.start(this)
         waitForPanel()
         firstRunHints()
@@ -273,12 +274,13 @@ class MainActivity : Activity() {
         menu.add(0, 1, 0, "Odśwież panel")
         menu.add(0, 2, 0, "Bez optymalizacji baterii")
         menu.add(0, 3, 0, "Dostęp do plików (folder Swarm)")
-        menu.add(0, 4, 0, "Uruchamiaj po starcie telefonu").apply {
+        menu.add(0, 4, 0, "Uruchamiaj samo (start telefonu, Wi‑Fi)").apply {
             isCheckable = true
             isChecked = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("autostart", true)
         }
         menu.add(0, 5, 0, "Dziennik rdzenia")
-        menu.add(0, 6, 0, "Zatrzymaj rój i zamknij")
+        menu.add(0, 6, 0, "Zamknij (zapyta ponownie po połączeniu z Wi‑Fi)")
+        menu.add(0, 7, 0, "Wyłącz udział w roju (do ręcznego uruchomienia)")
         return true
     }
 
@@ -294,6 +296,10 @@ class MainActivity : Activity() {
             }
             5 -> showLog()
             6 -> { SwarmService.stop(this); finishAndRemoveTask() }
+            7 -> {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("autostart", false).apply()
+                SwarmService.stop(this); finishAndRemoveTask()
+            }
         }
         return true
     }
