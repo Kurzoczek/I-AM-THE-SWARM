@@ -1,0 +1,9 @@
+[Unit]
+Description=I am THE SWARM – instalacja aktualizacji (paczka .deb z wydań na GitHubie)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# pobiera paczkę wskazanego wydania z repozytorium Kurzoczek/I-AM-THE-SWARM, sprawdza SHA-256, dpkg -i
+ExecStart=/usr/lib/iamtheswarm/swarm-core -system-update

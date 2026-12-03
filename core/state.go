@@ -81,17 +81,19 @@ type Settings struct {
 	AllowSharding     bool                `json:"allowSharding"`
 	KeepJobs          int                 `json:"keepJobs"`
 	APIKeys           []APIKey            `json:"apiKeys"`
-	ModelCluster      ModelCluster        `json:"modelCluster"`   // jeden duży model na wielu urządzeniach
-	DegradeWaitSec    int                 `json:"degradeWaitSec"` // ile czekać na mocniejsze urządzenia przed mniejszym modelem
-	ModelCopies       int                 `json:"modelCopies"`    // ile kopii pliku modelu klastra trzymać
-	ModelReplicas     map[string]int      `json:"modelReplicas"`  // dodatkowe modele do kopiowania (nazwa → liczba kopii)
-	ModelSources      map[string]string   `json:"modelSources"`   // skąd pobrano model (dociąganie z internetu)
-	EmergencyModel    EmergencyModel      `json:"emergencyModel"` // mały model na każdym urządzeniu
-	OrphanFiles       string              `json:"orphanFiles"`
+	ModelCluster      ModelCluster        `json:"modelCluster"`    // jeden duży model na wielu urządzeniach
+	DegradeWaitSec    int                 `json:"degradeWaitSec"`  // ile czekać na mocniejsze urządzenia przed mniejszym modelem
+	ModelCopies       int                 `json:"modelCopies"`     // ile kopii pliku modelu klastra trzymać
+	ModelReplicas     map[string]int      `json:"modelReplicas"`   // dodatkowe modele do kopiowania (nazwa → liczba kopii)
+	ModelSources      map[string]string   `json:"modelSources"`    // skąd pobrano model (dociąganie z internetu)
+	EmergencyModel    EmergencyModel      `json:"emergencyModel"`  // mały model na każdym urządzeniu
+	OrphanFiles       string              `json:"orphanFiles"`     // adopt | delete | keep – pliki, o których rój nie wie
 	WakeAutoApprove   []string            `json:"wakeAutoApprove"` // urządzenia dołączające bez pytania
 	Transport         string              `json:"transport"`       // tls | plain – szyfrowanie między urządzeniami
 	TransportRPC      string              `json:"transportRpc"`    // tls | plain – dzielenie modelu (llama.cpp RPC)
-	LocalAccess       string              `json:"localAccess"`     // "" = panel na urządzeniu bez logowania | login    // adopt | delete | keep – pliki, o których rój nie wie
+	LocalAccess       string              `json:"localAccess"`     // "" = panel na urządzeniu bez logowania | login
+	UpdateChannel     string              `json:"updateChannel"`   // beta | stable
+	UpdateAuto        string              `json:"updateAuto"`      // notify | install
 	ModelPurposes     map[string][]string `json:"modelPurposes"`   // model → chat/code/vision/embedding (ręcznie)
 	APIOpenLAN        bool                `json:"apiOpenLan"`      // API AI bez klucza z sieci domowej
 	OllamaPort        int                 `json:"ollamaPort"`      // 0 = wyłączone; np. 11434
@@ -124,7 +126,9 @@ type State struct {
 	SettingsAt   time.Time             `json:"settingsAt"`   // kiedy ostatnio zmieniono ustawienia
 	WakeRequests map[string]*WakeReq   `json:"wakeRequests"` // urządzenia proszące o zgodę na dołączenie
 	Users        map[string]*User      `json:"users"`        // konta (nazwa małymi literami → konto)
-	Sessions     map[string]*Session   `json:"sessions"`     // skrót tokenu → sesja
+	Update       UpdateInfo            `json:"update"`
+	UpdateRun    UpdateRun             `json:"updateRun"`
+	Sessions     map[string]*Session   `json:"sessions"` // skrót tokenu → sesja
 }
 
 func newState(name string) *State {
@@ -168,6 +172,12 @@ func (s *State) fix() {
 	}
 	if s.Sessions == nil {
 		s.Sessions = map[string]*Session{}
+	}
+	if s.Settings.UpdateChannel == "" {
+		s.Settings.UpdateChannel = "beta"
+	}
+	if s.Settings.UpdateAuto == "" {
+		s.Settings.UpdateAuto = "notify"
 	}
 	if s.Settings.Transport == "" {
 		s.Settings.Transport = "tls"

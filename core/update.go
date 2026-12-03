@@ -1,0 +1,772 @@
+package main
+
+// Aktualizacje aplikacji z wydań na GitHubie.
+//
+// Koordynator co 6 godzin (albo na żądanie) sprawdza najnowsze wydanie w wybranym kanale
+// (beta albo stabilna). Każde urządzenie porównuje skrót SHA-256 swojego rdzenia ze skrótem
+// rdzenia w wydaniu (GitHub podaje go przy każdym pliku) – różny i nowszy = jest aktualizacja.
+// Instalacja:
+//   Android – rdzeń pobiera APK, aplikacja instaluje go (PackageInstaller),
+//   Windows – rdzeń pobiera ZIP, aplikacja podmienia pliki i uruchamia się ponownie,
+//   Linux (.deb) – usługa systemowa (root) sama pobiera i instaluje paczkę z tego repozytorium,
+//   sam plik wykonywalny – podmiana pliku i ponowne uruchomienie.
+// „Aktualizuj wszystkie” robi to po kolei, urządzenie po urządzeniu (koordynator na końcu),
+// żeby rój cały czas działał.
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Ustawiane przy kompilacji w GitHub Actions (-ldflags -X).
+var (
+	appBuild     = ""
+	appBuildTime = ""
+)
+
+const updateRepo = "Kurzoczek/I-AM-THE-SWARM"
+const exitUpdate = 76 // pakiet aktualizacji gotowy – aplikacja (Android/Windows) go instaluje
+
+type RelAsset struct {
+	Name   string `json:"name"`
+	URL    string `json:"url"`
+	Digest string `json:"digest"` // sha256:…
+	Size   int64  `json:"size"`
+}
+
+type Release struct {
+	Tag        string              `json:"tag"`
+	Name       string              `json:"name"`
+	Prerelease bool                `json:"prerelease"`
+	Published  time.Time           `json:"published"`
+	Assets     map[string]RelAsset `json:"assets"`
+}
+
+type UpdateInfo struct {
+	Checked time.Time `json:"checked"`
+	Error   string    `json:"error,omitempty"`
+	Beta    *Release  `json:"beta,omitempty"`
+	Stable  *Release  `json:"stable,omitempty"`
+}
+
+type UpdateRun struct {
+	Active  bool      `json:"active"`
+	Tag     string    `json:"tag"`
+	Queue   []string  `json:"queue"`
+	Current string    `json:"current"`
+	Started time.Time `json:"started"` // początek aktualizacji bieżącego urządzenia
+	Done    []string  `json:"done"`
+	Failed  []string  `json:"failed"`
+	By      string    `json:"by"`
+}
+
+// UpdateStatus – w raporcie każdego urządzenia.
+type UpdateStatus struct {
+	Version   string  `json:"version"`
+	Build     string  `json:"build"`
+	Kind      string  `json:"kind"` // android | windows | deb | binary
+	Digest    string  `json:"digest"`
+	Available string  `json:"available,omitempty"` // tag nowszego wydania
+	State     string  `json:"state,omitempty"`     // downloading | installing | error
+	Progress  float64 `json:"progress,omitempty"`
+	Error     string  `json:"error,omitempty"`
+}
+
+func (s *State) channelRelease() *Release {
+	if s.Settings.UpdateChannel == "stable" {
+		return s.Update.Stable
+	}
+	return s.Update.Beta
+}
+
+// ---------- sprawdzanie wydań (koordynator) ----------
+
+func fetchReleases(ctx context.Context) (beta, stable *Release, err error) {
+	req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.github.com/repos/"+updateRepo+"/releases?per_page=30", nil)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "IamTheSwarm/"+appVersion)
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return nil, nil, fmt.Errorf("GitHub: %s", resp.Status)
+	}
+	var raw []struct {
+		Tag        string    `json:"tag_name"`
+		Name       string    `json:"name"`
+		Draft      bool      `json:"draft"`
+		Prerelease bool      `json:"prerelease"`
+		Published  time.Time `json:"published_at"`
+		Assets     []struct {
+			Name   string `json:"name"`
+			URL    string `json:"browser_download_url"`
+			Digest string `json:"digest"`
+			Size   int64  `json:"size"`
+		} `json:"assets"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return nil, nil, err
+	}
+	sort.Slice(raw, func(i, j int) bool { return raw[i].Published.After(raw[j].Published) })
+	for _, r := range raw {
+		if r.Draft {
+			continue
+		}
+		rel := &Release{Tag: r.Tag, Name: r.Name, Prerelease: r.Prerelease, Published: r.Published, Assets: map[string]RelAsset{}}
+		for _, a := range r.Assets {
+			rel.Assets[a.Name] = RelAsset{Name: a.Name, URL: a.URL, Digest: a.Digest, Size: a.Size}
+		}
+		if beta == nil {
+			beta = rel // kanał beta = najnowsze wydanie w ogóle
+		}
+		if stable == nil && !r.Prerelease {
+			stable = rel
+		}
+		if beta != nil && stable != nil {
+			break
+		}
+	}
+	return beta, stable, nil
+}
+
+func (a *App) checkUpdates() error {
+	ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
+	defer cancel()
+	beta, stable, err := fetchReleases(ctx)
+	_, aerr := a.cl.Apply(func(st *State) {
+		st.Update.Checked = time.Now()
+		if err != nil {
+			st.Update.Error = err.Error()
+			return
+		}
+		st.Update.Error = ""
+		prev := st.channelRelease()
+		st.Update.Beta, st.Update.Stable = beta, stable
+		if cur := st.channelRelease(); cur != nil && (prev == nil || prev.Tag != cur.Tag) {
+			st.addEvent("info", "Dostępne wydanie "+cur.Tag+" ("+map[bool]string{true: "beta", false: "stabilne"}[cur.Prerelease]+")")
+		}
+	})
+	if aerr != nil {
+		return aerr
+	}
+	return err
+}
+
+// updateLoop – koordynator: sprawdzanie co 6 h, automatyczna instalacja, kolejka „po kolei”.
+func (a *App) updateLoop() {
+	lastCheck := time.Time{}
+	for {
+		time.Sleep(10 * time.Second)
+		if !a.cl.IsLeader() {
+			continue
+		}
+		var checked time.Time
+		a.cl.View(func(s *State) { checked = s.Update.Checked })
+		if time.Since(checked) > 6*time.Hour && time.Since(lastCheck) > 30*time.Minute {
+			lastCheck = time.Now()
+			a.checkUpdates()
+		}
+		a.autoUpdate()
+		a.stepUpdateRun()
+	}
+}
+
+// outdated – urządzenia (działające), które mają starszą wersję niż wydanie w kanale.
+func (a *App) outdated() (string, []string) {
+	reports := a.cl.Reports()
+	var tag string
+	var ids []string
+	a.cl.View(func(s *State) {
+		rel := s.channelRelease()
+		if rel == nil {
+			return
+		}
+		tag = rel.Tag
+		for id := range s.Nodes {
+			r := reports[id]
+			if r != nil && time.Since(r.ReceivedAt) < 20*time.Second && r.Update.Available == rel.Tag {
+				ids = append(ids, id)
+			}
+		}
+	})
+	return tag, ids
+}
+
+func (a *App) autoUpdate() {
+	var mode string
+	var run UpdateRun
+	a.cl.View(func(s *State) { mode, run = s.Settings.UpdateAuto, s.UpdateRun })
+	if mode != "install" || run.Active {
+		return
+	}
+	tag, ids := a.outdated()
+	if len(ids) == 0 || run.Tag == tag { // ten sam tag już przerabialiśmy
+		return
+	}
+	a.startUpdateRun(tag, ids, "automatycznie")
+}
+
+func (a *App) startUpdateRun(tag string, ids []string, by string) {
+	self := a.self.ID
+	sort.Slice(ids, func(i, j int) bool { return ids[j] == self && ids[i] != self }) // koordynator na końcu
+	a.cl.Apply(func(st *State) {
+		st.UpdateRun = UpdateRun{Active: true, Tag: tag, Queue: ids, By: by}
+		st.addEvent("info", fmt.Sprintf("Aktualizacja do %s: %d urządz. po kolei (%s)", tag, len(ids), by))
+	})
+}
+
+func (a *App) stepUpdateRun() {
+	var run UpdateRun
+	var target RelAsset
+	a.cl.View(func(s *State) { run = s.UpdateRun })
+	if !run.Active {
+		return
+	}
+	reports := a.cl.Reports()
+	if run.Current != "" {
+		r := reports[run.Current]
+		_ = target
+		upToDate := r != nil && time.Since(r.ReceivedAt) < 20*time.Second && r.Update.Available == "" && r.Update.State == "" && time.Since(run.Started) > 15*time.Second
+		failed := (r != nil && r.Update.State == "error") || time.Since(run.Started) > 15*time.Minute
+		if !upToDate && !failed {
+			return
+		}
+		cur := run.Current
+		a.cl.Apply(func(st *State) {
+			if upToDate {
+				st.UpdateRun.Done = append(st.UpdateRun.Done, cur)
+				st.addEvent("ok", "Zaktualizowano "+st.nodeName(cur)+" do "+st.UpdateRun.Tag)
+			} else {
+				st.UpdateRun.Failed = append(st.UpdateRun.Failed, cur)
+				msg := "brak odpowiedzi"
+				if r != nil && r.Update.Error != "" {
+					msg = r.Update.Error
+				}
+				st.addEvent("error", "Aktualizacja "+st.nodeName(cur)+" nieudana: "+msg)
+			}
+			st.UpdateRun.Current = ""
+		})
+		return
+	}
+	if len(run.Queue) == 0 {
+		a.cl.Apply(func(st *State) {
+			st.UpdateRun.Active = false
+			st.addEvent("ok", fmt.Sprintf("Aktualizacja zakończona: %d gotowe, %d nieudane", len(st.UpdateRun.Done), len(st.UpdateRun.Failed)))
+		})
+		return
+	}
+	next := run.Queue[0]
+	a.cl.Apply(func(st *State) {
+		st.UpdateRun.Queue = st.UpdateRun.Queue[1:]
+		st.UpdateRun.Current = next
+		st.UpdateRun.Started = time.Now()
+	})
+	go func() {
+		if err := a.askNodeUpdate(next); err != nil {
+			logf("Aktualizacja %s: %v", next, err)
+		}
+	}()
+}
+
+// askNodeUpdate – polecenie „zaktualizuj się” dla urządzenia (także dla siebie).
+func (a *App) askNodeUpdate(id string) error {
+	body := map[string]any{"action": "install"}
+	if id == a.self.ID {
+		go a.ag.upd.install(a)
+		return nil
+	}
+	var addr string
+	a.cl.View(func(s *State) {
+		if n := s.Nodes[id]; n != nil {
+			addr = n.HTTP
+		}
+	})
+	if addr == "" {
+		return fmt.Errorf("nieznane urządzenie")
+	}
+	req, _ := http.NewRequest("POST", "http://"+addr+"/api/local/update", jsonBody(body))
+	req.Header.Set("Authorization", "Bearer "+a.cfg.Snapshot().ClusterKey)
+	req.Header.Set("X-Swarm-Node", "1")
+	req.Header.Set("X-Swarm-User", "aktualizacja")
+	req.Header.Set("X-Swarm-Role", "admin")
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	return nil
+}
+
+// /api/updates – panel: stan, „Sprawdź teraz”, „Aktualizuj wszystkie”, „Przerwij”.
+func (a *App) handleUpdates(w http.ResponseWriter, r *http.Request) {
+	if r.Method == "POST" {
+		var q struct{ Action, Node string }
+		readJSON(r, &q)
+		who := r.Header.Get("X-Swarm-User")
+		switch q.Action {
+		case "check":
+			if err := a.checkUpdates(); err != nil {
+				httpErr(w, 502, "Nie udało się sprawdzić wydań: "+err.Error())
+				return
+			}
+		case "all":
+			tag, ids := a.outdated()
+			if len(ids) == 0 {
+				httpErr(w, 400, "Wszystkie działające urządzenia są aktualne")
+				return
+			}
+			a.startUpdateRun(tag, ids, who)
+		case "node":
+			tag, ids := a.outdated()
+			if !containsStr(ids, q.Node) {
+				httpErr(w, 400, "To urządzenie jest aktualne albo niedostępne")
+				return
+			}
+			var run UpdateRun
+			a.cl.View(func(s *State) { run = s.UpdateRun })
+			if run.Active {
+				a.cl.Apply(func(st *State) { st.UpdateRun.Queue = appendUnique(st.UpdateRun.Queue, q.Node) })
+			} else {
+				a.startUpdateRun(tag, []string{q.Node}, who)
+			}
+		case "stop":
+			a.cl.Apply(func(st *State) {
+				st.UpdateRun.Queue = nil
+				st.addEvent("info", "Kolejka aktualizacji przerwana ("+who+")")
+			})
+		default:
+			httpErr(w, 400, "akcja: check | all | node | stop")
+			return
+		}
+	}
+	var u UpdateInfo
+	var run UpdateRun
+	a.cl.View(func(s *State) { u, run = s.Update, s.UpdateRun })
+	writeJSON(w, 200, map[string]any{"update": u, "run": run})
+}
+
+// ---------- urządzenie ----------
+
+type updater struct {
+	mu     sync.Mutex
+	digest string
+	kind   string
+	st     UpdateStatus
+	busy   bool
+}
+
+func newUpdater() *updater {
+	u := &updater{kind: installKind()}
+	if exe, err := os.Executable(); err == nil {
+		if f, err := os.Open(exe); err == nil {
+			h := sha256.New()
+			io.Copy(h, f)
+			f.Close()
+			u.digest = hex.EncodeToString(h.Sum(nil))
+		}
+	}
+	return u
+}
+
+func installKind() string {
+	switch os.Getenv("SWARM_SHELL") {
+	case "android":
+		return "android"
+	case "windows":
+		return "windows"
+	}
+	if exe, err := os.Executable(); err == nil && strings.HasPrefix(exe, "/usr/lib/iamtheswarm/") {
+		return "deb"
+	}
+	return "binary"
+}
+
+func coreAssetName() string {
+	osn := runtime.GOOS
+	if isAndroid() {
+		osn = "android"
+	}
+	n := "swarm-" + osn + "-" + runtime.GOARCH
+	if osn == "windows" {
+		n += ".exe"
+	}
+	return n
+}
+
+func (u *updater) packageAsset(rel *Release) (RelAsset, bool) {
+	switch u.kind {
+	case "android":
+		a, ok := rel.Assets["IamTheSwarm-android-arm64.apk"]
+		return a, ok
+	case "windows":
+		a, ok := rel.Assets["IamTheSwarm-windows-x64.zip"]
+		return a, ok
+	case "deb":
+		for n, a := range rel.Assets {
+			if strings.HasPrefix(n, "iamtheswarm_") && strings.HasSuffix(n, "_"+runtime.GOARCH+".deb") {
+				return a, true
+			}
+		}
+		return RelAsset{}, false
+	}
+	a, ok := rel.Assets[coreAssetName()]
+	return a, ok
+}
+
+// newer – wydanie ma inny rdzeń niż ten i nie jest starsze od tej kompilacji.
+func (u *updater) newer(rel *Release) bool {
+	if rel == nil || u.digest == "" {
+		return false
+	}
+	core, ok := rel.Assets[coreAssetName()]
+	if !ok || core.Digest == "" || strings.TrimPrefix(core.Digest, "sha256:") == u.digest {
+		return false
+	}
+	if cmpVersion(rel.Tag, appVersion, appBuild) < 0 {
+		return false // starsza wersja – bez cofania
+	}
+	if bt, err := time.Parse(time.RFC3339, appBuildTime); err == nil && !rel.Published.After(bt) {
+		return false // starsze wydanie (np. stabilne sprzed tej bety) – bez cofania wersji
+	}
+	_, ok = u.packageAsset(rel)
+	return ok
+}
+
+func (u *updater) status(rel *Release) UpdateStatus {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	s := u.st
+	s.Version, s.Build, s.Kind = appVersion, appBuild, u.kind
+	if len(u.digest) > 12 {
+		s.Digest = u.digest[:12]
+	}
+	if u.newer(rel) {
+		s.Available = rel.Tag
+	}
+	return s
+}
+
+func (u *updater) set(f func(s *UpdateStatus)) {
+	u.mu.Lock()
+	f(&u.st)
+	u.mu.Unlock()
+}
+
+// install – pobranie i instalacja wydania z kanału roju.
+func (u *updater) install(a *App) {
+	u.mu.Lock()
+	if u.busy {
+		u.mu.Unlock()
+		return
+	}
+	u.busy = true
+	u.mu.Unlock()
+	defer func() { u.mu.Lock(); u.busy = false; u.mu.Unlock() }()
+	fail := func(err error) {
+		logf("Aktualizacja nieudana: %v", err)
+		u.set(func(s *UpdateStatus) { s.State, s.Error = "error", err.Error() })
+	}
+	var rel *Release
+	a.cl.View(func(s *State) { rel = s.channelRelease() })
+	if !u.newer(rel) {
+		u.set(func(s *UpdateStatus) { s.State, s.Error = "", "" })
+		return
+	}
+	logf("Aktualizacja do %s (%s)", rel.Tag, u.kind)
+	u.set(func(s *UpdateStatus) { s.State, s.Error, s.Progress = "downloading", "", 0 })
+
+	if u.kind == "deb" {
+		// usługa systemowa (root) sama pobiera paczkę z repozytorium i ją instaluje
+		if err := os.WriteFile("/var/lib/iamtheswarm/update-request", []byte(rel.Tag+"\n"), 0o666); err != nil {
+			fail(fmt.Errorf("brak usługi aktualizacji (zainstaluj ręcznie najnowszą paczkę .deb): %v", err))
+			return
+		}
+		u.set(func(s *UpdateStatus) { s.State = "installing" })
+		started := time.Now()
+		deadline := time.Now().Add(12 * time.Minute)
+		for time.Now().Before(deadline) {
+			time.Sleep(5 * time.Second)
+			if fi, err := os.Stat("/var/lib/iamtheswarm/update.status"); err != nil || fi.ModTime().Before(started) {
+				continue // usługa jeszcze nie ruszyła
+			}
+			if b, err := os.ReadFile("/var/lib/iamtheswarm/update.status"); err == nil {
+				line := strings.TrimSpace(string(b))
+				if strings.HasPrefix(line, "error") {
+					fail(fmt.Errorf("%s", strings.TrimSpace(strings.TrimPrefix(line, "error"))))
+					return
+				}
+			}
+			// po instalacji rdzeń wykryje nowy plik i uruchomi się ponownie (watchBinary)
+		}
+		fail(fmt.Errorf("instalacja trwa zbyt długo"))
+		return
+	}
+
+	asset, _ := u.packageAsset(rel)
+	dir := os.Getenv("SWARM_UPDATE_DIR")
+	if dir == "" {
+		dir = filepath.Join(a.dataDir, "update")
+	}
+	os.MkdirAll(dir, 0o755)
+	dst := filepath.Join(dir, asset.Name)
+	if err := downloadVerified(asset, dst, func(p float64) { u.set(func(s *UpdateStatus) { s.Progress = p }) }); err != nil {
+		fail(err)
+		return
+	}
+	u.set(func(s *UpdateStatus) { s.State = "installing" })
+	switch u.kind {
+	case "android", "windows":
+		ready, _ := json.Marshal(map[string]string{"file": dst, "tag": rel.Tag})
+		os.WriteFile(filepath.Join(dir, "ready.json"), ready, 0o644)
+		logf("Pakiet %s gotowy – aplikacja go zainstaluje", rel.Tag)
+		time.Sleep(500 * time.Millisecond)
+		a.shutdown()
+		os.Exit(exitUpdate)
+	default: // sam plik wykonywalny
+		exe, err := os.Executable()
+		if err == nil {
+			exe, _ = filepath.EvalSymlinks(exe)
+			os.Chmod(dst, 0o755)
+			if err = os.Rename(dst, exe); err != nil {
+				err = copyFile(dst, exe+".new")
+				if err == nil {
+					err = os.Rename(exe+".new", exe)
+				}
+			}
+		}
+		if err != nil {
+			fail(fmt.Errorf("nie mogę podmienić pliku %s: %v", exe, err))
+			return
+		}
+		logf("Zaktualizowano plik rdzenia – ponowne uruchomienie")
+		os.WriteFile(skipGateMarker(a.dataDir), []byte("update"), 0o644)
+		a.shutdown()
+		os.Exit(exitRestart)
+	}
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+// downloadVerified – pobranie z GitHuba z kontrolą SHA-256 (skrót podaje GitHub przy pliku wydania).
+func downloadVerified(a RelAsset, dst string, progress func(float64)) error {
+	want := strings.TrimPrefix(a.Digest, "sha256:")
+	if want == "" || !strings.HasPrefix(a.URL, "https://github.com/"+updateRepo+"/") {
+		return fmt.Errorf("brak skrótu SHA-256 albo obcy adres pliku – przerwano")
+	}
+	resp, err := httpClient.Get(a.URL)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("pobieranie: %s", resp.Status)
+	}
+	f, err := os.Create(dst + ".part")
+	if err != nil {
+		return err
+	}
+	h := sha256.New()
+	var done int64
+	buf := make([]byte, 256<<10)
+	for {
+		n, rerr := resp.Body.Read(buf)
+		if n > 0 {
+			f.Write(buf[:n])
+			h.Write(buf[:n])
+			done += int64(n)
+			if a.Size > 0 && progress != nil {
+				progress(float64(done) / float64(a.Size))
+			}
+		}
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			f.Close()
+			return rerr
+		}
+	}
+	f.Close()
+	if got := hex.EncodeToString(h.Sum(nil)); got != want {
+		os.Remove(dst + ".part")
+		return fmt.Errorf("plik uszkodzony (zły skrót SHA-256)")
+	}
+	return os.Rename(dst+".part", dst)
+}
+
+// handleLocalUpdate – /api/local/update (urządzenie): stan i „zainstaluj”.
+func (a *App) handleLocalUpdate(w http.ResponseWriter, r *http.Request) {
+	if r.Method == "POST" {
+		go a.ag.upd.install(a)
+	}
+	var rel *Release
+	a.cl.View(func(s *State) { rel = s.channelRelease() })
+	writeJSON(w, 200, a.ag.upd.status(rel))
+}
+
+// watchBinary – Linux: paczka .deb podmieniła plik rdzenia (aktualizacja z usługi albo apt) →
+// uruchamiamy się ponownie z nową wersją (systemd wznawia usługę).
+func (a *App) watchBinary() {
+	if k := installKind(); k != "deb" && k != "binary" {
+		return
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	st0, err := os.Stat(exe)
+	if err != nil {
+		return
+	}
+	for range time.Tick(10 * time.Second) {
+		st, err := os.Stat(exe)
+		if err != nil || (st.ModTime().Equal(st0.ModTime()) && st.Size() == st0.Size()) {
+			continue
+		}
+		time.Sleep(3 * time.Second) // dpkg kończy instalację
+		logf("Zainstalowano nową wersję – ponowne uruchomienie")
+		os.WriteFile(skipGateMarker(a.dataDir), []byte("update"), 0o644)
+		a.shutdown()
+		os.Exit(exitRestart)
+	}
+}
+
+// ---------- Linux: usługa systemowa instalująca paczkę .deb (uruchamiana jako root) ----------
+
+var reTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$`)
+
+func runSystemUpdate() int {
+	status := func(s string) {
+		os.WriteFile("/var/lib/iamtheswarm/update.status", []byte(s+"\n"), 0o644)
+		fmt.Println(s)
+	}
+	b, err := os.ReadFile("/var/lib/iamtheswarm/update-request")
+	if err != nil {
+		return 0
+	}
+	tag := strings.TrimSpace(string(b))
+	os.Remove("/var/lib/iamtheswarm/update-request")
+	if !reTag.MatchString(tag) {
+		status("error nieprawidłowe wydanie")
+		return 1
+	}
+	status("installing " + tag)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.github.com/repos/"+updateRepo+"/releases/tags/"+tag, nil)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "IamTheSwarm-updater")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		status("error " + err.Error())
+		return 1
+	}
+	var rel struct {
+		Assets []struct {
+			Name   string `json:"name"`
+			URL    string `json:"browser_download_url"`
+			Digest string `json:"digest"`
+			Size   int64  `json:"size"`
+		} `json:"assets"`
+	}
+	json.NewDecoder(resp.Body).Decode(&rel)
+	resp.Body.Close()
+	var asset RelAsset
+	for _, x := range rel.Assets {
+		if strings.HasPrefix(x.Name, "iamtheswarm_") && strings.HasSuffix(x.Name, "_"+runtime.GOARCH+".deb") {
+			asset = RelAsset{Name: x.Name, URL: x.URL, Digest: x.Digest, Size: x.Size}
+		}
+	}
+	if asset.URL == "" {
+		status("error w wydaniu " + tag + " nie ma paczki dla " + runtime.GOARCH)
+		return 1
+	}
+	dst := filepath.Join("/var/lib/iamtheswarm", filepath.Base(asset.Name))
+	if err := downloadVerified(asset, dst, nil); err != nil {
+		status("error " + err.Error())
+		return 1
+	}
+	out, err := exec.Command("dpkg", "-i", dst).CombinedOutput()
+	os.Remove(dst)
+	if err != nil {
+		msg := strings.TrimSpace(string(out))
+		if len(msg) > 300 {
+			msg = msg[len(msg)-300:]
+		}
+		status("error dpkg: " + msg)
+		return 1
+	}
+	status("ok " + tag)
+	return 0
+}
+
+func jsonBody(v any) io.Reader {
+	b, _ := json.Marshal(v)
+	return strings.NewReader(string(b))
+}
+
+var reVer = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$`)
+
+// cmpVersion – porównanie wydania z tą kompilacją: -1 starsze, 0 to samo / nie wiadomo, 1 nowsze.
+func cmpVersion(tag, curVer, curBuild string) int {
+	m := reVer.FindStringSubmatch(tag)
+	cur := reVer.FindStringSubmatch(curVer)
+	if m == nil || cur == nil {
+		return 0
+	}
+	for i := 1; i <= 3; i++ {
+		var a, b int
+		fmt.Sscan(m[i], &a)
+		fmt.Sscan(cur[i], &b)
+		if a != b {
+			if a > b {
+				return 1
+			}
+			return -1
+		}
+	}
+	var rb, mb int
+	fmt.Sscan(curBuild, &mb)
+	if m[4] != "" && mb > 0 {
+		fmt.Sscan(m[4], &rb)
+		switch {
+		case rb > mb:
+			return 1
+		case rb < mb:
+			return -1
+		}
+	}
+	return 0
+}

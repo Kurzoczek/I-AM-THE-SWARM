@@ -5,11 +5,13 @@ BIN="$1"; ARCH="$2"; VER="${3:-0.2.0}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PKG="$(mktemp -d)/iamtheswarm_${VER}_${ARCH}"
 mkdir -p "$PKG/DEBIAN" "$PKG/usr/lib/iamtheswarm" "$PKG/usr/bin" "$PKG/usr/share/applications" \
-         "$PKG/usr/lib/systemd/user" "$PKG/usr/share/icons/hicolor/256x256/apps"
+         "$PKG/usr/lib/systemd/user" "$PKG/usr/lib/systemd/system" "$PKG/usr/share/icons/hicolor/256x256/apps"
 install -m755 "$BIN" "$PKG/usr/lib/iamtheswarm/swarm-core"
 install -m755 "$ROOT/linux/iamtheswarm" "$PKG/usr/bin/iamtheswarm"
 install -m644 "$ROOT/linux/iamtheswarm.desktop" "$PKG/usr/share/applications/"
 install -m644 "$ROOT/linux/iamtheswarm.service" "$PKG/usr/lib/systemd/user/"
+install -m644 "$ROOT/linux/iamtheswarm-update.path" "$ROOT/linux/iamtheswarm-update.service" "$PKG/usr/lib/systemd/system/"
+install -m755 "$ROOT/linux/postinst" "$ROOT/linux/prerm" "$PKG/DEBIAN/"
 install -m644 "$ROOT/linux/iamtheswarm.png" "$PKG/usr/share/icons/hicolor/256x256/apps/iamtheswarm.png"
 cat > "$PKG/DEBIAN/control" <<CTL
 Package: iamtheswarm

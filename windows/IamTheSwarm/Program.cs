@@ -32,7 +32,18 @@ internal static class Program
         }
         // uruchomienie automatyczne: logowanie (Run) albo połączenie z siecią (Harmonogram zadań)
         bool auto = args.Contains("--autostart") || args.Contains("--tray");
+        bool afterUpdate = args.Contains("--after-update");
         using var mutex = new Mutex(true, MutexName, out bool first);
+        if (!first && afterUpdate)
+        {
+            // poprzednia wersja właśnie się zamyka – czekamy, aż zwolni miejsce
+            try { first = mutex.WaitOne(TimeSpan.FromSeconds(30)); } catch (AbandonedMutexException) { first = true; }
+        }
+        if (afterUpdate)
+        {
+            var old = (Environment.ProcessPath ?? "") + ".old";
+            new Thread(() => { for (int i = 0; i < 20 && File.Exists(old); i++) { try { File.Delete(old); } catch { Thread.Sleep(1000); } } }) { IsBackground = true }.Start();
+        }
         if (!first)
         {
             if (auto) return; // aplikacja już działa – nic nie robimy
@@ -60,7 +71,7 @@ internal static class Program
             }
             host.AutoStart = false; // ewentualny restart rdzenia już bez pytania
         }
-        Application.Run(new MainForm(host, auto));
+        Application.Run(new MainForm(host, auto || afterUpdate));
         host.Stop();
     }
 }

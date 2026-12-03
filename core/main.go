@@ -24,13 +24,17 @@ func main() {
 	showVer := flag.Bool("version", false, "pokaż wersję")
 	wake := flag.Bool("wake", false, "tylko poproś koordynatora o zgodę na dołączenie (kod wyjścia 0 = zgoda)")
 	wakeTimeout := flag.Duration("wake-timeout", 9*time.Minute, "jak długo czekać na zgodę w trybie -wake")
+	sysUpdate := flag.Bool("system-update", false, "Linux (root): zainstaluj paczkę .deb wydania wskazanego w /var/lib/iamtheswarm/update-request")
 	autostart := flag.Bool("autostart", false, "uruchomienie automatyczne (system, logowanie, Wi‑Fi) – w trybie „zapytaj” czeka na zgodę")
 	flag.Parse()
 	if *showVer {
-		fmt.Println("I am THE SWARM", appVersion)
+		fmt.Println("I am THE SWARM", appVersion, appBuild)
 		return
 	}
 	log.SetFlags(log.Ltime)
+	if *sysUpdate {
+		os.Exit(runSystemUpdate())
+	}
 
 	cfg, err := loadConfig(*dataDir)
 	if err != nil {
@@ -68,6 +72,8 @@ func main() {
 	app.cl.resolve = app.disc.AddrOf
 	go app.watchIP()
 	go ensureLinger()
+	go app.updateLoop()
+	go app.watchBinary()
 
 	app.applySecurity()
 	go app.securityLoop()

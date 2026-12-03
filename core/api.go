@@ -60,6 +60,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/users", a.need(lvlAdmin, a.leaderOnly(a.handleUsers)))
 	mux.HandleFunc("/api/users/", a.need(lvlAdmin, a.leaderOnly(a.handleUsers)))
 	mux.HandleFunc("/api/ca.crt", a.handleCACert)
+	mux.HandleFunc("/api/updates", a.byMethod(lvlViewer, lvlOperator, a.leaderOnly(a.handleUpdates)))
 
 	// klaster
 	mux.HandleFunc("/api/state", a.need(lvlViewer, a.handleState))
@@ -461,6 +462,10 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 	sub := strings.TrimPrefix(r.URL.Path, "/api/local/")
 	if strings.HasPrefix(sub, "fs/") {
 		a.handleFS(w, r, sub)
+		return
+	}
+	if sub == "update" {
+		a.handleLocalUpdate(w, r)
 		return
 	}
 	if sub == "manage" {

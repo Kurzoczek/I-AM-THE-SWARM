@@ -28,9 +28,10 @@ jobs:
         working-directory: core
         run: |
           mkdir -p ../dist
+          BT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           for t in windows/amd64 linux/amd64 linux/arm64 android/arm64 darwin/arm64; do
             os=${t%/*}; ar=${t#*/}; ext=""; [ "$os" = windows ] && ext=".exe"
-            CGO_ENABLED=0 GOOS=$os GOARCH=$ar go build -trimpath -ldflags="-s -w" -o ../dist/swarm-$os-$ar$ext .
+            CGO_ENABLED=0 GOOS=$os GOARCH=$ar go build -trimpath -ldflags="-s -w -X main.appBuild=${{ github.run_number }} -X main.appBuildTime=$BT" -o ../dist/swarm-$os-$ar$ext .
             echo "OK $t"
           done
       - uses: actions/upload-artifact@v4
@@ -53,7 +54,10 @@ jobs:
       - name: Paczki .deb
         run: |
           VER=$(grep -oP 'appVersion = "\K[^"]+' core/util.go)
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then VER="${GITHUB_REF_NAME#v}"; fi
+          MSG=$(git log -1 --format=%B)
+          # beta: 0.5.1~beta.12 (apt widzi każdą kolejną betę jako nowszą; wersja stabilna 0.5.1 > każda beta)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then VER="${GITHUB_REF_NAME#v}"
+          elif [[ "$MSG" != *"[wydanie]"* ]]; then VER="${VER}~beta.${{ github.run_number }}"; fi
           chmod +x scripts/*.sh core-bin/*
           scripts/build-deb.sh core-bin/swarm-linux-amd64 amd64 "$VER"
           scripts/build-deb.sh core-bin/swarm-linux-arm64 arm64 "$VER"
@@ -119,7 +123,9 @@ jobs:
           SWARM_VERSION_CODE: ${{ github.run_number }}
         run: |
           export SWARM_VERSION_NAME=$(grep -oP 'appVersion = "\K[^"]+' ../core/util.go)
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export SWARM_VERSION_NAME="${GITHUB_REF_NAME#v}"; fi
+          MSG=$(git -C .. log -1 --format=%B)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export SWARM_VERSION_NAME="${GITHUB_REF_NAME#v}"
+          elif [[ "$MSG" != *"[wydanie]"* ]]; then export SWARM_VERSION_NAME="$SWARM_VERSION_NAME-beta.${{ github.run_number }}"; fi
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
           mkdir -p ../dist
@@ -217,6 +223,9 @@ jobs:
             - **Windows 10/11 x64:** `IamTheSwarm-windows-x64.zip` – rozpakuj i uruchom `IamTheSwarm.exe`
             - **Linux (Debian/Ubuntu):** `iamtheswarm_*_amd64.deb` / `iamtheswarm_*_arm64.deb`
             - Same rdzenie (dla zaawansowanych): `swarm-*`
+
+            **Masz już aplikację?** Zaktualizujesz ją z panelu roju: *Urządzenia → Aktualizacje* (po kolei, bez zatrzymywania roju).
+            Linux ręcznie: `sudo apt install ./iamtheswarm_*_amd64.deb` (zastępuje poprzednią wersję).
 
             Instrukcja: README.md
           files: |
