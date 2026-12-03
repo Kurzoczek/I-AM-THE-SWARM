@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="SwarmTheme" parent="@android:style/Theme.Material">
+        <item name="android:colorPrimary">#1A0F24</item>
+        <item name="android:colorPrimaryDark">#0B0710</item>
+        <item name="android:colorAccent">#B34DFF</item>
+        <item name="android:windowBackground">@color/swarm_bg</item>
+        <item name="android:statusBarColor">#0B0710</item>
+        <item name="android:navigationBarColor">#0B0710</item>
+    </style>
+</resources>

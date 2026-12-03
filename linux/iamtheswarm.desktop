@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=I am THE SWARM
+Comment=Klaster obliczeniowy z Twoich urządzeń
+Exec=/usr/bin/iamtheswarm
+Icon=iamtheswarm
+Terminal=false
+Categories=System;Network;
+Keywords=klaster;rój;AI;llama;

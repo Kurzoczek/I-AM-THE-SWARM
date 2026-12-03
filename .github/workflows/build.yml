@@ -1,0 +1,181 @@
+name: Zbuduj wszystko
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  LLAMA_TAG: b8064        # wersja llama.cpp wbudowywana w aplikacje
+
+jobs:
+  # ---------- rdzeń roju (Go) dla wszystkich systemów ----------
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache: false
+      - name: Kompilacja rdzenia
+        working-directory: core
+        run: |
+          mkdir -p ../dist
+          for t in windows/amd64 linux/amd64 linux/arm64 android/arm64 darwin/arm64; do
+            os=${t%/*}; ar=${t#*/}; ext=""; [ "$os" = windows ] && ext=".exe"
+            CGO_ENABLED=0 GOOS=$os GOARCH=$ar go build -trimpath -ldflags="-s -w" -o ../dist/swarm-$os-$ar$ext .
+            echo "OK $t"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core
+          path: dist/
+
+  # ---------- Linux: paczki .deb + pliki wykonywalne ----------
+  linux:
+    needs: core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: core
+          path: core-bin
+      - name: Paczki .deb
+        run: |
+          VER=0.2.0
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then VER="${GITHUB_REF_NAME#v}"; fi
+          chmod +x scripts/*.sh core-bin/*
+          scripts/build-deb.sh core-bin/swarm-linux-amd64 amd64 "$VER"
+          scripts/build-deb.sh core-bin/swarm-linux-arm64 arm64 "$VER"
+          cp core-bin/swarm-linux-amd64 core-bin/swarm-linux-arm64 core-bin/swarm-darwin-arm64 dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/
+
+  # ---------- Android: APK ----------
+  android:
+    needs: core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          name: core
+          path: core-bin
+      - name: Rdzeń do aplikacji
+        run: |
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cp core-bin/swarm-android-arm64 android/app/src/main/jniLibs/arm64-v8a/libswarm.so
+      - name: Pamięć podręczna llama.cpp
+        id: llama-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            android/app/src/main/jniLibs/arm64-v8a/libllama_server.so
+            android/app/src/main/jniLibs/arm64-v8a/librpc_server.so
+          key: llama-android-${{ env.LLAMA_TAG }}-v1
+      - name: llama.cpp dla Androida (NDK)
+        if: steps.llama-cache.outputs.cache-hit != 'true'
+        run: bash scripts/build-llama-android.sh
+      - name: Klucz podpisu (jeśli ustawiony w Secrets)
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "SWARM_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "Podpis: własny klucz"
+          else
+            echo "Podpis: klucz debug (dodaj sekrety ANDROID_KEYSTORE_*, aby aktualizacje instalowały się bez odinstalowania)"
+          fi
+      - name: Budowanie APK
+        working-directory: android
+        env:
+          SWARM_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SWARM_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SWARM_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          SWARM_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export SWARM_VERSION_NAME="${GITHUB_REF_NAME#v}"; fi
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          mkdir -p ../dist
+          cp app/build/outputs/apk/release/*.apk ../dist/IamTheSwarm-android-arm64.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/
+
+  # ---------- Windows: aplikacja EXE ----------
+  windows:
+    needs: core
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: core
+          path: core-bin
+      - name: Rdzeń do aplikacji
+        shell: bash
+        run: |
+          mkdir -p windows/IamTheSwarm/core
+          cp core-bin/swarm-windows-amd64.exe windows/IamTheSwarm/core/swarm-core.exe
+      - name: llama.cpp dla Windows
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p llama-zip llama
+          if gh release download "$LLAMA_TAG" -R ggml-org/llama.cpp -p "llama-*-bin-win-cpu-x64.zip" -D llama-zip; then
+            unzip -q llama-zip/*.zip -d llama
+            ls llama
+          else
+            echo "::warning::Nie pobrano llama.cpp – aplikacja będzie bez wbudowanego silnika"
+          fi
+      - name: Publikacja
+        run: dotnet publish windows/IamTheSwarm/IamTheSwarm.csproj -c Release -o publish
+      - name: Paczka ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          if ((Get-ChildItem llama -ErrorAction SilentlyContinue).Count -gt 0) { Copy-Item -Recurse llama publish/llama }
+          Get-ChildItem publish -Filter *.pdb | Remove-Item
+          Compress-Archive -Path publish/* -DestinationPath dist/IamTheSwarm-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/
+
+  # ---------- wydanie (po wypchnięciu tagu v0.2.0 itp.) ----------
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ linux, android, windows ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            art/*.apk
+            art/*.zip
+            art/*.deb
+            art/swarm-*
+          generate_release_notes: true

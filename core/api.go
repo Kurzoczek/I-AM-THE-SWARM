@@ -1,0 +1,997 @@
+package main
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed web/index.html
+var webFS embed.FS
+
+type App struct {
+	cfg     *Config
+	dataDir string
+	self    NodeInfo
+	cl      *Cluster
+	ag      *Agent
+	sch     *Scheduler
+	disc    *Discovery
+
+	startOnce sync.Once
+	ctx       context.Context
+}
+
+func (a *App) routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", a.handleIndex)
+	mux.HandleFunc("/api/hello", a.handleHello)
+
+	// kreator pierwszego uruchomienia (tylko z tego urządzenia)
+	mux.HandleFunc("/api/setup/discover", a.localOnly(a.handleDiscover))
+	mux.HandleFunc("/api/setup/detect", a.localOnly(a.handleDetect))
+	mux.HandleFunc("/api/setup/create", a.localOnly(a.handleCreate))
+	mux.HandleFunc("/api/setup/join", a.localOnly(a.handleJoinSetup))
+
+	// ustawienia i narzędzia tego urządzenia
+	mux.HandleFunc("/api/local/", a.localOrKey(a.handleLocal))
+	// to samo dla innego urządzenia: /api/node/<id>/local/...
+	mux.HandleFunc("/api/node/", a.auth(a.handleNodeProxy))
+
+	// klaster
+	mux.HandleFunc("/api/state", a.auth(a.handleState))
+	mux.HandleFunc("/api/join-info", a.auth(a.handleJoinInfo))
+	mux.HandleFunc("/api/jobs", a.auth(a.leaderOnly(a.handleCreateJob)))
+	mux.HandleFunc("/api/jobs/", a.auth(a.leaderOnly(a.handleJobAction)))
+	mux.HandleFunc("/api/settings", a.auth(a.leaderOnly(a.handleSettings)))
+	mux.HandleFunc("/api/nodes/", a.auth(a.leaderOnly(a.handleNodeAction)))
+	mux.HandleFunc("/api/files/", a.auth(a.handleFiles))
+	mux.HandleFunc("/api/upload", a.auth(a.handleUpload))
+
+	// API zgodne z OpenAI – dowolna aplikacja może korzystać z klastra
+	mux.HandleFunc("/v1/chat/completions", a.auth(a.handleChatCompletions))
+	mux.HandleFunc("/v1/models", a.auth(a.handleModels))
+
+	// komunikacja między urządzeniami
+	mux.HandleFunc("/internal/ping", a.auth(func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, a.cl.handlePing()) }))
+	mux.HandleFunc("/internal/append", a.auth(a.handleAppend))
+	mux.HandleFunc("/internal/vote", a.auth(a.handleVote))
+	mux.HandleFunc("/internal/report", a.auth(a.leaderOnly(a.handleReport)))
+	mux.HandleFunc("/internal/join", a.auth(a.leaderOnly(a.handleJoin)))
+	mux.HandleFunc("/internal/progress", a.auth(a.leaderOnly(a.handleProgress)))
+	mux.HandleFunc("/internal/done", a.auth(a.leaderOnly(a.handleDone)))
+	mux.HandleFunc("/internal/file-add", a.auth(a.leaderOnly(a.handleFileAdd)))
+	mux.HandleFunc("/internal/file-replica", a.auth(a.leaderOnly(a.handleFileReplica)))
+	mux.HandleFunc("/internal/file/", a.auth(a.handleServeFile))
+	return mux
+}
+
+// ---------- uprawnienia ----------
+
+func (a *App) auth(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		cfg := a.cfg.Snapshot()
+		if !cfg.SetupDone || !keyOK(r, cfg.ClusterKey) {
+			httpErr(w, 401, "Brak lub zły klucz klastra")
+			return
+		}
+		h(w, r)
+	}
+}
+
+func (a *App) localOnly(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !isLocalRequest(r) && !keyOK(r, a.cfg.Snapshot().ClusterKey) {
+			httpErr(w, 403, "Kreator jest dostępny tylko na tym urządzeniu (http://127.0.0.1)")
+			return
+		}
+		h(w, r)
+	}
+}
+
+func (a *App) localOrKey(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		cfg := a.cfg.Snapshot()
+		if (!cfg.SetupDone && isLocalRequest(r)) || (cfg.SetupDone && keyOK(r, cfg.ClusterKey)) {
+			h(w, r)
+			return
+		}
+		httpErr(w, 401, "Brak lub zły klucz klastra")
+	}
+}
+
+func (a *App) leaderOnly(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if a.cl.IsLeader() {
+			h(w, r)
+			return
+		}
+		a.cl.proxyToLeader(w, r)
+	}
+}
+
+// ---------- strona ----------
+
+func (a *App) handleIndex(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" && r.URL.Path != "/index.html" {
+		http.NotFound(w, r)
+		return
+	}
+	b, _ := webFS.ReadFile("web/index.html")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(b)
+}
+
+func (a *App) handleHello(w http.ResponseWriter, r *http.Request) {
+	cfg := a.cfg.Snapshot()
+	out := map[string]any{
+		"app": "I am THE SWARM", "version": appVersion, "setupDone": cfg.SetupDone, "name": cfg.Name,
+		"clusterName": cfg.ClusterName, "platform": platformName(), "arch": runtime.GOARCH,
+		"local": isLocalRequest(r), "self": a.self.ID, "http": a.self.HTTP,
+	}
+	if isLocalRequest(r) && cfg.SetupDone {
+		out["key"] = cfg.ClusterKey // na własnym urządzeniu logujemy automatycznie
+	}
+	writeJSON(w, 200, out)
+}
+
+// ---------- kreator ----------
+
+func (a *App) handleDiscover(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, a.disc.Found())
+}
+
+type detectResult struct {
+	LlamaServer string   `json:"llamaServer"`
+	RPCServer   string   `json:"rpcServer"`
+	Ollama      bool     `json:"ollama"`
+	OllamaURL   string   `json:"ollamaUrl"`
+	Termux      bool     `json:"termux"`
+	App         bool     `json:"app"` // uruchomione z aplikacji Android (APK)
+	TermuxAPI   bool     `json:"termuxApi"`
+	Defaults    Config   `json:"defaults"`
+	Hints       []string `json:"hints"`
+}
+
+func findBinary(names ...string) string {
+	for _, n := range names {
+		if p, err := exec.LookPath(n); err == nil {
+			return p
+		}
+	}
+	home, _ := os.UserHomeDir()
+	for _, n := range names {
+		for _, d := range []string{filepath.Join(home, "llama.cpp", "build", "bin"), filepath.Join(home, "llama.cpp"),
+			"/usr/local/bin", "/opt/llama.cpp/bin", `C:\llama.cpp`, `C:\llama.cpp\bin`, filepath.Join(home, "AppData", "Local", "llama.cpp")} {
+			for _, ext := range []string{"", ".exe"} {
+				p := filepath.Join(d, n+ext)
+				if st, err := os.Stat(p); err == nil && !st.IsDir() {
+					return p
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func (a *App) handleDetect(w http.ResponseWriter, r *http.Request) {
+	cfg := a.cfg.Snapshot()
+	res := detectResult{Defaults: cfg}
+	res.Defaults.ClusterKey = ""
+	res.LlamaServer = findBinary("llama-server")
+	res.RPCServer = findBinary("rpc-server", "llama-rpc-server")
+	if os.Getenv("SWARM_LLAMA_SERVER") != "" {
+		res.LlamaServer, res.App = "@wbudowany", true
+	}
+	if os.Getenv("SWARM_RPC_SERVER") != "" {
+		res.RPCServer = "@wbudowany"
+	}
+	if callJSON(context.Background(), "GET", "http://127.0.0.1:11434/v1/models", "", nil, nil, 1500*time.Millisecond) == nil {
+		res.Ollama, res.OllamaURL = true, "http://127.0.0.1:11434"
+	}
+	res.Termux = isAndroid() && os.Getenv("SWARM_STATUS_FILE") == ""
+	if _, err := exec.LookPath("termux-battery-status"); err == nil {
+		res.TermuxAPI = true
+	}
+	if res.Termux && res.LlamaServer == "" {
+		res.Hints = append(res.Hints, "W Termuksie zainstaluj silnik: pkg install llama-cpp")
+	}
+	if res.Termux && !res.TermuxAPI {
+		res.Hints = append(res.Hints, "Dla odczytu baterii i Wi‑Fi: zainstaluj aplikację Termux:API oraz pkg install termux-api")
+	}
+	if res.LlamaServer == "" && !res.Termux {
+		res.Hints = append(res.Hints, "Nie znaleziono llama-server – podaj ścieżkę albo dodaj zewnętrzny serwer (np. Ollama)")
+	}
+	writeJSON(w, 200, res)
+}
+
+type setupReq struct {
+	Name        string      `json:"name"`
+	ClusterName string      `json:"clusterName"`
+	Address     string      `json:"address"`
+	Key         string      `json:"key"`
+	Dirs        Dirs        `json:"dirs"`
+	Limits      Limits      `json:"limits"`
+	Llama       LlamaConfig `json:"llama"`
+	Externals   []External  `json:"externals"`
+	Tools       []Tool      `json:"tools"`
+}
+
+func (a *App) applySetup(q setupReq) {
+	a.cfg.Update(func(c *Config) {
+		if q.Name != "" {
+			c.Name = q.Name
+		}
+		if q.Dirs.Models != "" {
+			c.Dirs = q.Dirs
+		}
+		if q.Limits.Mode != "" {
+			c.Limits = q.Limits
+		}
+		c.Llama = q.Llama
+		if c.Llama.CtxSize == 0 {
+			c.Llama.CtxSize = 4096
+		}
+		if c.Llama.RPCPort == 0 {
+			c.Llama.RPCPort = 50052
+		}
+		c.Externals = q.Externals
+		if q.Tools != nil {
+			c.Tools = q.Tools
+		}
+	})
+	cfg := a.cfg.Snapshot()
+	for _, d := range []string{cfg.Dirs.Models, cfg.Dirs.Outputs, cfg.Dirs.Downloads, cfg.Dirs.Cache} {
+		os.MkdirAll(d, 0o755)
+	}
+	a.self.Name = cfg.Name
+	a.cl.self.Name = cfg.Name
+	a.ag.self.Name = cfg.Name
+}
+
+func (a *App) handleCreate(w http.ResponseWriter, r *http.Request) {
+	var q setupReq
+	if err := readJSON(r, &q); err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
+	if q.ClusterName == "" {
+		q.ClusterName = "Rój"
+	}
+	a.applySetup(q)
+	a.cfg.Update(func(c *Config) {
+		c.ClusterKey = newKey()
+		c.ClusterName = q.ClusterName
+		c.SetupDone = true
+	})
+	a.cl.Bootstrap(q.ClusterName)
+	a.startServices()
+	writeJSON(w, 200, map[string]any{"ok": true, "key": a.cfg.Snapshot().ClusterKey})
+}
+
+func (a *App) handleJoinSetup(w http.ResponseWriter, r *http.Request) {
+	var q setupReq
+	if err := readJSON(r, &q); err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
+	q.Address = strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(q.Address), "http://"), "https://")
+	q.Address = strings.TrimSuffix(q.Address, "/")
+	if !strings.Contains(q.Address, ":") {
+		q.Address += ":7700"
+	}
+	a.applySetup(q)
+	var resp joinResp
+	info := a.self
+	info.Name = a.cfg.Snapshot().Name
+	if err := callJSON(context.Background(), "POST", "http://"+q.Address+"/internal/join", strings.TrimSpace(q.Key), info, &resp, 15*time.Second); err != nil {
+		msg := err.Error()
+		if he, ok := err.(*httpStatusError); ok && he.Code == 401 {
+			msg = "zły klucz klastra"
+		}
+		httpErr(w, 400, "Nie udało się dołączyć: "+msg)
+		return
+	}
+	a.cfg.Update(func(c *Config) {
+		c.ClusterKey = strings.TrimSpace(q.Key)
+		c.ClusterName = resp.ClusterName
+		c.Seeds = appendUnique(c.Seeds, q.Address)
+		if resp.LeaderHTTP != "" {
+			c.Seeds = appendUnique(c.Seeds, resp.LeaderHTTP)
+		}
+		c.SetupDone = true
+	})
+	a.cl.learnLeader(resp.LeaderID, resp.LeaderHTTP)
+	a.startServices()
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func appendUnique(l []string, x string) []string {
+	for _, v := range l {
+		if v == x {
+			return l
+		}
+	}
+	return append(l, x)
+}
+
+// ---------- ustawienia urządzenia ----------
+
+func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
+	sub := strings.TrimPrefix(r.URL.Path, "/api/local/")
+	switch {
+	case sub == "config" && r.Method == "GET":
+		cfg := a.cfg.Snapshot()
+		cfg.ClusterKey = ""
+		writeJSON(w, 200, map[string]any{"config": cfg, "metrics": a.ag.mc.Collect(cfg.Dirs), "report": a.ag.buildReport()})
+	case sub == "config" && (r.Method == "PUT" || r.Method == "POST"):
+		var q Config
+		if err := readJSON(r, &q); err != nil {
+			httpErr(w, 400, err.Error())
+			return
+		}
+		a.cfg.Update(func(c *Config) {
+			if q.Name != "" {
+				c.Name = q.Name
+			}
+			if q.Dirs.Models != "" {
+				c.Dirs = q.Dirs
+			}
+			if q.Limits.Mode != "" {
+				c.Limits = q.Limits
+			}
+			c.Llama = q.Llama
+			c.Externals = q.Externals
+			if q.Tools != nil {
+				c.Tools = q.Tools
+			}
+			if q.Seeds != nil {
+				c.Seeds = q.Seeds
+			}
+		})
+		cfg := a.cfg.Snapshot()
+		a.self.Name, a.cl.self.Name, a.ag.self.Name = cfg.Name, cfg.Name, cfg.Name
+		for _, d := range []string{cfg.Dirs.Models, cfg.Dirs.Outputs, cfg.Dirs.Downloads, cfg.Dirs.Cache} {
+			os.MkdirAll(d, 0o755)
+		}
+		a.ag.be.Rescan()
+		a.ag.be.EnsureRPC(false) // przeładowanie z nowymi ustawieniami
+		go a.ag.adapt()
+		writeJSON(w, 200, map[string]any{"ok": true})
+	case sub == "bench" && r.Method == "POST":
+		a.ag.mu.Lock()
+		budget := a.ag.ramBudget
+		a.ag.mu.Unlock()
+		if budget == 0 {
+			t, _ := sysMemory()
+			budget = t / 2
+		}
+		res := runBenchmark(runtime.NumCPU(), budget)
+		a.cfg.Update(func(c *Config) { c.Bench = res })
+		writeJSON(w, 200, res)
+	case sub == "detect":
+		a.handleDetect(w, r)
+	case sub == "models":
+		writeJSON(w, 200, a.ag.be.Models())
+	case sub == "download" && r.Method == "POST":
+		var q struct{ URL, Dir, Name string }
+		if err := readJSON(r, &q); err != nil {
+			httpErr(w, 400, err.Error())
+			return
+		}
+		d, err := a.ag.dl.Start(q.URL, q.Dir, q.Name)
+		if err != nil {
+			httpErr(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, 200, d)
+	case strings.HasPrefix(sub, "download/") && strings.HasSuffix(sub, "/cancel"):
+		a.ag.dl.Cancel(strings.TrimSuffix(strings.TrimPrefix(sub, "download/"), "/cancel"))
+		writeJSON(w, 200, map[string]any{"ok": true})
+	case sub == "downloads":
+		writeJSON(w, 200, a.ag.dl.List())
+	case sub == "unload" && r.Method == "POST":
+		a.ag.be.Stop()
+		writeJSON(w, 200, map[string]any{"ok": true})
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (a *App) handleNodeProxy(w http.ResponseWriter, r *http.Request) {
+	rest := strings.TrimPrefix(r.URL.Path, "/api/node/")
+	i := strings.Index(rest, "/")
+	if i < 0 {
+		http.NotFound(w, r)
+		return
+	}
+	id, sub := rest[:i], rest[i:]
+	if !strings.HasPrefix(sub, "/local/") {
+		http.NotFound(w, r)
+		return
+	}
+	if id == a.self.ID {
+		r.URL.Path = "/api" + sub
+		a.handleLocal(w, r)
+		return
+	}
+	var addr string
+	a.cl.View(func(s *State) {
+		if n := s.Nodes[id]; n != nil {
+			addr = n.HTTP
+		}
+	})
+	if addr == "" {
+		httpErr(w, 404, "nieznane urządzenie")
+		return
+	}
+	target, _ := url.Parse("http://" + addr)
+	p := httputil.NewSingleHostReverseProxy(target)
+	p.Director = func(req *http.Request) {
+		req.URL.Scheme, req.URL.Host = "http", addr
+		req.URL.Path = "/api" + sub
+		req.Host = addr
+	}
+	p.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
+		httpErr(w, 502, "Urządzenie nie odpowiada: "+err.Error())
+	}
+	p.ServeHTTP(w, r)
+}
+
+// ---------- klaster ----------
+
+func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
+	var st *State
+	a.cl.View(func(s *State) { st = s.clone() })
+	// do panelu nie wysyłamy pełnych zapytań czatu (mogą być duże)
+	if r.URL.Query().Get("full") != "1" {
+		for _, j := range st.Jobs {
+			j.Request = nil
+		}
+	}
+	writeJSON(w, 200, map[string]any{"info": a.cl.Info(), "state": st, "reports": a.cl.Reports(), "self": a.self.ID, "now": time.Now()})
+}
+
+func (a *App) handleJoinInfo(w http.ResponseWriter, r *http.Request) {
+	cfg := a.cfg.Snapshot()
+	var addrs []string
+	a.cl.View(func(s *State) {
+		for _, v := range s.Voters {
+			if n := s.Nodes[v]; n != nil {
+				addrs = append(addrs, n.HTTP)
+			}
+		}
+	})
+	writeJSON(w, 200, map[string]any{"key": cfg.ClusterKey, "clusterName": cfg.ClusterName, "addresses": addrs})
+}
+
+type createJobReq struct {
+	Kind    string            `json:"kind"`
+	Title   string            `json:"title"`
+	Model   string            `json:"model"`
+	Request json.RawMessage   `json:"request,omitempty"`
+	Tool    string            `json:"tool,omitempty"`
+	Params  map[string]string `json:"params,omitempty"`
+	Origin  string            `json:"origin"`
+	SaveTo  string            `json:"saveTo,omitempty"`
+}
+
+func (a *App) handleCreateJob(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "POST" {
+		httpErr(w, 405, "POST")
+		return
+	}
+	var q createJobReq
+	if err := readJSON(r, &q); err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
+	if q.Kind != "chat" && q.Kind != "tool" {
+		httpErr(w, 400, "kind: chat | tool")
+		return
+	}
+	j := &Job{ID: newID(), Kind: q.Kind, Title: q.Title, Model: q.Model, Request: q.Request, Tool: q.Tool,
+		Params: q.Params, Origin: q.Origin, SaveTo: q.SaveTo, Status: "queued", Created: time.Now(), Updated: time.Now()}
+	if j.Title == "" {
+		j.Title = q.Tool
+	}
+	v, err := a.cl.Apply(func(st *State) {
+		st.Jobs[j.ID] = j
+		st.addEvent("info", "Nowe zadanie: „"+j.Title+"”")
+	})
+	if err != nil {
+		httpErr(w, 503, err.Error())
+		return
+	}
+	a.cl.WaitCommit(v, 3*time.Second)
+	writeJSON(w, 200, j)
+}
+
+func (a *App) handleJobAction(w http.ResponseWriter, r *http.Request) {
+	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/jobs/"), "/"), "/")
+	id := parts[0]
+	action := ""
+	if len(parts) > 1 {
+		action = parts[1]
+	}
+	if r.Method == "DELETE" {
+		action = "delete"
+	}
+	found := false
+	_, err := a.cl.Apply(func(st *State) {
+		j := st.Jobs[id]
+		if j == nil {
+			return
+		}
+		found = true
+		switch action {
+		case "cancel":
+			if j.Status == "running" || j.Status == "queued" || j.Status == "paused" {
+				j.Status, j.Finished, j.Updated = "cancelled", time.Now(), time.Now()
+				st.addEvent("info", "Anulowano „"+j.Title+"”")
+			}
+		case "retry":
+			if j.Status == "failed" || j.Status == "cancelled" || j.Status == "paused" {
+				j.Status, j.Error, j.Node, j.Attempts, j.Updated = "queued", "", "", 0, time.Now()
+			}
+		case "delete":
+			delete(st.Jobs, id)
+		}
+	})
+	if err != nil {
+		httpErr(w, 503, err.Error())
+		return
+	}
+	if !found {
+		httpErr(w, 404, "nie ma takiego zadania")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
+	var q Settings
+	if err := readJSON(r, &q); err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
+	_, err := a.cl.Apply(func(st *State) {
+		if q.Fallbacks == nil {
+			q.Fallbacks = map[string][]string{}
+		}
+		if q.MaxVoters < 1 {
+			q.MaxVoters = 5
+		}
+		if q.KeepJobs < 10 {
+			q.KeepJobs = 150
+		}
+		st.Settings = q
+		st.addEvent("info", "Zmieniono ustawienia klastra")
+	})
+	if err != nil {
+		httpErr(w, 503, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (a *App) handleNodeAction(w http.ResponseWriter, r *http.Request) {
+	id := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/nodes/"), "/")
+	if r.Method != "DELETE" {
+		httpErr(w, 405, "DELETE")
+		return
+	}
+	if id == a.self.ID {
+		httpErr(w, 400, "nie można usunąć koordynatora")
+		return
+	}
+	a.cl.Apply(func(st *State) {
+		name := st.nodeName(id)
+		delete(st.Nodes, id)
+		st.Voters = removeStr(st.Voters, id)
+		st.addEvent("info", "Usunięto urządzenie "+name)
+	})
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+// ---------- pliki ----------
+
+func (a *App) handleFiles(w http.ResponseWriter, r *http.Request) {
+	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/files/"), "/"), "/")
+	id := parts[0]
+	action := ""
+	if len(parts) > 1 {
+		action = parts[1]
+	}
+	switch {
+	case action == "download" || action == "view":
+		a.streamFile(w, r, id, action == "view")
+	case action == "save" && r.Method == "POST":
+		if !a.cl.IsLeader() {
+			a.cl.proxyToLeader(w, r)
+			return
+		}
+		var q struct{ Node string }
+		readJSON(r, &q)
+		a.cl.Apply(func(st *State) {
+			if f := st.Files[id]; f != nil && st.Nodes[q.Node] != nil {
+				f.Targets = appendUnique(f.Targets, q.Node)
+				st.addEvent("info", "Kopiowanie „"+f.Name+"” na "+st.nodeName(q.Node))
+			}
+		})
+		writeJSON(w, 200, map[string]any{"ok": true})
+	case r.Method == "DELETE":
+		if !a.cl.IsLeader() {
+			a.cl.proxyToLeader(w, r)
+			return
+		}
+		a.cl.Apply(func(st *State) { delete(st.Files, id) })
+		writeJSON(w, 200, map[string]any{"ok": true})
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (a *App) streamFile(w http.ResponseWriter, r *http.Request, id string, inline bool) {
+	fe, addr, ok := a.ag.fileSource(id)
+	if !ok {
+		httpErr(w, 404, "nie ma pliku")
+		return
+	}
+	disp := "attachment"
+	if inline {
+		disp = "inline"
+	}
+	w.Header().Set("Content-Disposition", fmt.Sprintf("%s; filename*=UTF-8''%s", disp, url.PathEscape(fe.Name)))
+	if addr == "self" {
+		http.ServeFile(w, r, fe.Paths[a.self.ID])
+		return
+	}
+	if addr == "" {
+		httpErr(w, 503, "żadne urządzenie z kopią pliku nie jest dostępne")
+		return
+	}
+	req, _ := http.NewRequestWithContext(r.Context(), "GET", "http://"+addr+"/internal/file/"+id, nil)
+	req.Header.Set("Authorization", "Bearer "+a.cfg.Snapshot().ClusterKey)
+	if rg := r.Header.Get("Range"); rg != "" {
+		req.Header.Set("Range", rg)
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		httpErr(w, 502, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	for _, h := range []string{"Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"} {
+		if v := resp.Header.Get(h); v != "" {
+			w.Header().Set(h, v)
+		}
+	}
+	w.WriteHeader(resp.StatusCode)
+	io.Copy(w, resp.Body)
+}
+
+func (a *App) handleServeFile(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimPrefix(r.URL.Path, "/internal/file/")
+	var path string
+	a.cl.View(func(s *State) {
+		if f := s.Files[id]; f != nil {
+			path = f.Paths[a.self.ID]
+		}
+	})
+	if path == "" {
+		http.NotFound(w, r)
+		return
+	}
+	http.ServeFile(w, r, path)
+}
+
+func (a *App) handleUpload(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "POST" {
+		httpErr(w, 405, "POST")
+		return
+	}
+	name := safeName(r.URL.Query().Get("name"))
+	dir := filepath.Join(a.cfg.Snapshot().Dirs.Downloads, "Wgrane")
+	os.MkdirAll(dir, 0o755)
+	dst := uniquePath(filepath.Join(dir, name))
+	f, err := os.Create(dst)
+	if err != nil {
+		httpErr(w, 500, err.Error())
+		return
+	}
+	n, err := io.Copy(f, io.LimitReader(r.Body, 8<<30))
+	f.Close()
+	if err != nil {
+		os.Remove(dst)
+		httpErr(w, 500, err.Error())
+		return
+	}
+	var resp struct {
+		ID string `json:"id"`
+	}
+	if err := a.cl.forwardJSON("/internal/file-add", map[string]any{"name": name, "size": n, "node": a.self.ID, "path": dst, "kind": "upload"}, &resp); err != nil {
+		httpErr(w, 503, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"id": resp.ID, "name": name, "size": n})
+}
+
+// ---------- API zgodne z OpenAI ----------
+
+func (a *App) handleModels(w http.ResponseWriter, r *http.Request) {
+	seen := map[string]bool{}
+	data := []map[string]any{{"id": "auto", "object": "model", "owned_by": "swarm"}}
+	for _, rep := range a.cl.Reports() {
+		if time.Since(rep.ReceivedAt) > 20*time.Second {
+			continue
+		}
+		for _, m := range rep.Models {
+			if !seen[m.Name] {
+				seen[m.Name] = true
+				data = append(data, map[string]any{"id": m.Name, "object": "model", "owned_by": "swarm"})
+			}
+		}
+	}
+	writeJSON(w, 200, map[string]any{"object": "list", "data": data})
+}
+
+func chatTitle(body map[string]any) string {
+	msgs, _ := body["messages"].([]any)
+	for i := len(msgs) - 1; i >= 0; i-- {
+		m, _ := msgs[i].(map[string]any)
+		if m["role"] == "user" {
+			if s, ok := m["content"].(string); ok {
+				return shorten(strings.ReplaceAll(s, "\n", " "), 60)
+			}
+		}
+	}
+	return "Czat"
+}
+
+// handleChatCompletions – działa na urządzeniu, do którego przyszło zapytanie.
+// Zadanie trafia do koordynatora, a odpowiedź czytamy z replikowanego stanu,
+// więc klient nie traci odpowiedzi, gdy w trakcie zmieni się koordynator.
+func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "POST" {
+		httpErr(w, 405, "POST")
+		return
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 32<<20))
+	if err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
+	var body map[string]any
+	if err := json.Unmarshal(raw, &body); err != nil {
+		httpErr(w, 400, "zły JSON")
+		return
+	}
+	model, _ := body["model"].(string)
+	stream, _ := body["stream"].(bool)
+	var job Job
+	if err := a.cl.forwardJSON("/api/jobs", createJobReq{Kind: "chat", Title: chatTitle(body), Model: model, Request: raw, Origin: a.self.ID}, &job); err != nil {
+		httpErr(w, 503, "Nie udało się zlecić zadania: "+err.Error())
+		return
+	}
+	w.Header().Set("X-Swarm-Job", job.ID)
+	sub := a.cl.Subscribe()
+	defer a.cl.Unsubscribe(sub)
+	created := time.Now().Unix()
+	cid := "chatcmpl-" + job.ID
+	sent := 0
+	var flusher http.Flusher
+	if stream {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.WriteHeader(200)
+		flusher, _ = w.(http.Flusher)
+	}
+	chunk := func(delta map[string]any, finish any, runModel, node string) {
+		b, _ := json.Marshal(map[string]any{"id": cid, "object": "chat.completion.chunk", "created": created, "model": runModel,
+			"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}},
+			"swarm": map[string]any{"job": job.ID, "node": node}})
+		fmt.Fprintf(w, "data: %s\n\n", b)
+		if flusher != nil {
+			flusher.Flush()
+		}
+	}
+	if stream {
+		chunk(map[string]any{"role": "assistant", "content": ""}, nil, model, "")
+	}
+	deadline := time.Now().Add(2 * time.Hour)
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for time.Now().Before(deadline) {
+		var j Job
+		ok := false
+		var nodeName string
+		a.cl.View(func(s *State) {
+			if x := s.Jobs[job.ID]; x != nil {
+				j = *x
+				ok = true
+				nodeName = s.nodeName(x.Node)
+			}
+		})
+		if ok {
+			text := j.Partial
+			if j.Status == "done" {
+				text = j.Result
+			}
+			if stream && len(text) > sent {
+				chunk(map[string]any{"content": text[sent:]}, nil, j.RunModel, nodeName)
+				sent = len(text)
+			}
+			switch j.Status {
+			case "done":
+				if stream {
+					chunk(map[string]any{}, j.Finish, j.RunModel, nodeName)
+					fmt.Fprint(w, "data: [DONE]\n\n")
+					if flusher != nil {
+						flusher.Flush()
+					}
+					return
+				}
+				writeJSON(w, 200, map[string]any{"id": cid, "object": "chat.completion", "created": created, "model": j.RunModel,
+					"choices": []any{map[string]any{"index": 0, "message": map[string]any{"role": "assistant", "content": j.Result}, "finish_reason": j.Finish}},
+					"swarm": map[string]any{"job": job.ID, "node": nodeName, "history": j.History}})
+				return
+			case "failed", "cancelled":
+				msg := j.Error
+				if j.Status == "cancelled" {
+					msg = "anulowano"
+				}
+				if stream {
+					b, _ := json.Marshal(map[string]any{"error": map[string]any{"message": msg}})
+					fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", b)
+					return
+				}
+				httpErr(w, 500, msg)
+				return
+			}
+		}
+		select {
+		case <-r.Context().Done():
+			// klient zrezygnował – anulujemy zadanie
+			go a.cl.forwardJSON("/api/jobs/"+job.ID+"/cancel", map[string]any{}, nil)
+			return
+		case <-sub:
+		case <-tick.C:
+		}
+	}
+	httpErr(w, 504, "przekroczono czas")
+}
+
+// ---------- komunikacja wewnętrzna ----------
+
+func (a *App) handleAppend(w http.ResponseWriter, r *http.Request) {
+	var q appendReq
+	if err := readJSON(r, &q); err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, a.cl.handleAppend(q))
+}
+
+func (a *App) handleVote(w http.ResponseWriter, r *http.Request) {
+	var q voteReq
+	if err := readJSON(r, &q); err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, a.cl.handleVote(q))
+}
+
+func (a *App) handleReport(w http.ResponseWriter, r *http.Request) {
+	var q Report
+	if err := readJSON(r, &q); err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
+	a.cl.SubmitReport(&q)
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+type joinResp struct {
+	LeaderID    string `json:"leaderId"`
+	LeaderHTTP  string `json:"leaderHttp"`
+	ClusterName string `json:"clusterName"`
+}
+
+func (a *App) handleJoin(w http.ResponseWriter, r *http.Request) {
+	var n NodeInfo
+	if err := readJSON(r, &n); err != nil || n.ID == "" {
+		httpErr(w, 400, "złe dane urządzenia")
+		return
+	}
+	cname := ""
+	a.cl.Apply(func(st *State) {
+		cname = st.Settings.ClusterName
+		if x := st.Nodes[n.ID]; x != nil {
+			x.HTTP, x.Name, x.Platform, x.Arch = n.HTTP, n.Name, n.Platform, n.Arch
+			return
+		}
+		n.Joined = time.Now()
+		cp := n
+		st.Nodes[n.ID] = &cp
+		st.addEvent("ok", "Dołączyło urządzenie "+n.Name+" ("+n.Platform+")")
+	})
+	writeJSON(w, 200, joinResp{LeaderID: a.self.ID, LeaderHTTP: a.self.HTTP, ClusterName: cname})
+}
+
+func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
+	var q progressReq
+	if err := readJSON(r, &q); err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
+	code := a.sch.onProgress(q)
+	writeJSON(w, code, map[string]any{"ok": code == 200})
+}
+
+func (a *App) handleDone(w http.ResponseWriter, r *http.Request) {
+	var q doneReq
+	if err := readJSON(r, &q); err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
+	code, v := a.sch.onDone(q)
+	if code == 200 && v > 0 {
+		a.cl.WaitCommit(v, 3*time.Second)
+	}
+	writeJSON(w, code, map[string]any{"ok": code == 200})
+}
+
+func (a *App) handleFileAdd(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Name, Node, Path, Kind string
+		Size                   int64
+	}
+	if err := readJSON(r, &q); err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
+	id := newID()
+	v, err := a.cl.Apply(func(st *State) {
+		st.Files[id] = &FileEntry{ID: id, Name: q.Name, Kind: q.Kind, Size: q.Size, Replicas: []string{q.Node},
+			Paths: map[string]string{q.Node: q.Path}, Created: time.Now()}
+	})
+	if err != nil {
+		httpErr(w, 503, err.Error())
+		return
+	}
+	a.cl.WaitCommit(v, 3*time.Second)
+	writeJSON(w, 200, map[string]any{"id": id})
+}
+
+func (a *App) handleFileReplica(w http.ResponseWriter, r *http.Request) {
+	var q struct{ ID, Node, Path string }
+	if err := readJSON(r, &q); err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
+	a.cl.Apply(func(st *State) {
+		if f := st.Files[q.ID]; f != nil {
+			f.Replicas = appendUnique(f.Replicas, q.Node)
+			if f.Paths == nil {
+				f.Paths = map[string]string{}
+			}
+			f.Paths[q.Node] = q.Path
+			st.addEvent("ok", "Zapisano „"+f.Name+"” na "+st.nodeName(q.Node))
+		}
+	})
+	writeJSON(w, 200, map[string]any{"ok": true})
+}

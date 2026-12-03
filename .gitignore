@@ -1,0 +1,16 @@
+# kompilaty
+/dist/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/jniLibs/
+android/keystore.properties
+*.jks
+windows/IamTheSwarm/bin/
+windows/IamTheSwarm/obj/
+windows/IamTheSwarm/core/
+windows/IamTheSwarm/llama/
+.idea/
+*.iml
+.vs/

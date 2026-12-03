@@ -1,0 +1,255 @@
+package pl.iamtheswarm.app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Environment
+import android.os.IBinder
+import android.os.PowerManager
+import java.io.File
+import java.io.FileOutputStream
+import java.net.Inet4Address
+import java.net.NetworkInterface
+
+/**
+ * Usługa pierwszoplanowa: uruchamia rdzeń roju (libswarm.so), pilnuje, by działał
+ * (restart po awarii), trzyma Wi‑Fi w trybie niskich opóźnień i co kilka sekund
+ * zapisuje stan baterii / Wi‑Fi / temperatury dla rdzenia.
+ */
+class SwarmService : Service() {
+
+    companion object {
+        const val CHANNEL = "swarm"
+        const val NOTIF_ID = 7700
+        const val ACTION_STOP = "pl.iamtheswarm.app.STOP"
+        const val PORT = 7700
+
+        @Volatile var running = false
+
+        fun start(ctx: Context) {
+            ctx.startForegroundService(Intent(ctx, SwarmService::class.java))
+        }
+
+        fun stop(ctx: Context) {
+            ctx.startService(Intent(ctx, SwarmService::class.java).setAction(ACTION_STOP))
+        }
+
+        fun logFile(ctx: Context) = File(ctx.filesDir, "swarm.log")
+
+        /** Foldery widoczne dla użytkownika, jeśli jest dostęp do wszystkich plików. */
+        fun defaultBase(ctx: Context): String {
+            return if (Environment.isExternalStorageManager()) {
+                File(Environment.getExternalStorageDirectory(), "Swarm").absolutePath
+            } else {
+                File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "Swarm").absolutePath
+            }
+        }
+
+        fun lanIp(): String {
+            try {
+                for (ni in NetworkInterface.getNetworkInterfaces()) {
+                    if (!ni.isUp || ni.isLoopback) continue
+                    for (a in ni.inetAddresses) {
+                        val h = a.hostAddress
+                        if (a is Inet4Address && !a.isLoopbackAddress && h != null) return h
+                    }
+                }
+            } catch (_: Exception) {}
+            return "127.0.0.1"
+        }
+    }
+
+    @Volatile private var stopping = false
+    private var proc: Process? = null
+    private var wake: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var mcast: WifiManager.MulticastLock? = null
+    private var worker: Thread? = null
+    private var statusWriter: Thread? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Rój w tle", NotificationManager.IMPORTANCE_LOW))
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            shutdown()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val n = buildNotification("Rój działa · panel: http://${lanIp()}:$PORT")
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIF_ID, n)
+        }
+        if (!running) {
+            running = true
+            stopping = false
+            acquireLocks()
+            startStatusWriter()
+            startWorker()
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        shutdown()
+        super.onDestroy()
+    }
+
+    private fun buildNotification(text: String): Notification {
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, SwarmService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+        return Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notif)
+            .setContentTitle("I am THE SWARM")
+            .setContentText(text)
+            .setOngoing(true)
+            .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, "Zatrzymaj", stop).build())
+            .build()
+    }
+
+    private fun acquireLocks() {
+        val pm = getSystemService(PowerManager::class.java)
+        wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "IamTheSwarm:core").apply {
+            setReferenceCounted(false); acquire()
+        }
+        val wm = applicationContext.getSystemService(WifiManager::class.java)
+        @Suppress("DEPRECATION")
+        val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        wifiLock = wm.createWifiLock(mode, "IamTheSwarm:wifi").apply { setReferenceCounted(false); acquire() }
+        // odbiór rozgłoszeń UDP (wykrywanie roju) i mDNS
+        mcast = wm.createMulticastLock("IamTheSwarm:mcast").apply { setReferenceCounted(false); acquire() }
+    }
+
+    private fun releaseLocks() {
+        try { wake?.release() } catch (_: Exception) {}
+        try { wifiLock?.release() } catch (_: Exception) {}
+        try { mcast?.release() } catch (_: Exception) {}
+    }
+
+    private fun shutdown() {
+        if (!running) return
+        stopping = true
+        running = false
+        proc?.let { p ->
+            p.destroy() // SIGTERM – rdzeń sam zamyka llama-server
+            Thread {
+                try { Thread.sleep(4000) } catch (_: Exception) {}
+                if (p.isAlive) p.destroyForcibly()
+            }.start()
+        }
+        statusWriter?.interrupt()
+        releaseLocks()
+    }
+
+    // ---------- rdzeń ----------
+
+    private fun startWorker() {
+        worker = Thread({
+            var backoff = 2000L
+            val libDir = applicationInfo.nativeLibraryDir
+            val core = File(libDir, "libswarm.so")
+            val llama = File(libDir, "libllama_server.so")
+            val rpc = File(libDir, "librpc_server.so")
+            val dataDir = File(filesDir, "swarm").apply { mkdirs() }
+            while (!stopping) {
+                val started = System.currentTimeMillis()
+                try {
+                    val pb = ProcessBuilder(core.absolutePath, "-data", dataDir.absolutePath, "-port", PORT.toString())
+                    pb.directory(dataDir)
+                    pb.redirectErrorStream(true)
+                    val env = pb.environment()
+                    env["HOME"] = filesDir.absolutePath
+                    env["TMPDIR"] = cacheDir.absolutePath
+                    env["SWARM_STATUS_FILE"] = File(filesDir, "status.json").absolutePath
+                    env["SWARM_DEFAULT_BASE"] = defaultBase(this)
+                    if (llama.exists()) env["SWARM_LLAMA_SERVER"] = llama.absolutePath
+                    if (rpc.exists()) env["SWARM_RPC_SERVER"] = rpc.absolutePath
+                    val p = pb.start()
+                    proc = p
+                    appendLog("=== start rdzenia ===\n")
+                    p.inputStream.bufferedReader().useLines { lines ->
+                        lines.forEach { appendLog(it + "\n") }
+                    }
+                    val code = p.waitFor()
+                    appendLog("=== rdzeń zakończył działanie (kod $code) ===\n")
+                } catch (e: Exception) {
+                    appendLog("Błąd uruchamiania rdzenia: ${e.message}\n")
+                }
+                if (stopping) break
+                // ponowne uruchomienie po awarii (z narastającym odstępem)
+                if (System.currentTimeMillis() - started > 60_000) backoff = 2000L
+                try { Thread.sleep(backoff) } catch (_: InterruptedException) { break }
+                backoff = (backoff * 2).coerceAtMost(30_000L)
+            }
+        }, "swarm-core")
+        worker?.start()
+    }
+
+    @Synchronized
+    private fun appendLog(s: String) {
+        try {
+            val f = logFile(this)
+            if (f.length() > 1_500_000) {
+                val old = File(filesDir, "swarm.log.1")
+                old.delete(); f.renameTo(old)
+            }
+            FileOutputStream(f, true).use { it.write(s.toByteArray()) }
+        } catch (_: Exception) {}
+    }
+
+    // ---------- stan urządzenia dla rdzenia ----------
+
+    private fun startStatusWriter() {
+        statusWriter = Thread({
+            val out = File(filesDir, "status.json")
+            val tmp = File(filesDir, "status.json.tmp")
+            while (!stopping) {
+                try {
+                    val b = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                    val level = b?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                    val scale = b?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+                    val st = b?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+                    val plugged = b?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+                    val temp = (b?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -10) ?: -10) / 10.0
+                    val pct = if (level >= 0 && scale > 0) level * 100 / scale else -1
+                    val charging = plugged != 0 || st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL
+                    val wm = applicationContext.getSystemService(WifiManager::class.java)
+                    @Suppress("DEPRECATION") val wi = wm.connectionInfo
+                    val rssi = if (wi != null && wi.networkId != -1) wi.rssi else 0
+                    val link = wi?.linkSpeed ?: 0
+                    val thermal = getSystemService(PowerManager::class.java).currentThermalStatus
+                    val json = "{\"battery\":$pct,\"charging\":$charging,\"tempC\":$temp,\"wifiRssi\":$rssi," +
+                        "\"wifiLinkMbps\":$link,\"thermal\":$thermal,\"time\":${System.currentTimeMillis()}}"
+                    tmp.writeText(json)
+                    tmp.renameTo(out)
+                } catch (_: Exception) {}
+                try { Thread.sleep(5000) } catch (_: InterruptedException) { break }
+            }
+        }, "swarm-status")
+        statusWriter?.start()
+    }
+}

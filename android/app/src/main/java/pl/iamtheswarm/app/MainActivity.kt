@@ -1,0 +1,251 @@
+package pl.iamtheswarm.app
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ContentValues
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.MediaStore
+import android.provider.Settings
+import android.view.Menu
+import android.view.MenuItem
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.TextView
+import android.widget.Toast
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Okno aplikacji: panel roju (ten sam co w przeglądarce) w WebView,
+ * plus menu z ustawieniami systemowymi potrzebnymi do pracy w tle.
+ */
+class MainActivity : Activity() {
+
+    private lateinit var web: WebView
+    private lateinit var splash: TextView
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private val ui = Handler(Looper.getMainLooper())
+    private val panel = "http://127.0.0.1:${SwarmService.PORT}/"
+
+    companion object {
+        const val REQ_FILE = 11
+        const val REQ_NOTIF = 12
+        const val PREFS = "swarm"
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        splash = TextView(this).apply {
+            text = "I am THE SWARM\n\nUruchamianie roju…"
+            textSize = 20f
+            setTextColor(Color.parseColor("#D9C8F0"))
+            setBackgroundColor(Color.parseColor("#0B0710"))
+            gravity = android.view.Gravity.CENTER
+        }
+        setContentView(splash)
+
+        web = WebView(this).apply {
+            setBackgroundColor(Color.parseColor("#0B0710"))
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = true
+            settings.allowFileAccess = false
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
+                    val u = req.url
+                    if (u.host == "127.0.0.1" || u.host == "localhost") return false
+                    // linki zewnętrzne (np. Hugging Face) – w przeglądarce
+                    try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: Exception) {}
+                    return true
+                }
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
+                    fileCallback?.onReceiveValue(null)
+                    fileCallback = cb
+                    return try {
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(p.createIntent(), REQ_FILE); true
+                    } catch (e: Exception) {
+                        fileCallback = null; false
+                    }
+                }
+            }
+            setDownloadListener { url, _, disposition, mime, _ ->
+                downloadToPublic(url, URLUtil.guessFileName(url, disposition, mime), mime)
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
+        }
+        SwarmService.start(this)
+        waitForPanel()
+        firstRunHints()
+    }
+
+    private fun waitForPanel() {
+        Thread {
+            var ok = false
+            for (i in 0 until 120) {
+                try {
+                    val c = URL(panel + "api/hello").openConnection() as HttpURLConnection
+                    c.connectTimeout = 800; c.readTimeout = 1500
+                    ok = c.responseCode == 200
+                    c.disconnect()
+                } catch (_: Exception) {}
+                if (ok) break
+                Thread.sleep(500)
+            }
+            ui.post {
+                if (ok) {
+                    setContentView(web)
+                    web.loadUrl(panel)
+                } else {
+                    splash.text = "Rdzeń roju nie odpowiada.\n\nMenu → Dziennik pokaże przyczynę."
+                }
+            }
+        }.start()
+    }
+
+    private fun firstRunHints() {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        if (prefs.getBoolean("hinted", false)) return
+        prefs.edit().putBoolean("hinted", true).apply()
+        AlertDialog.Builder(this)
+            .setTitle("Praca w tle")
+            .setMessage(
+                "Żeby telefon mógł liczyć dla roju także przy wygaszonym ekranie:\n\n" +
+                "• zezwól na pracę bez optymalizacji baterii,\n" +
+                "• (opcjonalnie) zezwól na dostęp do plików – wtedy wyniki i modele trafią do folderu „Swarm” w pamięci telefonu.\n\n" +
+                "Obie opcje są też w menu (⋮)."
+            )
+            .setPositiveButton("Bateria") { _, _ -> askBattery() }
+            .setNeutralButton("Pliki") { _, _ -> askFiles() }
+            .setNegativeButton("Później", null)
+            .show()
+    }
+
+    @SuppressLint("BatteryLife")
+    private fun askBattery() {
+        val pm = getSystemService(PowerManager::class.java)
+        if (pm.isIgnoringBatteryOptimizations(packageName)) {
+            toast("Optymalizacja baterii jest już wyłączona"); return
+        }
+        try {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+    }
+
+    private fun askFiles() {
+        if (Environment.isExternalStorageManager()) {
+            toast("Dostęp do plików już jest"); return
+        }
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+        }
+        toast("Po nadaniu dostępu zmień foldery w panelu: Urządzenia → Ustawienia (np. /storage/emulated/0/Swarm)")
+    }
+
+    /** Pobieranie z panelu (np. utwór z czatu) do folderu Pobrane/Swarm. */
+    private fun downloadToPublic(url: String, name: String, mime: String?) {
+        toast("Pobieranie: $name")
+        Thread {
+            try {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, name)
+                    put(MediaStore.Downloads.MIME_TYPE, mime ?: "application/octet-stream")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Swarm")
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw Exception("brak miejsca zapisu")
+                val c = URL(url).openConnection() as HttpURLConnection
+                c.inputStream.use { inp -> contentResolver.openOutputStream(uri)!!.use { out -> inp.copyTo(out) } }
+                ui.post { toast("Zapisano w Pobrane/Swarm: $name") }
+            } catch (e: Exception) {
+                ui.post { toast("Nie udało się pobrać: ${e.message}") }
+            }
+        }.start()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == REQ_FILE) {
+            fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
+            fileCallback = null
+            return
+        }
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    // ---------- menu ----------
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menu.add(0, 1, 0, "Odśwież panel")
+        menu.add(0, 2, 0, "Bez optymalizacji baterii")
+        menu.add(0, 3, 0, "Dostęp do plików (folder Swarm)")
+        menu.add(0, 4, 0, "Uruchamiaj po starcie telefonu").apply {
+            isCheckable = true
+            isChecked = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("autostart", true)
+        }
+        menu.add(0, 5, 0, "Dziennik rdzenia")
+        menu.add(0, 6, 0, "Zatrzymaj rój i zamknij")
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        when (item.itemId) {
+            1 -> { if (web.parent != null) web.reload() else waitForPanel() }
+            2 -> askBattery()
+            3 -> askFiles()
+            4 -> {
+                val v = !item.isChecked
+                item.isChecked = v
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("autostart", v).apply()
+            }
+            5 -> showLog()
+            6 -> { SwarmService.stop(this); finishAndRemoveTask() }
+        }
+        return true
+    }
+
+    private fun showLog() {
+        val f = SwarmService.logFile(this)
+        val text = if (f.exists()) f.readLines().takeLast(250).joinToString("\n") else "(pusty)"
+        val tv = TextView(this).apply {
+            this.text = text; textSize = 11f; setTextIsSelectable(true); setPadding(24, 24, 24, 24)
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+        val sv = android.widget.ScrollView(this).apply { addView(tv); post { fullScroll(android.view.View.FOCUS_DOWN) } }
+        AlertDialog.Builder(this).setTitle("Dziennik rdzenia").setView(sv).setPositiveButton("Zamknij", null).show()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (web.parent != null && web.canGoBack()) web.goBack()
+        else moveTaskToBack(true) // rój działa dalej w tle
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+}

@@ -1,0 +1,89 @@
+# I am THE SWARM
+
+Klaster obliczeniowy z Twoich urządzeń: komputerów z Windows i Linuksem oraz telefonów z Androidem, później także z macOS. Wszystko działa po Wi‑Fi. Każde urządzenie jest jednocześnie **agentem** (liczy zadania) i **koordynatorem** (gdy trzeba, przejmuje dowodzenie). Panel jest po polsku.
+
+| System | Aplikacja | Co jest w środku |
+|---|---|---|
+| Android 10+ (arm64) | **APK** | rdzeń roju + wbudowany llama.cpp; okno z panelem, praca w tle, autostart |
+| Windows 10/11 x64 | **EXE** (`IamTheSwarm.exe`) | okno z panelem (WebView2), ikona w zasobniku, autostart, wbudowany llama.cpp |
+| Linux (Debian/Ubuntu) | **.deb** (amd64, arm64) | usługa użytkownika systemd, skrót w menu; silnik z pakietu `llama.cpp` |
+| macOS (Apple Silicon) | plik wykonywalny | wersja testowa, niesprawdzona |
+
+## Struktura repozytorium
+
+```
+core/                    rdzeń roju (Go, bez zewnętrznych zależności) + panel WWW (core/web/index.html)
+android/                 aplikacja Android (Kotlin, Gradle)
+windows/IamTheSwarm/     aplikacja Windows (C#, .NET 8, WinForms + WebView2)
+linux/                   pliki paczki .deb (skrót, usługa systemd, ikona)
+scripts/                 build-llama-android.sh (llama.cpp przez NDK), build-deb.sh
+.github/workflows/       build.yml – GitHub Actions buduje wszystko
+```
+
+## Budowanie przez GitHub (zalecane)
+
+1. Utwórz repozytorium na GitHubie i wgraj **całą zawartość** tego folderu („Add file → Upload files”, przeciągnij foldery).
+   - **Uwaga:** przeglądarka może pominąć ukryty folder `.github`. Wtedy wybierz „Add file → Create new file”, wpisz nazwę `.github/workflows/build.yml` i wklej treść pliku.
+2. Zakładka **Actions** → „Zbuduj wszystko” rusza sama po każdej zmianie (albo ręcznie: „Run workflow”).
+3. Po około 15–25 minutach pliki są w wyniku przebiegu, w sekcji **Artifacts**:
+   - `android` → `IamTheSwarm-android-arm64.apk`
+   - `windows` → `IamTheSwarm-windows-x64.zip` (rozpakuj i uruchom `IamTheSwarm.exe`)
+   - `linux` → `iamtheswarm_*_amd64.deb`, `iamtheswarm_*_arm64.deb`
+4. **Wydanie z plikami do pobrania:** utwórz tag `v0.2.0` (Releases → „Draft a new release” → nowy tag). Wszystkie pliki trafią do wydania.
+
+Pierwsze budowanie silnika llama.cpp dla Androida trwa najdłużej. Potem jest brane z pamięci podręcznej. Wersję llama.cpp zmienisz w `LLAMA_TAG` w `build.yml`.
+
+### Podpis APK (żeby aktualizacje instalowały się bez odinstalowania)
+Bez tego każde budowanie podpisuje APK innym kluczem debug, więc przed instalacją nowej wersji trzeba odinstalować starą. Jednorazowo, na komputerze z Javą:
+```
+keytool -genkeypair -v -keystore swarm.jks -alias swarm -keyalg RSA -keysize 4096 -validity 10000
+```
+Potem w repozytorium: Settings → Secrets and variables → Actions → „New repository secret”:
+- `ANDROID_KEYSTORE_BASE64` – zawartość pliku w base64:
+  - Windows (PowerShell): `[Convert]::ToBase64String([IO.File]::ReadAllBytes("swarm.jks"))`
+  - Linux: `base64 -w0 swarm.jks`
+- `ANDROID_KEYSTORE_PASSWORD` – hasło magazynu kluczy
+- `ANDROID_KEY_ALIAS` – `swarm`
+- `ANDROID_KEY_PASSWORD` – hasło klucza
+
+Pliku `swarm.jks` nie wgrywaj do repozytorium.
+
+## Instalacja
+
+**Android:** zainstaluj APK (zezwól na instalację z nieznanych źródeł). Przy pierwszym uruchomieniu:
+- zezwól na powiadomienia;
+- wyłącz optymalizację baterii (aplikacja sama o to zapyta);
+- opcjonalnie nadaj „dostęp do plików”, żeby wyniki i modele trafiały do folderu `Swarm` w pamięci telefonu.
+
+Na Androidzie 12+ ustaw dodatkowo przez adb, żeby system nie zabijał silnika liczącego w tle:
+```
+adb shell settings put global settings_enable_monitor_phantom_procs false
+```
+
+**Windows:** rozpakuj ZIP w stałym miejscu (np. `C:\Programy\IamTheSwarm`) i uruchom `IamTheSwarm.exe`.
+- Gdy zapora zapyta o `swarm-core`, zezwól na **sieć prywatną**.
+- Zamknięcie okna chowa aplikację do zasobnika; rój działa dalej.
+- W menu ikony w zasobniku: „Uruchamiaj z Windows”.
+
+**Linux:**
+```
+sudo apt install ./iamtheswarm_*_amd64.deb
+sudo apt install llama.cpp      # silnik (jeśli dostępny w Twojej dystrybucji)
+```
+Potem uruchom „I am THE SWARM” z menu. Rój działa jako usługa użytkownika: `systemctl --user status iamtheswarm`.
+
+## Pierwsze uruchomienie
+Na pierwszym urządzeniu kreator → „Utwórz nowy rój”. Na kolejnych → „Dołącz do istniejącego roju”: rój w Wi‑Fi pojawi się sam, wystarczy wkleić klucz roju (Urządzenia → „+ Dodaj urządzenie” na pierwszym urządzeniu).
+
+Router: **wyłącz izolację klientów** (AP isolation). Porty: 7700/TCP, 7701/UDP; przy dzieleniu modeli także 50052/TCP.
+
+## Budowanie lokalne (opcjonalnie)
+- Rdzeń: `cd core && go build .` (Go 1.22+).
+- Android (Android Studio z NDK i CMake):
+  1. W `core`: `GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -o ../android/app/src/main/jniLibs/arm64-v8a/libswarm.so .`
+  2. `scripts/build-llama-android.sh` (Linux/WSL).
+  3. Otwórz folder `android` w Android Studio.
+- Windows:
+  1. Skopiuj `swarm-windows-amd64.exe` jako `windows/IamTheSwarm/core/swarm-core.exe`.
+  2. `dotnet publish windows/IamTheSwarm -c Release -o publish`.
+  3. Pliki llama.cpp dla Windows wrzuć do `publish/llama/`.

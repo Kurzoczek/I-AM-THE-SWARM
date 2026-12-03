@@ -1,0 +1,805 @@
+package main
+
+// Agent – część aplikacji, która liczy: raportuje stan urządzenia,
+// dostosowuje wydajność (bateria, temperatura, obciążenie), wykonuje zadania
+// i kopiuje pliki wynikowe tam, gdzie mają trafić.
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+)
+
+type ToolInfo struct {
+	Name     string      `json:"name"`
+	Title    string      `json:"title"`
+	Params   []ToolParam `json:"params"`
+	MinRAMMB int         `json:"minRamMb"`
+}
+
+type Report struct {
+	ID          string             `json:"id"`
+	Name        string             `json:"name"`
+	HTTP        string             `json:"http"`
+	AppVersion  string             `json:"appVersion"`
+	Metrics     Metrics            `json:"metrics"`
+	Accepting   bool               `json:"accepting"`
+	Reason      string             `json:"reason"`
+	Threads     int                `json:"threads"`
+	RAMBudget   uint64             `json:"ramBudget"`
+	Slots       int                `json:"slots"`
+	Running     []string           `json:"running"`
+	Models      []ModelInfo        `json:"models"`
+	LoadedModel string             `json:"loadedModel"`
+	Tools       []ToolInfo         `json:"tools"`
+	RPC         string             `json:"rpc,omitempty"`
+	RPCMemMB    int                `json:"rpcMemMb,omitempty"`
+	Bench       *BenchResult       `json:"bench,omitempty"`
+	RTT         map[string]float64 `json:"rtt"`
+	Limits      Limits             `json:"limits"`
+	Dirs        Dirs               `json:"dirs"`
+	Downloads   []*DownloadInfo    `json:"downloads,omitempty"`
+	Suitability float64            `json:"suitability"`
+	ReceivedAt  time.Time          `json:"receivedAt"`
+}
+
+type Agent struct {
+	cfg     *Config
+	cl      *Cluster
+	mc      *metricsCollector
+	be      *Backend
+	dl      *Downloader
+	self    NodeInfo
+
+	mu        sync.Mutex
+	active    map[string]context.CancelFunc
+	threads   int
+	accepting bool
+	reason    string
+	ramBudget uint64
+	lastM     Metrics
+	rtt       map[string]float64
+	pulling   map[string]bool
+}
+
+func newAgent(cfg *Config, cl *Cluster, self NodeInfo) *Agent {
+	a := &Agent{cfg: cfg, cl: cl, self: self, mc: newMetricsCollector(), be: newBackend(cfg),
+		active: map[string]context.CancelFunc{}, rtt: map[string]float64{}, pulling: map[string]bool{}, accepting: true}
+	a.dl = newDownloader(cfg, a.be)
+	cl.penalty = a.electionPenalty
+	return a
+}
+
+func (a *Agent) Run(ctx context.Context) {
+	a.adapt()
+	go a.loop(ctx, 1500*time.Millisecond, a.report)
+	go a.loop(ctx, 5*time.Second, a.adapt)
+	go a.loop(ctx, 3*time.Second, a.syncFiles)
+	go a.loop(ctx, 6*time.Second, a.measureRTT)
+	sub := a.cl.Subscribe()
+	t := time.NewTicker(time.Second)
+	for {
+		select {
+		case <-ctx.Done():
+			a.be.Stop()
+			a.be.EnsureRPC(false)
+			return
+		case <-sub:
+		case <-t.C:
+		}
+		a.reconcileJobs(ctx)
+	}
+}
+
+func (a *Agent) loop(ctx context.Context, d time.Duration, fn func()) {
+	t := time.NewTicker(d)
+	defer t.Stop()
+	for {
+		fn()
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// ---------- dostosowywanie wydajności ----------
+
+func (a *Agent) adapt() {
+	cfg := a.cfg.Snapshot()
+	m := a.mc.Collect(cfg.Dirs)
+	L := cfg.Limits
+	cores := m.Cores
+	threads := cores - 1
+	if isAndroid() {
+		threads = maxInt(1, cores/2) // zwykle połowa to szybkie rdzenie
+	}
+	if L.Mode == "manual" && L.MaxThreads > 0 {
+		threads = minInt(L.MaxThreads, cores)
+	}
+	threads = maxInt(1, threads)
+	pct := L.MaxRAMPercent
+	if pct <= 0 {
+		pct = 60
+	}
+	budget := m.RAMTotal * uint64(pct) / 100
+	// nie zabieraj więcej niż realnie wolne (+ to, co już trzyma nasz model)
+	held := uint64(0)
+	if lm := a.be.Loaded(); lm != "" {
+		if mi, ok := a.be.find(lm); ok {
+			held = uint64(mi.Size)
+		}
+	}
+	if avail := m.RAMAvail + held; L.Mode != "manual" && avail < budget {
+		budget = avail
+	}
+	accepting, reason := true, ""
+	onBattery := m.Battery >= 0 && !m.Charging
+	switch {
+	case onBattery && L.RequireCharging:
+		accepting, reason = false, "czeka na ładowarkę"
+	case onBattery && m.Battery < L.MinBattery:
+		accepting, reason = false, fmt.Sprintf("bateria %d%% < %d%%", m.Battery, L.MinBattery)
+	case m.TempC > 0 && L.MaxTempC > 0 && m.TempC >= float64(L.MaxTempC):
+		accepting, reason = false, fmt.Sprintf("za gorąco (%.0f°C)", m.TempC)
+	case m.Thermal >= 3:
+		accepting, reason = false, "system zgłasza przegrzanie"
+	}
+	if L.Mode != "manual" && accepting {
+		if onBattery && m.Battery < L.MinBattery+20 {
+			threads, reason = maxInt(1, threads/2), "oszczędzanie baterii"
+		}
+		if m.Thermal == 2 || (m.TempC > 0 && L.MaxTempC > 0 && m.TempC >= float64(L.MaxTempC-5)) {
+			threads, reason = maxInt(1, threads/2), "chłodzenie"
+		}
+		a.mu.Lock()
+		busy := len(a.active) > 0
+		a.mu.Unlock()
+		if !busy && m.CPUPercent > 85 {
+			threads, reason = maxInt(1, threads/2), "urządzenie zajęte przez inne programy"
+		}
+	}
+	a.mu.Lock()
+	if a.threads != 0 && len(a.active) > 0 {
+		// w trakcie pracy nie restartujemy silnika – zmiana wątków dopiero po zadaniu
+		threads = a.threads
+	}
+	a.threads, a.accepting, a.reason, a.ramBudget, a.lastM = threads, accepting, reason, budget, m
+	busy := len(a.active) > 0
+	a.mu.Unlock()
+	a.be.IdleCheck(busy)
+	a.be.EnsureRPC(accepting && cfg.SetupDone)
+}
+
+// suitability – jak dobrze urządzenie nadaje się na koordynatora / do pracy (0..1).
+func (a *Agent) suitability() float64 {
+	a.mu.Lock()
+	m := a.lastM
+	a.mu.Unlock()
+	s := 0.5
+	if m.Battery < 0 {
+		s += 0.3 // zasilanie sieciowe
+	} else if m.Charging {
+		s += 0.15
+	} else {
+		s -= 0.2
+	}
+	if isAndroid() {
+		s -= 0.1
+	}
+	if m.RAMTotal > 6<<30 {
+		s += 0.1
+	}
+	if m.Uptime > 600 {
+		s += 0.1
+	}
+	if s < 0 {
+		s = 0
+	}
+	if s > 1 {
+		s = 1
+	}
+	return s
+}
+
+func (a *Agent) electionPenalty() time.Duration {
+	return time.Duration((1-a.suitability())*4000) * time.Millisecond
+}
+
+// ---------- raport do koordynatora ----------
+
+func (a *Agent) buildReport() *Report {
+	cfg := a.cfg.Snapshot()
+	a.mu.Lock()
+	r := &Report{ID: a.self.ID, Name: cfg.Name, HTTP: a.self.HTTP, AppVersion: appVersion, Metrics: a.lastM,
+		Accepting: a.accepting, Reason: a.reason, Threads: a.threads, RAMBudget: a.ramBudget,
+		Slots: maxInt(1, cfg.Limits.Slots), RTT: map[string]float64{}, Limits: cfg.Limits, Dirs: cfg.Dirs, Bench: cfg.Bench}
+	for id := range a.active {
+		r.Running = append(r.Running, id)
+	}
+	for k, v := range a.rtt {
+		r.RTT[k] = v
+	}
+	a.mu.Unlock()
+	r.Models = a.be.Models()
+	r.LoadedModel = a.be.Loaded()
+	for _, t := range cfg.Tools {
+		r.Tools = append(r.Tools, ToolInfo{Name: t.Name, Title: t.Title, Params: t.Params, MinRAMMB: t.MinRAMMB})
+	}
+	if a.be.RPCRunning() {
+		host := strings.Split(a.self.HTTP, ":")[0]
+		r.RPC = fmt.Sprintf("%s:%d", host, cfg.Llama.RPCPort)
+		r.RPCMemMB = cfg.Llama.ShareRAMMB
+		if r.RPCMemMB == 0 {
+			r.RPCMemMB = int(a.ramBudget >> 20)
+		}
+	}
+	r.Downloads = a.dl.List()
+	r.Suitability = a.suitability()
+	return r
+}
+
+func (a *Agent) report() {
+	if !a.cfg.Snapshot().SetupDone {
+		return
+	}
+	r := a.buildReport()
+	addr, self := a.cl.LeaderHTTP(0)
+	if self {
+		a.cl.SubmitReport(r)
+		return
+	}
+	if addr == "" {
+		return
+	}
+	callJSON(context.Background(), "POST", "http://"+addr+"/internal/report", a.cfg.Snapshot().ClusterKey, r, nil, 3*time.Second)
+}
+
+func (a *Agent) measureRTT() {
+	key := a.cfg.Snapshot().ClusterKey
+	peers := map[string]string{}
+	a.cl.View(func(s *State) {
+		for id, n := range s.Nodes {
+			if id != a.self.ID && n.HTTP != "" {
+				peers[id] = n.HTTP
+			}
+		}
+	})
+	res := map[string]float64{}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for id, addr := range peers {
+		wg.Add(1)
+		go func(id, addr string) {
+			defer wg.Done()
+			t := time.Now()
+			if callJSON(context.Background(), "GET", "http://"+addr+"/internal/ping", key, nil, nil, 2*time.Second) == nil {
+				mu.Lock()
+				res[id] = float64(time.Since(t).Microseconds()) / 1000
+				mu.Unlock()
+			}
+		}(id, addr)
+	}
+	wg.Wait()
+	a.mu.Lock()
+	a.rtt = res
+	a.mu.Unlock()
+}
+
+// ---------- zadania ----------
+
+func (a *Agent) reconcileJobs(ctx context.Context) {
+	var start []*Job
+	a.mu.Lock()
+	activeIDs := map[string]bool{}
+	for id := range a.active {
+		activeIDs[id] = true
+	}
+	a.mu.Unlock()
+	keep := map[string]bool{}
+	a.cl.View(func(s *State) {
+		for _, j := range s.Jobs {
+			if j.Node == a.self.ID && j.Status == "running" {
+				keep[j.ID] = true
+				if !activeIDs[j.ID] {
+					b, _ := json.Marshal(j)
+					var cp Job
+					json.Unmarshal(b, &cp)
+					start = append(start, &cp)
+				}
+			}
+		}
+	})
+	a.mu.Lock()
+	for id, cancel := range a.active {
+		if !keep[id] {
+			cancel() // zadanie anulowane lub przeniesione
+			delete(a.active, id)
+		}
+	}
+	for _, j := range start {
+		jctx, cancel := context.WithCancel(ctx)
+		a.active[j.ID] = cancel
+		go a.runJob(jctx, j)
+	}
+	a.mu.Unlock()
+}
+
+type progressReq struct {
+	Job      string   `json:"job"`
+	Node     string   `json:"node"`
+	Partial  string   `json:"partial,omitempty"`
+	Log      string   `json:"log,omitempty"`
+	Progress float64  `json:"progress"`
+	Note     string   `json:"note,omitempty"`
+}
+
+type doneReq struct {
+	Job    string     `json:"job"`
+	Node   string     `json:"node"`
+	Result string     `json:"result"`
+	Finish string     `json:"finish"`
+	Error  string     `json:"error,omitempty"`
+	Retry  bool       `json:"retry,omitempty"`
+	Log    string     `json:"log,omitempty"`
+	Files  []doneFile `json:"files,omitempty"`
+}
+
+type doneFile struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+	Size int64  `json:"size"`
+}
+
+func (a *Agent) finishJob(id string) {
+	a.mu.Lock()
+	if c, ok := a.active[id]; ok {
+		c()
+		delete(a.active, id)
+	}
+	a.mu.Unlock()
+}
+
+// sendDone – wynik musi dotrzeć do koordynatora (ponawiamy także po zmianie koordynatora).
+func (a *Agent) sendDone(d doneReq) {
+	for i := 0; i < 120; i++ {
+		err := a.cl.forwardJSON("/internal/done", d, nil)
+		if err == nil {
+			return
+		}
+		if he, ok := err.(*httpStatusError); ok && he.Code == 409 {
+			return
+		}
+		time.Sleep(2 * time.Second)
+	}
+}
+
+func (a *Agent) runJob(ctx context.Context, j *Job) {
+	defer a.finishJob(j.ID)
+	switch j.Kind {
+	case "chat":
+		a.runChat(ctx, j)
+	case "tool":
+		a.runTool(ctx, j)
+	}
+}
+
+func (a *Agent) progress(ctx context.Context, p progressReq) bool {
+	p.Node = a.self.ID
+	err := a.cl.forwardJSON("/internal/progress", p, nil)
+	if he, ok := err.(*httpStatusError); ok && he.Code == 409 {
+		return false // zadanie już nie nasze
+	}
+	return true
+}
+
+func (a *Agent) runChat(ctx context.Context, j *Job) {
+	a.mu.Lock()
+	threads := a.threads
+	a.mu.Unlock()
+	statusMsg := func(s string) { a.progress(ctx, progressReq{Job: j.ID, Partial: j.Partial, Log: s}) }
+	base, key, err := a.be.Ensure(ctx, j.RunModel, j.RPC, threads, statusMsg)
+	if err != nil {
+		if ctx.Err() != nil {
+			return
+		}
+		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: true})
+		return
+	}
+	var body map[string]any
+	if err := json.Unmarshal(j.Request, &body); err != nil {
+		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: "złe zapytanie: " + err.Error()})
+		return
+	}
+	body["model"] = j.RunModel
+	if !strings.Contains(base, "127.0.0.1") {
+		// zewnętrzny serwer – nazwa modelu bez zmian
+	}
+	text := j.Partial
+	if text != "" {
+		// wznowienie: dopisujemy dotychczasową odpowiedź jako początek wypowiedzi asystenta
+		msgs, _ := body["messages"].([]any)
+		msgs = append(msgs, map[string]any{"role": "assistant", "content": text})
+		body["messages"] = msgs
+	}
+	var mu sync.Mutex
+	lastSent := time.Now()
+	stop := make(chan struct{})
+	go func() { // okresowe raporty postępu
+		t := time.NewTicker(800 * time.Millisecond)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				mu.Lock()
+				cur := text
+				mu.Unlock()
+				if !a.progress(ctx, progressReq{Job: j.ID, Partial: cur}) {
+					a.finishJob(j.ID)
+					return
+				}
+				lastSent = time.Now()
+			}
+		}
+	}()
+	finish, err := streamChat(ctx, base, key, body, func(s string) {
+		mu.Lock()
+		text += s
+		mu.Unlock()
+	})
+	close(stop)
+	_ = lastSent
+	if ctx.Err() != nil {
+		return
+	}
+	mu.Lock()
+	final := text
+	mu.Unlock()
+	if err != nil {
+		a.progress(ctx, progressReq{Job: j.ID, Partial: final})
+		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: true})
+		return
+	}
+	a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Result: final, Finish: finish})
+}
+
+var rePercent = regexp.MustCompile(`(\d{1,3}(?:[.,]\d+)?)\s*%`)
+
+func (a *Agent) runTool(ctx context.Context, j *Job) {
+	cfg := a.cfg.Snapshot()
+	var tool *Tool
+	for i := range cfg.Tools {
+		if cfg.Tools[i].Name == j.Tool {
+			tool = &cfg.Tools[i]
+		}
+	}
+	if tool == nil {
+		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: "brak narzędzia " + j.Tool + " na tym urządzeniu", Retry: true})
+		return
+	}
+	stamp := j.Created.Local().Format("2006-01-02_15-04")
+	outDir := filepath.Join(cfg.Dirs.Outputs, safeName(tool.Title), stamp+"_"+j.ID[:6])
+	resume := false
+	if _, err := os.Stat(outDir); err == nil {
+		resume = true
+	}
+	os.MkdirAll(outDir, 0o755)
+	a.mu.Lock()
+	threads := a.threads
+	ram := a.ramBudget
+	a.mu.Unlock()
+
+	vals := map[string]string{"out": outDir, "threads": fmt.Sprint(threads), "job": j.ID}
+	for _, p := range tool.Params {
+		v, ok := j.Params[p.Name]
+		if !ok {
+			v = p.Default
+		}
+		if p.Type == "file" && v != "" {
+			path, err := a.ensureLocalFile(ctx, v)
+			if err != nil {
+				a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: "nie udało się pobrać pliku wejściowego: " + err.Error(), Retry: true})
+				return
+			}
+			v = path
+		}
+		vals[p.Name] = v
+	}
+	subst := func(s string) string {
+		for k, v := range vals {
+			s = strings.ReplaceAll(s, "{"+k+"}", v)
+		}
+		return s
+	}
+	var args []string
+	for _, x := range tool.Args {
+		args = append(args, subst(x))
+	}
+	timeout := time.Duration(maxInt(1, tool.TimeoutMin)) * time.Minute
+	if tool.TimeoutMin == 0 {
+		timeout = 6 * time.Hour
+	}
+	tctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(tctx, subst(tool.Command), args...)
+	if tool.WorkDir != "" {
+		cmd.Dir = subst(tool.WorkDir)
+	}
+	cmd.Env = append(os.Environ(),
+		"SWARM_OUT="+outDir, "SWARM_THREADS="+fmt.Sprint(threads), "SWARM_RAM_MB="+fmt.Sprint(ram>>20),
+		"SWARM_JOB="+j.ID, fmt.Sprintf("SWARM_RESUME=%v", resume), "OMP_NUM_THREADS="+fmt.Sprint(threads))
+	pr, pw := io.Pipe()
+	cmd.Stdout, cmd.Stderr = pw, pw
+	hideWindow(cmd)
+	var logLines []string
+	var prog float64
+	var mu sync.Mutex
+	if err := cmd.Start(); err != nil {
+		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: "nie można uruchomić: " + err.Error()})
+		return
+	}
+	go func() {
+		sc := bufio.NewScanner(pr)
+		sc.Buffer(make([]byte, 64*1024), 1<<20)
+		sc.Split(scanLinesCR)
+		for sc.Scan() {
+			l := sc.Text()
+			mu.Lock()
+			if strings.TrimSpace(l) != "" {
+				logLines = append(logLines, l)
+				if len(logLines) > 60 {
+					logLines = logLines[len(logLines)-60:]
+				}
+			}
+			if m := rePercent.FindAllStringSubmatch(l, -1); m != nil {
+				var f float64
+				fmt.Sscanf(strings.ReplaceAll(m[len(m)-1][1], ",", "."), "%f", &f)
+				if f >= 0 && f <= 100 {
+					prog = f
+				}
+			}
+			mu.Unlock()
+		}
+	}()
+	waitErr := make(chan error, 1)
+	go func() { waitErr <- cmd.Wait(); pw.Close() }()
+	note := ""
+	if resume {
+		note = "wznowiono w tym samym folderze"
+	}
+	t := time.NewTicker(2 * time.Second)
+	defer t.Stop()
+	var err error
+loop:
+	for {
+		select {
+		case err = <-waitErr:
+			break loop
+		case <-t.C:
+			mu.Lock()
+			lg := strings.Join(logLines, "\n")
+			p := prog
+			mu.Unlock()
+			if !a.progress(ctx, progressReq{Job: j.ID, Log: tail(lg, 6000), Progress: p, Note: note}) {
+				cancel()
+			}
+		}
+	}
+	mu.Lock()
+	lg := tail(strings.Join(logLines, "\n"), 6000)
+	mu.Unlock()
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil {
+		retry := tctx.Err() == nil // przekroczenie czasu = bez ponawiania
+		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: "program zakończył się błędem: " + err.Error(), Log: lg, Retry: retry})
+		return
+	}
+	glob := tool.OutputGlob
+	if glob == "" {
+		glob = "*"
+	}
+	var files []doneFile
+	filepath.Walk(outDir, func(p string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return nil
+		}
+		for _, g := range strings.Split(glob, ";") {
+			if ok, _ := filepath.Match(strings.TrimSpace(g), info.Name()); ok {
+				files = append(files, doneFile{Name: info.Name(), Path: p, Size: info.Size()})
+				break
+			}
+		}
+		return nil
+	})
+	a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Result: fmt.Sprintf("Gotowe: %d plik(ów) w %s", len(files), outDir), Finish: "stop", Log: lg, Files: files})
+}
+
+func tail(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[len(s)-n:]
+}
+
+// scanLinesCR – dzieli także po \r (paski postępu typu tqdm).
+func scanLinesCR(data []byte, atEOF bool) (int, []byte, error) {
+	for i, b := range data {
+		if b == '\n' || b == '\r' {
+			return i + 1, data[:i], nil
+		}
+	}
+	if atEOF && len(data) > 0 {
+		return len(data), data, nil
+	}
+	return 0, nil, nil
+}
+
+// ---------- pliki ----------
+
+func (a *Agent) fileSource(id string) (FileEntry, string, bool) {
+	var fe FileEntry
+	var addr string
+	found := false
+	a.cl.View(func(s *State) {
+		f, ok := s.Files[id]
+		if !ok {
+			return
+		}
+		fe = *f
+		found = true
+		for _, r := range f.Replicas {
+			if r == a.self.ID {
+				addr = "self"
+				return
+			}
+		}
+		for _, r := range f.Replicas {
+			if n := s.Nodes[r]; n != nil && n.HTTP != "" {
+				addr = n.HTTP
+				return
+			}
+		}
+	})
+	return fe, addr, found
+}
+
+func (a *Agent) ensureLocalFile(ctx context.Context, id string) (string, error) {
+	fe, addr, ok := a.fileSource(id)
+	if !ok {
+		return "", fmt.Errorf("nie ma pliku %s", id)
+	}
+	if addr == "self" {
+		return fe.Paths[a.self.ID], nil
+	}
+	dst := filepath.Join(a.cfg.Snapshot().Dirs.Cache, "wejscie", id+"_"+safeName(fe.Name))
+	if st, err := os.Stat(dst); err == nil && st.Size() == fe.Size {
+		return dst, nil
+	}
+	return dst, a.pullFile(ctx, addr, id, dst)
+}
+
+func (a *Agent) pullFile(ctx context.Context, addr, id, dst string) error {
+	os.MkdirAll(filepath.Dir(dst), 0o755)
+	req, _ := http.NewRequestWithContext(ctx, "GET", "http://"+addr+"/internal/file/"+id, nil)
+	req.Header.Set("Authorization", "Bearer "+a.cfg.Snapshot().ClusterKey)
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	tmp := dst + ".part"
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(f, resp.Body)
+	f.Close()
+	if err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, dst)
+}
+
+// syncFiles – pobiera kopie plików, które mają trafić na to urządzenie.
+func (a *Agent) syncFiles() {
+	type todo struct {
+		fe   FileEntry
+		addr string
+		job  string
+	}
+	var list []todo
+	a.cl.View(func(s *State) {
+		for _, f := range s.Files {
+			want, have := false, false
+			for _, t := range f.Targets {
+				if t == a.self.ID {
+					want = true
+				}
+			}
+			for _, r := range f.Replicas {
+				if r == a.self.ID {
+					have = true
+				}
+			}
+			if !want || have {
+				continue
+			}
+			for _, r := range f.Replicas {
+				if n := s.Nodes[r]; n != nil && n.HTTP != "" {
+					title := ""
+					if j := s.Jobs[f.Job]; j != nil {
+						title = j.Title
+					}
+					list = append(list, todo{fe: *f, addr: n.HTTP, job: title})
+					break
+				}
+			}
+		}
+	})
+	cfg := a.cfg.Snapshot()
+	for _, t := range list {
+		a.mu.Lock()
+		if a.pulling[t.fe.ID] {
+			a.mu.Unlock()
+			continue
+		}
+		a.pulling[t.fe.ID] = true
+		a.mu.Unlock()
+		go func(t todo) {
+			defer func() { a.mu.Lock(); delete(a.pulling, t.fe.ID); a.mu.Unlock() }()
+			dir := cfg.Dirs.Downloads
+			if t.fe.Kind == "output" {
+				sub := "Inne"
+				if t.job != "" {
+					sub = safeName(t.job)
+				}
+				dir = filepath.Join(cfg.Dirs.Outputs, sub)
+			}
+			dst := uniquePath(filepath.Join(dir, safeName(t.fe.Name)))
+			if err := a.pullFile(context.Background(), t.addr, t.fe.ID, dst); err != nil {
+				logf("Kopia pliku %s nieudana: %v", t.fe.Name, err)
+				return
+			}
+			a.cl.forwardJSON("/internal/file-replica", map[string]string{"id": t.fe.ID, "node": a.self.ID, "path": dst}, nil)
+		}(t)
+	}
+}
+
+func uniquePath(p string) string {
+	if _, err := os.Stat(p); os.IsNotExist(err) {
+		return p
+	}
+	ext := filepath.Ext(p)
+	base := strings.TrimSuffix(p, ext)
+	for i := 2; i < 1000; i++ {
+		q := fmt.Sprintf("%s (%d)%s", base, i, ext)
+		if _, err := os.Stat(q); os.IsNotExist(err) {
+			return q
+		}
+	}
+	return p
+}
+
+var _ = runtime.GOOS
