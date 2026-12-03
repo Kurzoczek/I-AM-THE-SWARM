@@ -1,0 +1,33 @@
+name: Zatwierdź betę
+
+# Zamienia przetestowaną wersję beta w stabilną (bez ponownego budowania).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag bety do zatwierdzenia (puste = najnowsza beta)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Zatwierdzenie
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ -z "$TAG" ]; then
+            TAG=$(gh api "repos/$REPO/releases?per_page=50" --jq '[.[] | select(.prerelease)][0].tag_name')
+          fi
+          [ -n "$TAG" ] && [ "$TAG" != "null" ] || { echo "Brak wersji beta"; exit 1; }
+          ID=$(gh api "repos/$REPO/releases/tags/$TAG" --jq .id)
+          NAME=$(gh api "repos/$REPO/releases/tags/$TAG" --jq .name | sed 's/ beta [0-9]*$//')
+          BODY=$(gh api "repos/$REPO/releases/tags/$TAG" --jq .body | sed 's/^⚠️ \*\*Wersja beta\*\*.*$/✅ Wersja stabilna (zatwierdzona po testach)./')
+          gh api -X PATCH "repos/$REPO/releases/$ID" -F prerelease=false -f make_latest=true -f name="$NAME" -f body="$BODY" --jq '.html_url'
+          echo "Zatwierdzono $TAG"

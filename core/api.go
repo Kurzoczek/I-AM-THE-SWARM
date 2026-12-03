@@ -32,6 +32,7 @@ type App struct {
 
 	startOnce sync.Once
 	ctx       context.Context
+	started   time.Time
 }
 
 func (a *App) routes() http.Handler {
@@ -41,6 +42,7 @@ func (a *App) routes() http.Handler {
 
 	// kreator pierwszego uruchomienia (tylko z tego urządzenia)
 	mux.HandleFunc("/api/setup/discover", a.localOnly(a.handleDiscover))
+	mux.HandleFunc("/api/setup/auto", a.localOnly(a.handleAutoDecide))
 	mux.HandleFunc("/api/setup/detect", a.localOnly(a.handleDetect))
 	mux.HandleFunc("/api/setup/create", a.localOnly(a.handleCreate))
 	mux.HandleFunc("/api/setup/join", a.localOnly(a.handleJoinSetup))
@@ -53,21 +55,26 @@ func (a *App) routes() http.Handler {
 	// klaster
 	mux.HandleFunc("/api/state", a.auth(a.handleState))
 	mux.HandleFunc("/api/join-info", a.auth(a.handleJoinInfo))
+	mux.HandleFunc("/api/join-qr.svg", a.auth(a.handleJoinQR))
 	mux.HandleFunc("/api/jobs", a.auth(a.leaderOnly(a.handleCreateJob)))
 	mux.HandleFunc("/api/jobs/", a.auth(a.leaderOnly(a.handleJobAction)))
 	mux.HandleFunc("/api/settings", a.auth(a.leaderOnly(a.handleSettings)))
 	mux.HandleFunc("/api/nodes/", a.auth(a.leaderOnly(a.handleNodeAction)))
-	mux.HandleFunc("/api/files/", a.auth(a.handleFiles))
+	mux.HandleFunc("/api/files/", a.filesAuth(a.handleFiles))
 	mux.HandleFunc("/api/upload", a.auth(a.handleUpload))
 
 	// API zgodne z OpenAI – dowolna aplikacja może korzystać z klastra
-	mux.HandleFunc("/v1/chat/completions", a.auth(a.handleChatCompletions))
-	mux.HandleFunc("/v1/models", a.auth(a.handleModels))
+	mux.HandleFunc("/v1/chat/completions", a.aiAuth(a.handleChatCompletions))
+	mux.HandleFunc("/v1/models", a.aiAuth(a.handleModels))
+	a.aiRoutes(mux)   // + /v1/embeddings, /v1/completions, API zgodne z Ollamą
+	a.taskRoutes(mux) // obrazy, muzyka, wideo, mowa, transkrypcja, dowolne zadania
+	mux.HandleFunc("/internal/embed", a.auth(a.handleInternalEmbed))
 
 	// komunikacja między urządzeniami
 	mux.HandleFunc("/internal/ping", a.auth(func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, a.cl.handlePing()) }))
 	mux.HandleFunc("/internal/append", a.auth(a.handleAppend))
 	mux.HandleFunc("/internal/vote", a.auth(a.handleVote))
+	mux.HandleFunc("/internal/timeout-now", a.auth(a.handleTimeoutNow))
 	mux.HandleFunc("/internal/report", a.auth(a.leaderOnly(a.handleReport)))
 	mux.HandleFunc("/internal/join", a.auth(a.leaderOnly(a.handleJoin)))
 	mux.HandleFunc("/internal/progress", a.auth(a.leaderOnly(a.handleProgress)))
@@ -75,6 +82,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/internal/file-add", a.auth(a.leaderOnly(a.handleFileAdd)))
 	mux.HandleFunc("/internal/file-replica", a.auth(a.leaderOnly(a.handleFileReplica)))
 	mux.HandleFunc("/internal/file/", a.auth(a.handleServeFile))
+	mux.HandleFunc("/internal/speed", a.auth(a.handleSpeed))
 	return mux
 }
 
@@ -154,6 +162,41 @@ func (a *App) handleDiscover(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, a.disc.Found())
 }
 
+// handleAutoDecide – aplikacja sama decyduje: jest rój w sieci → dołącz (element),
+// nie ma → załóż nowy (to urządzenie zostaje koordynatorem).
+func (a *App) handleAutoDecide(w http.ResponseWriter, r *http.Request) {
+	type cl struct {
+		Name   string   `json:"name"`
+		Tag    string   `json:"tag"`
+		Nodes  []string `json:"nodes"`
+		Leader string   `json:"leader"`
+	}
+	m := map[string]*cl{}
+	for _, f := range a.disc.Found() {
+		if !f.Setup || f.Tag == "" {
+			continue
+		}
+		c := m[f.Tag]
+		if c == nil {
+			c = &cl{Name: f.ClusterName, Tag: f.Tag}
+			m[f.Tag] = c
+		}
+		c.Nodes = append(c.Nodes, f.Name)
+		if f.Leader {
+			c.Leader = f.Name
+		}
+	}
+	var list []*cl
+	for _, c := range m {
+		list = append(list, c)
+	}
+	decision := "create"
+	if len(list) > 0 {
+		decision = "join"
+	}
+	writeJSON(w, 200, map[string]any{"decision": decision, "clusters": list, "listening": time.Since(a.started).Seconds()})
+}
+
 type detectResult struct {
 	LlamaServer string   `json:"llamaServer"`
 	RPCServer   string   `json:"rpcServer"`
@@ -223,6 +266,7 @@ type setupReq struct {
 	ClusterName string      `json:"clusterName"`
 	Address     string      `json:"address"`
 	Key         string      `json:"key"`
+	Code        string      `json:"code"` // kod z QR: iamtheswarm://join?...
 	Dirs        Dirs        `json:"dirs"`
 	Limits      Limits      `json:"limits"`
 	Llama       LlamaConfig `json:"llama"`
@@ -240,6 +284,7 @@ func (a *App) applySetup(q setupReq) {
 		}
 		if q.Limits.Mode != "" {
 			c.Limits = q.Limits
+			c.Limits.normalize()
 		}
 		c.Llama = q.Llama
 		if c.Llama.CtxSize == 0 {
@@ -288,19 +333,54 @@ func (a *App) handleJoinSetup(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, err.Error())
 		return
 	}
-	q.Address = strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(q.Address), "http://"), "https://")
-	q.Address = strings.TrimSuffix(q.Address, "/")
-	if !strings.Contains(q.Address, ":") {
-		q.Address += ":7700"
+	cands := []string{}
+	if q.Code != "" {
+		_, addrs, key, ok := parseJoinCode(q.Code)
+		if !ok {
+			httpErr(w, 400, "Nieprawidłowy kod dołączenia")
+			return
+		}
+		q.Key, cands = key, addrs
+	}
+	if q.Address != "" {
+		ad := strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(q.Address), "http://"), "https://")
+		ad = strings.TrimSuffix(ad, "/")
+		if !strings.Contains(ad, ":") {
+			ad += ":7700"
+		}
+		cands = append([]string{ad}, cands...)
+	}
+	// rój wykryty w sieci (rozgłoszenia) – też próbujemy, gdy adresy z kodu są nieaktualne
+	tag := clusterTag(strings.TrimSpace(q.Key))
+	for _, f := range a.disc.Found() {
+		if f.Tag == tag {
+			cands = appendUnique(cands, f.HTTP)
+		}
+	}
+	if len(cands) == 0 || q.Key == "" {
+		httpErr(w, 400, "Podaj kod dołączenia (QR) albo adres i klucz roju")
+		return
 	}
 	a.applySetup(q)
 	var resp joinResp
 	info := a.self
 	info.Name = a.cfg.Snapshot().Name
-	if err := callJSON(context.Background(), "POST", "http://"+q.Address+"/internal/join", strings.TrimSpace(q.Key), info, &resp, 15*time.Second); err != nil {
-		msg := err.Error()
-		if he, ok := err.(*httpStatusError); ok && he.Code == 401 {
-			msg = "zły klucz klastra"
+	var lastErr error
+	q.Address = ""
+	for _, ad := range cands {
+		lastErr = callJSON(context.Background(), "POST", "http://"+ad+"/internal/join", strings.TrimSpace(q.Key), info, &resp, 10*time.Second)
+		if lastErr == nil {
+			q.Address = ad
+			break
+		}
+		if he, ok := lastErr.(*httpStatusError); ok && he.Code == 401 {
+			break
+		}
+	}
+	if lastErr != nil {
+		msg := lastErr.Error()
+		if he, ok := lastErr.(*httpStatusError); ok && he.Code == 401 {
+			msg = "zły klucz roju"
 		}
 		httpErr(w, 400, "Nie udało się dołączyć: "+msg)
 		return
@@ -332,6 +412,14 @@ func appendUnique(l []string, x string) []string {
 
 func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 	sub := strings.TrimPrefix(r.URL.Path, "/api/local/")
+	if strings.HasPrefix(sub, "fs/") {
+		a.handleFS(w, r, sub)
+		return
+	}
+	if strings.HasPrefix(sub, "tools/") {
+		a.handleTools(w, r, sub)
+		return
+	}
 	switch {
 	case sub == "config" && r.Method == "GET":
 		cfg := a.cfg.Snapshot()
@@ -352,6 +440,7 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 			}
 			if q.Limits.Mode != "" {
 				c.Limits = q.Limits
+				c.Limits.normalize()
 			}
 			c.Llama = q.Llama
 			c.Externals = q.Externals
@@ -361,6 +450,10 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 			if q.Seeds != nil {
 				c.Seeds = q.Seeds
 			}
+			if q.Shares != nil {
+				c.Shares = q.Shares
+			}
+			c.Web = q.Web
 		})
 		cfg := a.cfg.Snapshot()
 		a.self.Name, a.cl.self.Name, a.ag.self.Name = cfg.Name, cfg.Name, cfg.Name
@@ -475,7 +568,50 @@ func (a *App) handleJoinInfo(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	})
-	writeJSON(w, 200, map[string]any{"key": cfg.ClusterKey, "clusterName": cfg.ClusterName, "addresses": addrs})
+	writeJSON(w, 200, map[string]any{"key": cfg.ClusterKey, "clusterName": cfg.ClusterName, "addresses": addrs, "code": a.joinCode()})
+}
+
+// joinCode – kod dołączenia: adresy rady (urządzeń, które najczęściej działają) + klucz.
+func (a *App) joinCode() string {
+	cfg := a.cfg.Snapshot()
+	var addrs []string
+	a.cl.View(func(s *State) {
+		if l := s.Nodes[s.Leader]; l != nil {
+			addrs = append(addrs, l.HTTP)
+		}
+		for _, v := range s.Voters {
+			if n := s.Nodes[v]; n != nil && len(addrs) < 4 {
+				addrs = appendUnique(addrs, n.HTTP)
+			}
+		}
+	})
+	if len(addrs) == 0 {
+		addrs = []string{a.self.HTTP}
+	}
+	return makeJoinCode(cfg.ClusterName, addrs, cfg.ClusterKey)
+}
+
+func (a *App) handleJoinQR(w http.ResponseWriter, r *http.Request) {
+	q, err := qrEncode(a.joinCode())
+	if err != nil {
+		httpErr(w, 500, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write([]byte(q.SVG(6)))
+}
+
+func (a *App) handleTimeoutNow(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Term uint64 `json:"term"`
+	}
+	readJSON(r, &q)
+	if !a.cl.handleTimeoutNow(q.Term) {
+		httpErr(w, 409, "nie mogę przejąć roli")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
 type createJobReq struct {
@@ -734,7 +870,10 @@ func (a *App) handleUpload(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleModels(w http.ResponseWriter, r *http.Request) {
 	seen := map[string]bool{}
-	data := []map[string]any{{"id": "auto", "object": "model", "owned_by": "swarm"}}
+	data := []map[string]any{}
+	for _, v := range []string{"auto", "swarm-chat", "swarm-code", "swarm-vision", "swarm-embedding"} {
+		data = append(data, map[string]any{"id": v, "object": "model", "owned_by": "swarm"})
+	}
 	for _, rep := range a.cl.Reports() {
 		if time.Since(rep.ReceivedAt) > 20*time.Second {
 			continue

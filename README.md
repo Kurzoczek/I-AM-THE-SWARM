@@ -9,6 +9,29 @@ Klaster obliczeniowy z Twoich urządzeń: komputerów z Windows i Linuksem oraz 
 | Linux (Debian/Ubuntu) | **.deb** (amd64, arm64) | usługa użytkownika systemd, skrót w menu; silnik z pakietu `llama.cpp` |
 | macOS (Apple Silicon) | plik wykonywalny | wersja testowa, niesprawdzona |
 
+## Nowości w 0.3
+
+- **Dodawanie urządzeń kodem QR:** Urządzenia → „+ Dodaj urządzenie” pokazuje kod QR. Telefon skanuje go zwykłym aparatem (otwiera się aplikacja i sama dołącza) albo przyciskiem w kreatorze; na komputerze wklejasz kod dołączenia albo klikasz link `iamtheswarm://…`.
+- **Automatyczna rola:** przy pierwszym uruchomieniu aplikacja sama sprawdza, czy w sieci jest rój. Jeśli nie ma – zakłada nowy i zostaje koordynatorem; jeśli jest – dołącza jako element. Później rola koordynatora sama przechodzi na urządzenie, które najlepiej się do niej nadaje (np. PC na zasilaczu zamiast telefonu na baterii). Można to zmienić: Urządzenia → Ustawienia → Rola w roju.
+- **Pula mocy:** każde urządzenie domyślnie udostępnia RAM i procesor (rpc-server ggml, w granicach limitów). Model, który nie mieści się na jednym urządzeniu, jest automatycznie dzielony między urządzenia. Narzędzia oparte na ggml dostają listę urządzeń puli w `{rpc}` / `SWARM_RPC`.
+- **Własne API dla innych aplikacji AI** (zakładka API):
+  - zgodne z OpenAI: `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`, `/v1/models`, `/v1/images/generations`, `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/videos`;
+  - muzyka: `/v1/music/generations`; dowolne zadania: `/v1/swarm/tasks`; możliwości roju: `/v1/swarm/capabilities`;
+  - zgodne z Ollamą: `/api/chat`, `/api/generate`, `/api/tags`, `/api/embed`… (opcjonalnie na osobnym porcie, np. 11434);
+  - wirtualne modele `swarm-chat`, `swarm-code`, `swarm-vision`, `swarm-embedding` – rój sam dobiera właściwy model;
+  - osobne klucze API dla każdej aplikacji.
+- **Funkcje w stylu homedroid** (zakładka Usługi, Pliki, Sieć):
+  - usługi: Jellyfin, qBittorrent, Home Assistant, AdGuard Home, Syncthing, Vaultwarden, Immich (punkt wyjścia), tunel Cloudflare, dowolny program – w kontenerach (Docker/Podman) lub natywnie; rój wybiera urządzenie i przenosi usługę po awarii;
+  - strona WWW z automatycznym wdrażaniem z GitHuba;
+  - rutyny AI (zaplanowane zapytania, wynik jako plik);
+  - udziały plików (NAS) – przeglądanie, wgrywanie i pobieranie z każdego urządzenia;
+  - narzędzia sieciowe: Wake on LAN, ping, DNS, trasa, skan portów, test prędkości Wi‑Fi między urządzeniami.
+
+Na telefonie (APK) działają funkcje wbudowane (strona WWW, udziały, narzędzia, rutyny, API, pula mocy); usługi kontenerowe wymagają komputera z Dockerem lub Podmanem.
+
+## Wersje beta
+Każda zmiana wypchnięta na `main` jest automatycznie budowana i publikowana w Releases jako **beta** (przedpremierowa). Po przetestowaniu: zakładka **Actions → „Zatwierdź betę” → Run workflow** – beta staje się wersją stabilną.
+
 ## Struktura repozytorium
 
 ```

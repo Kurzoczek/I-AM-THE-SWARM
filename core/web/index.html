@@ -165,7 +165,7 @@ function showLogin(){
   $("#keyBtn").onclick = async ()=>{ KEY=$("#keyIn").value.trim(); store.set("swarmKey",KEY); try{ await api("/api/state"); location.reload(); }catch(e){ toast("Zły klucz"); } };
 }
 
-const TABS = [["pulpit","Pulpit"],["czat","Czat"],["zadania","Zadania"],["pliki","Pliki"],["modele","Modele"],["urzadzenia","Urządzenia"],["siec","Sieć"],["zdarzenia","Zdarzenia"],["ustawienia","Ustawienia"]];
+const TABS = [["pulpit","Pulpit"],["czat","Czat"],["zadania","Zadania"],["pliki","Pliki"],["modele","Modele"],["uslugi","Usługi"],["urzadzenia","Urządzenia"],["siec","Sieć"],["api","API"],["zdarzenia","Zdarzenia"],["ustawienia","Ustawienia"]];
 function buildNav(){
   $("#nav").innerHTML = TABS.map(([k,l])=>`<button data-t="${k}" class="${k===TAB?"on":""}">${l}</button>`).join("");
   $("#nav").querySelectorAll("button").forEach(b=>b.onclick=()=>{ TAB=b.dataset.t; store.set("tab",TAB); buildNav(); render(true); });
@@ -215,10 +215,10 @@ let lastTab=null;
 function render(force){
   if(!S) return;
   $("#hdrSub").textContent = `${S.state.settings.clusterName||"Rój"} · to urządzenie: ${nodeName(S.self)}${S.info.role==="leader"?" (koordynator)":""}`;
-  const keep = ["czat","urzadzenia","ustawienia","modele","zadania","pliki"];
+  const keep = ["czat","urzadzenia","ustawienia","modele","zadania","pliki","uslugi","api","siec"];
   if(!force && lastTab===TAB && keep.includes(TAB)){ partialUpdate(); return; }
   lastTab=TAB;
-  const f = {pulpit:vPulpit,czat:vCzat,zadania:vZadania,pliki:vPliki,modele:vModele,urzadzenia:vUrzadzenia,siec:vSiec,zdarzenia:vZdarzenia,ustawienia:vUstawienia}[TAB]||vPulpit;
+  const f = {pulpit:vPulpit,czat:vCzat,zadania:vZadania,pliki:vPliki,modele:vModele,uslugi:vUslugi,urzadzenia:vUrzadzenia,siec:vSiec,api:vApi,zdarzenia:vZdarzenia,ustawienia:vUstawienia}[TAB]||vPulpit;
   f();
 }
 function partialUpdate(){
@@ -228,6 +228,7 @@ function partialUpdate(){
   if(TAB==="modele") updModels();
   if(TAB==="urzadzenia") updDevList();
   if(TAB==="czat") updChatModels();
+  if(TAB==="uslugi") updSvcList();
 }
 
 // ---------- Pulpit ----------
@@ -269,6 +270,7 @@ function vPulpit(){
    <div class="card stat"><div class="v">${js.filter(j=>j.status==="running").length}</div><div class="l">zadań w toku</div></div>
    <div class="card stat"><div class="v">${js.filter(j=>j.status==="queued"||j.status==="paused").length}</div><div class="l">w kolejce / czeka</div></div>
    <div class="card stat"><div class="v">${allModels().length}</div><div class="l">modeli w roju</div></div>
+   <div class="card stat"><div class="v">${poolText()}</div><div class="l">pula mocy (RAM udostępniany innym · łączne GFLOPS)</div></div>
   </div>
   <div class="grid">${ns.map(nodeCard).join("")}</div>
   <div class="card" style="margin-top:14px"><h3>Ostatnie zdarzenia</h3>${eventsHTML(8)}</div>`;
@@ -283,6 +285,7 @@ function vZdarzenia(){ $("#main").innerHTML = bannerHTML()+`<div class="card"><h
 
 // ---------- Sieć ----------
 function vSiec(){
+  setTimeout(drawNetTools,0);
   const ns=nodes();
   const cell = (a,b)=>{ if(a===b) return `<td class="muted">—</td>`; const r=rep(a); const v=r&&r.rtt?r.rtt[b]:undefined; if(v===undefined) return `<td class="muted">brak</td>`;
     const c = v<15?"var(--ok)":v<60?"var(--warn)":"var(--err)"; return `<td style="color:${c}">${v.toFixed(0)} ms</td>`; };
@@ -291,7 +294,8 @@ function vSiec(){
   <div style="overflow:auto"><table class="matrix"><tr><th>od \\ do</th>${ns.map(n=>`<th>${esc(n.name)}</th>`).join("")}</tr>
   ${ns.map(a=>`<tr><td><b>${esc(a.name)}</b></td>${ns.map(b=>cell(a.id,b.id)).join("")}</tr>`).join("")}</table></div></div>
   <div class="card" style="margin-top:14px"><h3>Sygnał Wi‑Fi</h3><table><tr><th>Urządzenie</th><th>Sygnał</th><th>Łącze</th><th>Adres</th></tr>
-  ${ns.map(n=>{const r=rep(n.id),m=r?r.metrics:{}; return `<tr><td>${esc(n.name)}</td><td>${m.wifiSignal>=0?m.wifiSignal+"%":"—"}</td><td>${m.wifiLinkMbps?m.wifiLinkMbps+" Mb/s":"—"}</td><td class="muted">${esc(n.http)}</td></tr>`}).join("")}</table></div>`;
+  ${ns.map(n=>{const r=rep(n.id),m=r?r.metrics:{}; return `<tr><td>${esc(n.name)}</td><td>${m.wifiSignal>=0?m.wifiSignal+"%":"—"}</td><td>${m.wifiLinkMbps?m.wifiLinkMbps+" Mb/s":"—"}</td><td class="muted">${esc(n.http)}</td></tr>`}).join("")}</table></div>
+  <div class="card" style="margin-top:14px" id="netTools"></div>`;
 }
 
 // ---------- Czat ----------
@@ -485,10 +489,12 @@ function jobDetails(id){
 
 // ---------- Pliki ----------
 function vPliki(){
+  setTimeout(drawShares,0);
   $("#main").innerHTML = bannerHTML()+`<div class="card"><div class="row"><h3 style="flex:3;margin:0">Pliki w roju</h3>
    <div style="flex:0 0 auto"><input type="file" id="upF" class="hidden"><button class="b" onclick="$('#upF').click()">⬆ Wgraj plik</button></div></div>
    <p class="muted small">Wyniki narzędzi i pliki wgrane z przeglądarki. Każdy plik może mieć kopie na kilku urządzeniach – pobierzesz go z dowolnego, dopóki któraś kopia jest dostępna.</p>
-   <div style="overflow:auto"><table id="filesT"></table></div></div>`;
+   <div style="overflow:auto"><table id="filesT"></table></div></div>
+   <div class="card" style="margin-top:14px" id="sharesBox"></div>`;
   $("#upF").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; toast("Wysyłanie…"); try{ const r=await fetch("/api/upload?name="+encodeURIComponent(f.name),{method:"POST",headers:{"Authorization":"Bearer "+KEY},body:f}); if(!r.ok) throw new Error("HTTP "+r.status); toast("Wgrano"); refresh(); }catch(err){ toast(err.message); } };
   updFilesTable();
 }
@@ -570,25 +576,26 @@ function updDevList(){
 }
 async function addDevice(){
   let ji; try{ ji=await api("/api/join-info"); }catch(e){ toast(e.message); return; }
-  const port = (ji.addresses[0]||":7700").split(":")[1]||7700;
   modal(`<h3>Dodaj urządzenie do roju</h3>
-  <ol class="small">
-   <li>Pobierz program na nowe urządzenie i uruchom go:
-     <ul><li><b>Windows:</b> <code>swarm-windows-amd64.exe</code> (zezwól w zaporze na sieć prywatną)</li>
-     <li><b>Linux:</b> <code>./swarm-linux-amd64</code> (lub arm64)</li>
-     <li><b>Android (Termux):</b> <code>./swarm-android-arm64</code>, wcześniej <code>termux-wake-lock</code></li></ul></li>
-   <li>Na nowym urządzeniu otwórz <b>http://127.0.0.1:${port}</b> → kreator → „Dołącz do roju”.</li>
-   <li>Rój powinien pojawić się sam (wykrywanie w Wi‑Fi). Jeśli nie – wpisz adres: <b>${ji.addresses.map(esc).join("</b> lub <b>")}</b></li>
-   <li>Wklej klucz klastra:</li></ol>
-  <pre id="jk">${esc(ji.key)}</pre><button class="b2" onclick="navigator.clipboard&&navigator.clipboard.writeText($('#jk').textContent).then(()=>toast('Skopiowano'))">Kopiuj klucz</button>
-  <p class="muted small">Klucz daje pełny dostęp do roju – nie udostępniaj go poza domem.</p><button class="b2" onclick="closeModal()">Zamknij</button>`);
+  <div class="row" style="align-items:flex-start">
+   <div style="flex:0 0 auto;text-align:center"><img src="/api/join-qr.svg?key=${encodeURIComponent(KEY)}&t=${Date.now()}" alt="Kod QR roju" style="width:240px;height:240px;border-radius:10px;background:#fff;padding:6px"><div class="small muted">kod QR roju „${esc(ji.clusterName)}”</div></div>
+   <div style="flex:1;min-width:240px"><ol class="small" style="padding-left:18px;margin-top:0">
+    <li>Zainstaluj i uruchom aplikację na nowym urządzeniu (APK / EXE / .deb z wydań na GitHubie).</li>
+    <li><b>Telefon:</b> zeskanuj ten kod aparatem – otworzy się aplikacja i sama dołączy do roju. Możesz też w kreatorze nacisnąć „Skanuj kod QR”.</li>
+    <li><b>Komputer:</b> w kreatorze wklej kod dołączenia (poniżej) albo kliknij go jako link na tym komputerze.</li>
+    <li>Rolę (koordynator czy element) aplikacja wybierze sama.</li></ol></div></div>
+  <label>Kod dołączenia</label><pre id="jk" style="max-height:90px">${esc(ji.code)}</pre>
+  <div class="row"><button class="b2" onclick="navigator.clipboard&&navigator.clipboard.writeText($('#jk').textContent).then(()=>toast('Skopiowano kod'))">Kopiuj kod</button><button class="b2" onclick="closeModal()">Zamknij</button></div>
+  <p class="muted small">Kod zawiera klucz roju – kto go ma, może dołączyć urządzenie i sterować rojem. Nie pokazuj go poza domem.</p>`);
 }
 
 const TOOL_PRESETS = {
-  "ACE-Step (muzyka)": {name:"ace-step",title:"ACE-Step – muzyka",command:"python",args:["generate_small_ace_android.py","--prompt","{prompt}","--lyrics","{lyrics}","--duration","{duration}","--output","{out}"],workDir:"",outputGlob:"*.wav;*.mp3;*.flac",params:[{name:"prompt",label:"Opis stylu / tagi",type:"textarea",default:""},{name:"lyrics",label:"Tekst piosenki",type:"textarea",default:"[instrumental]"},{name:"duration",label:"Długość (s)",type:"number",default:"60"}],minRamMb:3000,timeoutMin:240,resumable:true},
-  "Whisper.cpp (transkrypcja)": {name:"whisper",title:"Transkrypcja audio",command:"whisper-cli",args:["-m","{model}","-f","{audio}","-t","{threads}","-l","{lang}","-otxt","-osrt","-of","{out}/transkrypcja"],workDir:"",outputGlob:"*.txt;*.srt",params:[{name:"audio",label:"Plik audio (wav 16 kHz)",type:"file",default:""},{name:"model",label:"Ścieżka modelu whisper",type:"text",default:"ggml-base.bin"},{name:"lang",label:"Język",type:"text",default:"pl"}],minRamMb:500,timeoutMin:120},
-  "FFmpeg (konwersja)": {name:"ffmpeg",title:"Konwersja audio/wideo",command:"ffmpeg",args:["-y","-i","{plik}","-threads","{threads}","{out}/wynik.{format}"],workDir:"",outputGlob:"wynik.*",params:[{name:"plik",label:"Plik wejściowy",type:"file",default:""},{name:"format",label:"Format wyjściowy",type:"select",default:"mp3",options:"mp3|flac|wav|ogg|m4a|mp4|webm"}],minRamMb:200,timeoutMin:120},
-  "Własny skrypt Pythona": {name:"skrypt",title:"Mój skrypt",command:"python",args:["moj_skrypt.py","--wejscie","{tekst}","--wyjscie","{out}"],workDir:"",outputGlob:"*",params:[{name:"tekst",label:"Parametr",type:"text",default:""}],minRamMb:0,timeoutMin:60}
+  "ACE-Step (muzyka)": {name:"ace-step",title:"ACE-Step – muzyka",purpose:"music",command:"python",args:["generate_small_ace_android.py","--prompt","{prompt}","--lyrics","{lyrics}","--duration","{duration}","--output","{out}"],workDir:"",outputGlob:"*.wav;*.mp3;*.flac",params:[{name:"prompt",label:"Opis stylu / tagi",type:"textarea",default:""},{name:"lyrics",label:"Tekst piosenki",type:"textarea",default:"[instrumental]"},{name:"duration",label:"Długość (s)",type:"number",default:"60"}],minRamMb:3000,timeoutMin:240,resumable:true},
+  "stable-diffusion.cpp (obrazy)": {name:"sd",title:"Obrazy (stable-diffusion.cpp)",purpose:"image",command:"sd",args:["-m","{model}","-p","{prompt}","-W","{width}","-H","{height}","--steps","{steps}","-t","{threads}","-o","{out}/obraz.png"],workDir:"",outputGlob:"*.png",params:[{name:"prompt",label:"Opis obrazu",type:"textarea",default:""},{name:"model",label:"Ścieżka modelu",type:"text",default:"sd-model.gguf"},{name:"width",label:"Szerokość",type:"number",default:"512"},{name:"height",label:"Wysokość",type:"number",default:"512"},{name:"steps",label:"Kroki",type:"number",default:"20"}],minRamMb:2500,timeoutMin:60},
+  "Wideo (własny skrypt)": {name:"wideo",title:"Wideo",purpose:"video",command:"python",args:["generuj_wideo.py","--prompt","{prompt}","--seconds","{duration}","--out","{out}"],workDir:"",outputGlob:"*.mp4;*.webm",params:[{name:"prompt",label:"Opis filmu",type:"textarea",default:""},{name:"duration",label:"Długość (s)",type:"number",default:"5"}],minRamMb:6000,timeoutMin:360},
+  "Whisper.cpp (transkrypcja)": {name:"whisper",title:"Transkrypcja audio",purpose:"transcription",command:"whisper-cli",args:["-m","{model}","-f","{audio}","-t","{threads}","-l","{lang}","-otxt","-osrt","-of","{out}/transkrypcja"],workDir:"",outputGlob:"*.txt;*.srt",params:[{name:"audio",label:"Plik audio (wav 16 kHz)",type:"file",default:""},{name:"model",label:"Ścieżka modelu whisper",type:"text",default:"ggml-base.bin"},{name:"lang",label:"Język",type:"text",default:"pl"}],minRamMb:500,timeoutMin:120},
+  "Piper (mowa)": {name:"piper",title:"Synteza mowy",purpose:"speech",command:"piper",args:["--model","{voice_model}","--output_file","{out}/mowa.wav","--text","{text}"],workDir:"",outputGlob:"*.wav",params:[{name:"text",label:"Tekst",type:"textarea",default:""},{name:"voice_model",label:"Model głosu (.onnx)",type:"text",default:"pl_PL-gosia-medium.onnx"}],minRamMb:300,timeoutMin:20},
+  "FFmpeg (konwersja)": {name:"ffmpeg",title:"Konwersja audio/wideo",purpose:"other",command:"ffmpeg",args:["-y","-i","{plik}","-threads","{threads}","{out}/wynik.{format}"],workDir:"",outputGlob:"wynik.*",params:[{name:"plik",label:"Plik wejściowy",type:"file",default:""},{name:"format",label:"Format wyjściowy",type:"select",default:"mp3",options:"mp3|flac|wav|ogg|m4a|mp4|webm"}],minRamMb:200,timeoutMin:120}
 };
 
 async function editDevice(id){
@@ -614,7 +621,7 @@ async function editDevice(id){
       <div class="row"><div><label>Zadań naraz</label><input id="e_slots" type="number" min="1" value="${L.slots}"></div><div><label>Maks. temperatura (°C)</label><input id="e_temp" type="number" value="${L.maxTempC}"></div></div>
       <div class="row"><div><label>Min. bateria bez ładowarki (%)</label><input id="e_bat" type="number" value="${L.minBattery}"></div></div>
       <label class="check"><input type="checkbox" id="e_chg" ${L.requireCharging?"checked":""}> Pracuj tylko podczas ładowania</label>
-      <label class="check"><input type="checkbox" id="e_coord" ${L.allowCoordinator?"checked":""}> Może zostać koordynatorem</label>
+      <label>Rola w roju</label><select id="e_role">${roleOptions(L.role||(L.allowCoordinator===false?"agent":"auto"))}</select>
       <div class="small muted">Teraz: ${r.threads} wątków, ${fmtB(r.ramBudget)} RAM${r.reason?", "+esc(r.reason):""}</div>
     </div>
     <div><h3>Silnik LLM (llama.cpp)</h3>
@@ -636,7 +643,7 @@ async function editDevice(id){
     </div>
    </div>
    <h3 style="margin-top:14px">Narzędzia na tym urządzeniu (np. ACE-Step)</h3>
-   <p class="muted small">Polecenie i argumenty. W argumentach możesz użyć: <code>{nazwa_parametru}</code>, <code>{out}</code> – folder wyników zadania, <code>{threads}</code> – przydzielone wątki, <code>{job}</code>. Program dostaje też zmienne środowiskowe SWARM_OUT, SWARM_THREADS, SWARM_RAM_MB, SWARM_RESUME (true = ponowne uruchomienie w tym samym folderze – skrypt może wznowić pracę). Postęp: wypisuj „NN%” na wyjściu.</p>
+   <p class="muted small">Polecenie i argumenty. W argumentach możesz użyć: <code>{nazwa_parametru}</code>, <code>{out}</code> – folder wyników zadania, <code>{threads}</code> – przydzielone wątki, <code>{job}</code>, <code>{rpc}</code> – urządzenia z puli mocy (dla silników ggml z obsługą RPC). Pole <code>purpose</code> (image, music, video, speech, transcription, other) mówi API, do czego służy narzędzie. Program dostaje też zmienne środowiskowe SWARM_OUT, SWARM_THREADS, SWARM_RAM_MB, SWARM_RESUME (true = ponowne uruchomienie w tym samym folderze – skrypt może wznowić pracę). Postęp: wypisuj „NN%” na wyjściu.</p>
    <div class="row" style="margin-bottom:6px">${Object.keys(TOOL_PRESETS).map(k=>`<button class="b2" data-preset="${esc(k)}">+ ${esc(k)}</button>`).join("")}</div>
    <textarea id="e_tools" style="min-height:220px;font-family:ui-monospace,Consolas,monospace;font-size:12px">${esc(JSON.stringify(c.tools||[],null,2))}</textarea>
    <div class="row" style="margin-top:12px"><button class="b" id="e_save">Zapisz ustawienia urządzenia</button>
@@ -649,7 +656,7 @@ async function editDevice(id){
     let tools; try{ tools=JSON.parse($("#e_tools").value||"[]"); }catch(e){ toast("Błąd w JSON narzędzi: "+e.message); return; }
     const ext=$("#e_ext").value.split("\n").map(l=>l.split("=")).filter(p=>p.length>=2&&p[1].trim()).map(p=>({name:p[0].trim(),url:p.slice(1).join("=").trim()}));
     const nc={ name:$("#e_name").value.trim(), dirs:{models:$("#e_dm").value,outputs:$("#e_do").value,downloads:$("#e_dd").value,cache:$("#e_dc").value},
-      limits:{mode:$("#e_mode").value,maxRamPercent:+$("#e_ram").value,maxThreads:+$("#e_thr").value,slots:+$("#e_slots").value,minBattery:+$("#e_bat").value,requireCharging:$("#e_chg").checked,maxTempC:+$("#e_temp").value,allowCoordinator:$("#e_coord").checked},
+      limits:{mode:$("#e_mode").value,maxRamPercent:+$("#e_ram").value,maxThreads:+$("#e_thr").value,slots:+$("#e_slots").value,minBattery:+$("#e_bat").value,requireCharging:$("#e_chg").checked,maxTempC:+$("#e_temp").value,role:$("#e_role").value},
       llama:{serverPath:$("#e_ls").value.trim(),ctxSize:+$("#e_ctx").value,extraArgs:$("#e_xa").value,keepLoaded:$("#e_keep").checked,rpcPath:$("#e_rp").value.trim(),shareRam:$("#e_share").checked,shareRamMb:+$("#e_rmb").value,rpcPort:+$("#e_rport").value,rpcArgs:$("#e_rargs").value},
       externals:ext, tools };
     try{ await api(`/api/node/${id}/local/config`,{method:"PUT",json:nc}); toast("Zapisano ustawienia urządzenia"); }catch(e){ toast(e.message); }
@@ -686,95 +693,341 @@ function vUstawienia(){
   $("#logout").onclick=()=>{ store.set("swarmKey",""); location.reload(); };
 }
 
+
+// ================= pula mocy =================
+function poolText(){
+  let mem=0, gf=0;
+  for(const n of nodes()){ const r=rep(n.id); if(!r||!alive(n.id)) continue; if(r.rpc) mem+=(r.rpcMemMb||0)*1048576; if(r.bench) gf+=r.bench.gflops||0; }
+  return `${fmtB(mem)} · ${gf.toFixed(0)}`;
+}
+
+// ================= Usługi (w stylu homedroid) =================
+const SVC_CATALOG = {
+  "Jellyfin (multimedia)": {name:"Jellyfin",kind:"docker",image:"jellyfin/jellyfin",ports:["8096:8096"],volumes:["{data}/config:/config","{data}/cache:/cache","{outputs}:/media/wyniki","{downloads}:/media/pobrane"],webPort:8096,note:"Serwer filmów i muzyki"},
+  "qBittorrent": {name:"qBittorrent",kind:"docker",image:"lscr.io/linuxserver/qbittorrent",ports:["8081:8081","6881:6881","6881:6881/udp"],env:["WEBUI_PORT=8081"],volumes:["{data}/config:/config","{downloads}:/downloads"],webPort:8081,note:"Pobieranie torrentów"},
+  "Home Assistant": {name:"Home Assistant",kind:"docker",image:"ghcr.io/home-assistant/home-assistant:stable",hostNet:true,volumes:["{data}/config:/config"],webPort:8123,note:"Inteligentny dom (sieć hosta – najlepiej Linux)"},
+  "AdGuard Home": {name:"AdGuard Home",kind:"docker",image:"adguard/adguardhome",ports:["3000:3000","5353:53/udp","5353:53/tcp","8082:80"],volumes:["{data}/work:/opt/adguardhome/work","{data}/conf:/opt/adguardhome/conf"],webPort:3000,note:"Blokowanie reklam w sieci (DNS na porcie 5353)"},
+  "Syncthing": {name:"Syncthing",kind:"docker",image:"syncthing/syncthing",ports:["8384:8384","22000:22000"],volumes:["{data}:/var/syncthing","{outputs}:/var/syncthing/wyniki"],webPort:8384,note:"Synchronizacja folderów"},
+  "Vaultwarden (hasła)": {name:"Vaultwarden",kind:"docker",image:"vaultwarden/server",ports:["8083:80"],volumes:["{data}:/data"],webPort:8083,note:"Menedżer haseł"},
+  "Immich (zdjęcia)": {name:"Immich",kind:"docker",image:"ghcr.io/immich-app/immich-server:release",ports:["2283:2283"],volumes:["{data}/upload:/usr/src/app/upload"],env:["DB_HOSTNAME=immich-db"],webPort:2283,note:"Wymaga bazy PostgreSQL i Redis – zalecana instalacja docker compose; ten wpis to punkt wyjścia"},
+  "Tunel Cloudflare": {name:"Tunel Cloudflare",kind:"native",command:"cloudflared",args:["tunnel","--no-autoupdate","run","--token","WKLEJ_TOKEN"],note:"Dostęp z internetu bez przekierowania portów"},
+  "Własny program": {name:"Mój program",kind:"native",command:"moj-program",args:[],webPort:0,note:""}
+};
+let SVC_EDIT=null;
+function vUslugi(){
+  $("#main").innerHTML = bannerHTML()+`
+  <div class="card"><div class="row"><h3 style="flex:3;margin:0">Usługi roju</h3><div style="flex:0 0 auto"><select id="svcCat" style="width:auto">${Object.keys(SVC_CATALOG).map(k=>`<option>${esc(k)}</option>`).join("")}</select> <button class="b" id="svcAdd">+ Dodaj</button></div></div>
+   <p class="muted small">Usługi działają na urządzeniu wybranym przez rój (kontenery: Docker/Podman na PC; natywne: program zainstalowany na urządzeniu). Gdy urządzenie zniknie, usługa uruchomi się na innym – z danymi zapisanymi na nowym urządzeniu.</p>
+   <div style="overflow:auto"><table id="svcT"></table></div><div id="svcEdit"></div></div>
+  <div class="grid" style="margin-top:14px">
+   <div class="card" id="webBox"></div>
+   <div class="card" id="routBox"></div>
+  </div>`;
+  $("#svcAdd").onclick=async()=>{ const t=JSON.parse(JSON.stringify(SVC_CATALOG[$("#svcCat").value])); t.id=newId(); t.enabled=true; await saveSettings(st=>{ st.services=(st.services||[]).concat([t]); }); toast("Dodano usługę – rój wybierze urządzenie"); };
+  updSvcList(); drawWeb(); drawRoutines();
+}
+function newId(){ const a=new Uint8Array(6); (crypto.getRandomValues?crypto.getRandomValues(a):a); return [...a].map(x=>x.toString(16).padStart(2,"0")).join(""); }
+async function saveSettings(fn){ const st=JSON.parse(JSON.stringify(S.state.settings)); fn(st); try{ await api("/api/settings",{method:"PUT",json:st}); await refresh(); return true; }catch(e){ toast(e.message); return false; } }
+function updSvcList(){
+  const t=$("#svcT"); if(!t) return;
+  const svcs=S.state.settings.services||[];
+  t.innerHTML=`<tr><th>Usługa</th><th>Urządzenie</th><th>Stan</th><th></th></tr>`+(svcs.map(sp=>{
+    const nid=(S.state.svcAssign||{})[sp.id]; const r=nid&&rep(nid); const stt=r&&r.services&&r.services[sp.id];
+    const url=stt&&stt.url;
+    return `<tr><td><b>${esc(sp.name)}</b><div class="small muted">${sp.kind==="docker"?"kontener "+esc(sp.image):"program "+esc(sp.command)}${sp.note?" · "+esc(sp.note):""}</div></td>
+    <td>${nid?esc(nodeName(nid)):(sp.enabled?'<span class="muted">czeka na urządzenie</span>':"—")}${sp.node?`<div class="small muted">przypięta</div>`:""}</td>
+    <td>${!sp.enabled?'<span class="pill st-cancelled">wyłączona</span>':stt?`<span class="pill ${stt.status==="działa"?"st-done":stt.status==="błąd"?"st-failed":"st-running"}">${esc(stt.status)}</span>${stt.error?`<div class="small" style="color:var(--err)">${esc(stt.error)}</div>`:""}`:'<span class="pill st-queued">—</span>'}</td>
+    <td style="white-space:nowrap">${url?`<a class="b2" style="text-decoration:none;color:var(--text);padding:5px 10px;border:1px solid var(--line);border-radius:8px" target="_blank" href="${esc(url)}">Otwórz</a>`:""}
+      <button class="b2" onclick="svcToggle('${sp.id}')">${sp.enabled?"Wyłącz":"Włącz"}</button><button class="b2" onclick="svcEdit('${sp.id}')">Edytuj</button><button class="b2 danger" onclick="svcDel('${sp.id}')">✕</button></td></tr>`;}).join("")||`<tr><td colspan="4" class="muted">Brak usług – dodaj z katalogu powyżej.</td></tr>`);
+}
+async function svcToggle(id){ await saveSettings(st=>{ const x=st.services.find(s=>s.id===id); x.enabled=!x.enabled; }); }
+async function svcDel(id){ if(!confirm("Usunąć usługę? (kontener zostanie zatrzymany, dane zostają na dysku)")) return; await saveSettings(st=>{ st.services=st.services.filter(s=>s.id!==id); }); }
+function svcEdit(id){
+  const sp=S.state.settings.services.find(s=>s.id===id);
+  $("#svcEdit").innerHTML=`<h3 style="margin-top:12px">Edycja: ${esc(sp.name)}</h3>
+   <label>Przypnij do urządzenia</label><select id="svN"><option value="">dowolne – wybiera rój</option>${nodes().map(n=>`<option value="${n.id}" ${n.id===sp.node?"selected":""}>${esc(n.name)}</option>`).join("")}</select>
+   <label>Definicja (JSON) – w ścieżkach: {data}, {outputs}, {downloads}, {models}</label><textarea id="svJ" style="min-height:200px;font-family:ui-monospace,Consolas,monospace;font-size:12px">${esc(JSON.stringify(sp,null,2))}</textarea>
+   <div class="row" style="margin-top:8px"><button class="b" id="svS">Zapisz</button><button class="b2" onclick="$('#svcEdit').innerHTML=''">Anuluj</button></div>`;
+  $("#svS").onclick=async()=>{ let o; try{ o=JSON.parse($("#svJ").value); }catch(e){ toast("Błąd JSON: "+e.message); return; } o.id=id; o.node=$("#svN").value; if(await saveSettings(st=>{ st.services=st.services.map(s=>s.id===id?o:s); })) $("#svcEdit").innerHTML=""; };
+}
+async function drawWeb(){
+  const box=$("#webBox"); if(!box) return;
+  const ns=nodes(); const sel=store.get("webNode", S.self);
+  box.innerHTML=`<h3>Strona WWW</h3><p class="muted small">Prosty serwer stron (jak Caddy w homedroid) z automatycznym wdrażaniem z GitHuba co kilka minut.</p>
+   <label>Urządzenie</label><select id="wbN">${ns.map(n=>`<option value="${n.id}" ${n.id===sel?"selected":""}>${esc(n.name)}</option>`).join("")}</select><div id="wbF" class="small muted" style="margin-top:8px">Wczytywanie…</div>`;
+  $("#wbN").onchange=e=>{ store.set("webNode",e.target.value); drawWeb(); };
+  let d; try{ d=await api(`/api/node/${sel}/local/config`); }catch(e){ $("#wbF").textContent=e.message; return; }
+  const w=d.config.web||{}, ws=(d.report&&d.report.web)||{};
+  $("#wbF").outerHTML=`<label class="check"><input type="checkbox" id="wbE" ${w.enabled?"checked":""}> Włącz stronę na tym urządzeniu</label>
+   <div class="row"><div><label>Port</label><input id="wbP" type="number" value="${w.port||8080}"></div><div><label>Folder strony</label><input id="wbR" value="${esc(w.root||"")}" placeholder="domyślnie: Swarm/www"></div></div>
+   <label>Repozytorium GitHub (opcjonalnie)</label><input id="wbG" value="${esc(w.repo||"")}" placeholder="https://github.com/uzytkownik/strona">
+   <div class="row"><div><label>Gałąź</label><input id="wbB" value="${esc(w.branch||"main")}"></div><div><label>Podfolder</label><input id="wbS" value="${esc(w.subdir||"")}" placeholder="np. dist"></div><div><label>Sprawdzaj co (min)</label><input id="wbM" type="number" value="${w.pollMin||5}"></div></div>
+   <div class="small" style="margin-top:6px">${ws.running?`Działa: <a target="_blank" style="color:var(--acc2)" href="${esc(ws.url)}">${esc(ws.url)}</a>`:"Wyłączona"}${ws.sha?` · wersja ${esc(ws.sha.slice(0,7))} (${fmtT(ws.lastDeploy)})`:""}${ws.error?` · <span style="color:var(--err)">${esc(ws.error)}</span>`:""}</div>
+   <button class="b" id="wbSave" style="margin-top:8px">Zapisz</button>`;
+  $("#wbSave").onclick=async()=>{ const c=d.config; c.web={enabled:$("#wbE").checked,port:+$("#wbP").value,root:$("#wbR").value.trim(),repo:$("#wbG").value.trim(),branch:$("#wbB").value.trim(),subdir:$("#wbS").value.trim(),pollMin:+$("#wbM").value};
+    try{ await api(`/api/node/${sel}/local/config`,{method:"PUT",json:c}); toast("Zapisano – strona uruchomi się w ciągu kilku sekund"); setTimeout(drawWeb,6000); }catch(e){ toast(e.message); } };
+}
+function drawRoutines(){
+  const box=$("#routBox"); if(!box) return;
+  const rs=S.state.settings.routines||[];
+  box.innerHTML=`<h3>Rutyny AI</h3><p class="muted small">Zaplanowane zapytania do roju (np. poranne podsumowanie). Wynik trafia do pliku w folderze Wyniki/Rutyny.</p>
+   ${rs.map(r=>`<div class="ev"><div style="flex:1"><b>${esc(r.name)}</b> <span class="small muted">${r.everyMin?("co "+r.everyMin+" min"):("o "+esc(r.at)+(r.days?" (dni "+esc(r.days)+")":""))} · ${esc(r.model||"auto")} · ${r.enabled?"włączona":"wyłączona"} · ostatnio: ${fmtT((S.state.routineRun||{})[r.id])}</span></div>
+     <button class="b2" onclick="routEdit('${r.id}')">Edytuj</button><button class="b2 danger" onclick="routDel('${r.id}')">✕</button></div>`).join("")||'<div class="muted small">Brak rutyn.</div>'}
+   <button class="b" style="margin-top:8px" onclick="routEdit('')">+ Nowa rutyna</button><div id="routEd"></div>`;
+}
+function routEdit(id){
+  const r=(S.state.settings.routines||[]).find(x=>x.id===id)||{id:"",name:"Poranne podsumowanie",enabled:true,at:"07:30",everyMin:0,days:"",model:"auto",prompt:"",saveTo:""};
+  $("#routEd").innerHTML=`<label>Nazwa</label><input id="rtN" value="${esc(r.name)}">
+   <div class="row"><div><label>Codziennie o (GG:MM)</label><input id="rtA" value="${esc(r.at)}"></div><div><label>albo co N minut (0 = wył.)</label><input id="rtE" type="number" value="${r.everyMin||0}"></div><div><label>Dni (1=pn … 7=nd, puste = codziennie)</label><input id="rtD" value="${esc(r.days||"")}"></div></div>
+   <label>Model</label><select id="rtM"><option value="auto">auto</option><option value="swarm-chat">swarm-chat</option><option value="swarm-code">swarm-code</option>${allModels().map(m=>`<option ${m.name===r.model?"selected":""}>${esc(m.name)}</option>`).join("")}</select>
+   <label>Polecenie</label><textarea id="rtP">${esc(r.prompt)}</textarea>
+   <label>Zapisz wynik na</label><select id="rtS">${saveOptions(r.saveTo)}</select>
+   <label class="check"><input type="checkbox" id="rtOn" ${r.enabled?"checked":""}> Włączona</label>
+   <button class="b" id="rtSave">Zapisz rutynę</button>`;
+  if(r.model) $("#rtM").value=r.model;
+  $("#rtSave").onclick=async()=>{ const o={id:id||newId(),name:$("#rtN").value,at:$("#rtA").value.trim(),everyMin:+$("#rtE").value,days:$("#rtD").value.trim(),model:$("#rtM").value,prompt:$("#rtP").value,saveTo:$("#rtS").value,enabled:$("#rtOn").checked};
+    if(await saveSettings(st=>{ st.routines=(st.routines||[]).filter(x=>x.id!==o.id).concat([o]); })){ drawRoutines(); toast("Zapisano rutynę"); } };
+}
+async function routDel(id){ if(!confirm("Usunąć rutynę?")) return; if(await saveSettings(st=>{ st.routines=(st.routines||[]).filter(x=>x.id!==id); })) drawRoutines(); }
+
+// ================= narzędzia sieciowe =================
+function drawNetTools(){
+  const box=$("#netTools"); if(!box) return;
+  const opts=nodes().map(n=>`<option value="${n.id}" ${n.id===S.self?"selected":""}>${esc(n.name)}</option>`).join("");
+  box.innerHTML=`<h3>Narzędzia sieciowe</h3>
+   <div class="row"><div><label>Uruchom z urządzenia</label><select id="ntFrom">${opts}</select></div></div>
+   <div class="grid" style="margin-top:8px">
+    <div><label>Wake on LAN – adres MAC</label><div class="row"><input id="ntMac" placeholder="AA:BB:CC:DD:EE:FF"><button class="b2" style="flex:0 0 auto" onclick="netTool('wol',{mac:$('#ntMac').value})">Obudź</button></div></div>
+    <div><label>Ping / DNS – host</label><div class="row"><input id="ntHost" placeholder="192.168.1.4 lub nazwa"><button class="b2" style="flex:0 0 auto" onclick="netTool('ping',{host:$('#ntHost').value})">Ping</button><button class="b2" style="flex:0 0 auto" onclick="netTool('dns',{name:$('#ntHost').value})">DNS</button><button class="b2" style="flex:0 0 auto" onclick="netTool('trace',{host:$('#ntHost').value})">Trasa</button></div></div>
+    <div><label>Skan portów (od–do)</label><div class="row"><input id="ntP1" type="number" value="1"><input id="ntP2" type="number" value="1024"><button class="b2" style="flex:0 0 auto" onclick="netTool('ports',{host:$('#ntHost').value,from:+$('#ntP1').value,to:+$('#ntP2').value})">Skanuj</button></div></div>
+    <div><label>Test prędkości Wi‑Fi do urządzenia</label><div class="row"><select id="ntTo">${nodes().map(n=>`<option value="${n.id}">${esc(n.name)}</option>`).join("")}</select><button class="b2" style="flex:0 0 auto" onclick="netTool('speed',{target:$('#ntTo').value,mb:20})">Testuj</button></div></div>
+   </div><pre id="ntOut" class="hidden"></pre>`;
+}
+async function netTool(t,body){
+  const o=$("#ntOut"); o.classList.remove("hidden"); o.textContent="Wykonywanie…";
+  try{ const r=await api(`/api/node/${$("#ntFrom").value}/local/tools/${t}`,{json:body}); o.textContent=r.text||JSON.stringify(r,null,1); }catch(e){ o.textContent="Błąd: "+e.message; }
+}
+
+// ================= udziały plików (NAS) =================
+let SH={node:null,share:null,path:""};
+async function drawShares(){
+  const box=$("#sharesBox"); if(!box) return;
+  if(!SH.node) SH.node=S.self;
+  let shares=[]; try{ shares=await api(`/api/node/${SH.node}/local/fs/shares`); }catch(e){}
+  if(!SH.share && shares.length) SH.share=shares[0].name;
+  let list=[]; let err="";
+  try{ if(SH.share) list=await api(`/api/node/${SH.node}/local/fs/list?share=${encodeURIComponent(SH.share)}&path=${encodeURIComponent(SH.path)}`); }catch(e){ err=e.message; }
+  const q=p=>`share=${encodeURIComponent(SH.share)}&path=${encodeURIComponent(p)}&key=${encodeURIComponent(KEY)}`;
+  const crumbs=SH.path.split("/").filter(Boolean);
+  box.innerHTML=`<div class="row"><h3 style="flex:3;margin:0">Udziały plików (NAS)</h3>
+   <div style="flex:0 0 auto" class="row"><select id="shN" style="width:auto">${nodes().map(n=>`<option value="${n.id}" ${n.id===SH.node?"selected":""}>${esc(n.name)}</option>`).join("")}</select>
+   <select id="shS" style="width:auto">${shares.map(s=>`<option ${s.name===SH.share?"selected":""}>${esc(s.name)}</option>`).join("")}</select></div></div>
+   <p class="muted small">Przeglądaj foldery na dowolnym urządzeniu roju. Wolne miejsce: ${esc(fmtB((shares.find(s=>s.name===SH.share)||{}).free))}</p>
+   <div class="small"><a href="#" data-p="" class="shc" style="color:var(--acc2)">${esc(SH.share||"")}</a>${crumbs.map((c,i)=>` / <a href="#" class="shc" style="color:var(--acc2)" data-p="${esc(crumbs.slice(0,i+1).join("/"))}">${esc(c)}</a>`).join("")}</div>
+   <div class="row" style="margin:8px 0"><input type="file" id="shUp" class="hidden"><button class="b2" onclick="$('#shUp').click()">⬆ Wgraj tutaj</button><button class="b2" id="shMk">+ Folder</button></div>
+   ${err?`<div style="color:var(--err)">${esc(err)}</div>`:""}
+   <table>${list.map(f=>{ const p=(SH.path?SH.path+"/":"")+f.name; return `<tr><td>${f.dir?`📁 <a href="#" class="shd" data-p="${esc(p)}" style="color:var(--text)">${esc(f.name)}</a>`:`📄 ${esc(f.name)}`}</td><td class="small">${f.dir?"":fmtB(f.size)}</td><td class="small">${fmtT(f.mod)}</td>
+     <td style="white-space:nowrap">${f.dir?"":`<a class="b2" style="text-decoration:none;color:var(--text);padding:4px 9px;border:1px solid var(--line);border-radius:8px" href="/api/node/${SH.node}/local/fs/get?${q(p)}">⬇</a> <a class="b2" target="_blank" style="text-decoration:none;color:var(--text);padding:4px 9px;border:1px solid var(--line);border-radius:8px" href="/api/node/${SH.node}/local/fs/view?${q(p)}">👁</a>`} <button class="b2 danger" data-del="${esc(p)}">✕</button></td></tr>`; }).join("")||'<tr><td class="muted">Pusty folder</td></tr>'}</table>`;
+  $("#shN").onchange=e=>{ SH={node:e.target.value,share:null,path:""}; drawShares(); };
+  $("#shS").onchange=e=>{ SH.share=e.target.value; SH.path=""; drawShares(); };
+  box.querySelectorAll(".shc,.shd").forEach(a=>a.onclick=e=>{ e.preventDefault(); SH.path=a.dataset.p; drawShares(); });
+  box.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{ if(!confirm("Usunąć „"+b.dataset.del+"”?")) return; try{ await api(`/api/node/${SH.node}/local/fs/delete?share=${encodeURIComponent(SH.share)}&path=${encodeURIComponent(b.dataset.del)}`,{json:{}}); drawShares(); }catch(e){ toast(e.message); } });
+  $("#shMk").onclick=async()=>{ const n=prompt("Nazwa folderu"); if(!n) return; try{ await api(`/api/node/${SH.node}/local/fs/mkdir?share=${encodeURIComponent(SH.share)}&path=${encodeURIComponent(SH.path)}&name=${encodeURIComponent(n)}`,{json:{}}); drawShares(); }catch(e){ toast(e.message); } };
+  $("#shUp").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; toast("Wysyłanie…"); try{ const r=await fetch(`/api/node/${SH.node}/local/fs/put?share=${encodeURIComponent(SH.share)}&path=${encodeURIComponent(SH.path)}&name=${encodeURIComponent(f.name)}`,{method:"POST",headers:{"Authorization":"Bearer "+KEY},body:f}); if(!r.ok) throw new Error("HTTP "+r.status); drawShares(); toast("Wgrano"); }catch(err){ toast(err.message); } };
+}
+
+// ================= API dla innych aplikacji =================
+function vApi(){
+  const st=S.state.settings, host=location.host, ip=(S.state.nodes[S.self]||{}).http||host;
+  const keys=st.apiKeys||[];
+  $("#main").innerHTML = bannerHTML()+`<div class="grid">
+  <div class="card"><h3>Podłączanie aplikacji AI</h3>
+   <p class="small">Rój ma własne API. Aplikacja wysyła zapytanie do <b>dowolnego</b> urządzenia roju, a rój sam dobiera model i urządzenie – także dla bardzo dużych modeli (dzielonych między urządzenia).</p>
+   <div class="kv small"><span>API zgodne z OpenAI</span><span><code>http://${esc(ip)}/v1</code></span>
+   <span>API zgodne z Ollamą</span><span>${st.ollamaPort?`<code>http://${esc(ip.split(":")[0])}:${st.ollamaPort}</code>`:`<code>http://${esc(ip)}</code> (lub włącz osobny port poniżej)`}</span>
+   <span>Klucz API</span><span>klucz aplikacji (poniżej) albo klucz roju</span></div>
+   <h3 style="margin-top:12px">Wirtualne modele – rój dobiera właściwy</h3>
+   <div class="kv small"><span><code>auto</code> / <code>swarm-chat</code></span><span>rozmowa – najlepszy dostępny model</span><span><code>swarm-code</code></span><span>kodowanie – modele do kodu (np. *coder*)</span><span><code>swarm-vision</code></span><span>obrazy na wejściu (modele VL)</span><span><code>swarm-embedding</code></span><span>wektory do wyszukiwania (RAG)</span></div>
+   <h3 style="margin-top:12px">Inne rodzaje zadań</h3>
+   <div class="kv small"><span>Obrazy</span><span><code>POST /v1/images/generations</code></span><span>Muzyka</span><span><code>POST /v1/music/generations</code> → <code>GET …/{id}</code></span><span>Wideo</span><span><code>POST /v1/videos</code> → <code>GET /v1/videos/{id}/content</code></span>
+   <span>Mowa (TTS)</span><span><code>POST /v1/audio/speech</code></span><span>Transkrypcja</span><span><code>POST /v1/audio/transcriptions</code></span><span>Dowolne</span><span><code>POST /v1/swarm/tasks</code> {purpose|tool, params}</span><span>Co rój potrafi</span><span><code>GET /v1/swarm/capabilities</code></span></div>
+   <p class="small muted">Obrazy, muzyka, wideo i mowa działają przez narzędzia z polem <code>purpose</code> (Urządzenia → Ustawienia → Narzędzia).</p></div>
+  <div class="card"><h3>Klucze aplikacji</h3><p class="muted small">Każda aplikacja może mieć własny klucz – łatwo go odwołać.</p>
+   ${keys.map((k,i)=>`<div class="ev"><div style="flex:1"><b>${esc(k.name)}</b><div class="small muted"><code>${esc(k.key)}</code> · ${fmtT(k.created)}</div></div><button class="b2" onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc(k.key)}').then(()=>toast('Skopiowano'))">Kopiuj</button><button class="b2 danger" onclick="apiKeyDel(${i})">✕</button></div>`).join("")||'<div class="muted small">Brak kluczy aplikacji.</div>'}
+   <div class="row" style="margin-top:8px"><input id="akN" placeholder="nazwa aplikacji, np. Open WebUI"><button class="b" style="flex:0 0 auto" id="akAdd">+ Nowy klucz</button></div>
+   <h3 style="margin-top:14px">Dostęp</h3>
+   <label class="check"><input type="checkbox" id="apOpen" ${st.apiOpenLan?"checked":""}> Pozwól na API AI bez klucza z sieci domowej (dla aplikacji, które nie umieją wysłać klucza – np. część klientów Ollamy)</label>
+   <label>Osobny port zgodny z Ollamą (0 = wyłączony; standardowo 11434 – jeśli na tym urządzeniu działa prawdziwa Ollama, użyj np. 11435)</label>
+   <input id="apOl" type="number" value="${st.ollamaPort||0}">
+   <button class="b" id="apSave" style="margin-top:8px">Zapisz</button></div>
+  <div class="card"><h3>Przeznaczenie modeli</h3><p class="muted small">Rój rozpoznaje przeznaczenie po nazwie. Tu możesz je poprawić.</p><div id="mpBox"></div><button class="b" id="mpSave" style="margin-top:8px">Zapisz</button></div>
+  <div class="card"><h3>Przykład (curl)</h3><pre>curl http://${esc(ip)}/v1/chat/completions \\
+ -H "Authorization: Bearer KLUCZ" -H "Content-Type: application/json" \\
+ -d '{"model":"swarm-code","messages":[{"role":"user","content":"Napisz funkcję sortującą w Pythonie"}],"stream":true}'
+
+curl http://${esc(ip)}/v1/music/generations -H "Authorization: Bearer KLUCZ" \\
+ -d '{"prompt":"spokojne lo-fi","duration":60}'</pre>
+   <p class="small muted">Open WebUI, Continue, AnythingLLM, LibreChat i inne: wybierz „OpenAI-compatible”, adres <code>http://${esc(ip)}/v1</code> i klucz. Programy dla Ollamy: adres serwera Ollama = adres roju.</p></div>
+  </div>`;
+  const purposes=["chat","code","vision","embedding"];
+  const mp=st.modelPurposes||{};
+  $("#mpBox").innerHTML=`<table><tr><th>Model</th>${purposes.map(p=>`<th>${p}</th>`).join("")}</tr>${allModels().map(m=>{ const cur=mp[m.name]; return `<tr><td class="small">${esc(m.name)}</td>${purposes.map(p=>`<td><input type="checkbox" data-m="${esc(m.name)}" data-p="${p}" ${cur?(cur.includes(p)?"checked":""):""}></td>`).join("")}</tr>`; }).join("")}</table><div class="small muted">Puste wiersze = rozpoznawanie automatyczne.</div>`;
+  $("#mpSave").onclick=()=>saveSettings(st=>{ const o={}; document.querySelectorAll("#mpBox input:checked").forEach(c=>{ (o[c.dataset.m]=o[c.dataset.m]||[]).push(c.dataset.p); }); st.modelPurposes=o; }).then(ok=>ok&&toast("Zapisano"));
+  $("#akAdd").onclick=()=>{ const n=$("#akN").value.trim()||"Aplikacja"; const a=new Uint8Array(20); crypto.getRandomValues(a); const k="sk-swarm-"+[...a].map(x=>x.toString(16).padStart(2,"0")).join("");
+    saveSettings(st=>{ st.apiKeys=(st.apiKeys||[]).concat([{name:n,key:k,created:new Date().toISOString()}]); }).then(ok=>ok&&vApi()); };
+  $("#apSave").onclick=()=>saveSettings(st=>{ st.apiOpenLan=$("#apOpen").checked; st.ollamaPort=+$("#apOl").value; }).then(ok=>ok&&toast("Zapisano"));
+}
+async function apiKeyDel(i){ if(!confirm("Odwołać klucz? Aplikacja straci dostęp.")) return; if(await saveSettings(st=>{ st.apiKeys.splice(i,1); })) vApi(); }
+
+// ================= skanowanie kodu QR =================
+async function scanQR(onCode){
+  if(!("BarcodeDetector" in window) || !navigator.mediaDevices){
+    toast("Ta przeglądarka nie skanuje kodów. Na telefonie zeskanuj kod zwykłym aparatem – otworzy się aplikacja. Na komputerze wklej kod dołączenia.", 7000); return;
+  }
+  let stream;
+  try{ stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}}); }
+  catch(e){ toast("Brak dostępu do aparatu: "+e.message, 6000); return; }
+  modal(`<h3>Skanowanie kodu QR roju</h3><p class="muted small">Skieruj aparat na kod z panelu roju (Urządzenia → „+ Dodaj urządzenie”).</p>
+   <video id="qrVid" autoplay playsinline muted style="width:100%;max-height:60vh;border-radius:10px;background:#000"></video>
+   <div style="margin-top:10px"><button class="b2" id="qrStop">Anuluj</button></div>`);
+  const v=$("#qrVid"); v.srcObject=stream;
+  const det=new BarcodeDetector({formats:["qr_code"]});
+  let done=false;
+  const stop=()=>{ done=true; stream.getTracks().forEach(t=>t.stop()); closeModal(); };
+  $("#qrStop").onclick=stop;
+  const loop=async()=>{
+    if(done) return;
+    try{ const r=await det.detect(v); const hit=r.find(x=>(x.rawValue||"").toLowerCase().startsWith("iamtheswarm://")); if(hit){ stop(); onCode(hit.rawValue); return; } }catch(e){}
+    setTimeout(loop, 250);
+  };
+  v.onloadedmetadata=()=>loop();
+}
+function parseJoinCode(code){
+  try{ const q=code.slice(code.indexOf("?")+1); const p=new URLSearchParams(q); if(!code.toLowerCase().startsWith("iamtheswarm://")||!p.get("k")) return null; return {name:p.get("n")||"Rój", addrs:(p.get("a")||"").split(",").filter(Boolean), key:p.get("k")}; }catch(e){ return null; }
+}
+
 // ================= kreator pierwszego uruchomienia =================
-let W = {step:0, mode:"create", det:null, bench:null, sel:null};
+let W = {step:0, code:"", forceCreate:false, det:null, bench:null, auto:null};
 async function setupWizard(){
   $("#nav").innerHTML=""; $("#hdrSub").textContent="Pierwsze uruchomienie: "+(HELLO.name||"");
+  const h=location.hash.match(/join=([^&]+)/); if(h){ try{ W.code=decodeURIComponent(h[1]); }catch(e){} }
   try{ W.det = await api("/api/setup/detect"); }catch(e){ W.det={defaults:{dirs:{},limits:{},llama:{}},hints:[]}; }
   const d=W.det.defaults;
-  W.cfg = { name:HELLO.name, clusterName:"Mój rój", address:"", key:"", dirs:d.dirs, limits:d.limits,
+  W.cfg = { name:HELLO.name, clusterName:"Mój rój", dirs:d.dirs, limits:Object.assign({role:"auto"},d.limits),
     llama:Object.assign({}, d.llama, {serverPath: W.det.llamaServer||d.llama.serverPath||"", rpcPath: W.det.rpcServer||d.llama.rpcPath||""}),
     externals: W.det.ollama ? [{name:"Ollama",url:W.det.ollamaUrl}] : [] };
   wizDraw();
-  setInterval(async()=>{ if(W.step===1){ try{ W.found=await api("/api/setup/discover"); const b=$("#foundBox"); if(b) b.innerHTML=foundHTML(); }catch(e){} } }, 2000);
+  const poll=async()=>{ try{ W.auto=await api("/api/setup/auto"); if(W.step===0){ const b=$("#autoBox"); if(b) b.innerHTML=autoHTML(); bindAuto(); } }catch(e){} };
+  poll(); setInterval(poll, 2000);
 }
-const WSTEPS=["Urządzenie","Rój","Foldery","Zasoby","Silnik","Test"];
-function foundHTML(){
-  const cl={}; for(const f of (W.found||[])){ if(f.setup&&f.tag){ (cl[f.tag]=cl[f.tag]||{name:f.cluster,nodes:[]}).nodes.push(f); } }
-  const ks=Object.keys(cl);
-  if(!ks.length) return `<div class="muted small">Szukam rojów w sieci Wi‑Fi… (jeśli nic się nie pojawi, wpisz adres ręcznie)</div>`;
-  return ks.map(k=>{ const c=cl[k]; const lead=c.nodes.find(n=>n.leader)||c.nodes[0];
-    return `<label class="check"><input type="radio" name="fc" value="${esc(lead.http)}" ${W.cfg.address===lead.http?"checked":""} onchange="W.cfg.address=this.value;$('#w_addr').value=this.value"> <b>${esc(c.name)}</b> <span class="muted small">(${c.nodes.map(n=>esc(n.name)).join(", ")})</span></label>`; }).join("");
+function decision(){
+  if(W.code) return "join";
+  if(W.forceCreate) return "create";
+  if(W.auto && W.auto.decision==="join") return "needcode";
+  if(!W.auto || W.auto.listening < 6) return "searching";
+  return "create";
 }
+function autoHTML(){
+  const dcs=decision(), jc=W.code?parseJoinCode(W.code):null;
+  if(dcs==="join") return `<div class="banner ok" style="font-weight:500"><div class="dot"></div><div>Dołączysz do roju <b>„${esc(jc?jc.name:"?")}”</b> jako jego element. Rój sam zdecyduje, czy to urządzenie zostanie kiedyś koordynatorem.</div></div>
+     <button class="b2" id="codeClear">Użyj innego kodu</button>`;
+  if(dcs==="searching") return `<div class="banner warn" style="font-weight:500"><div class="dot"></div><div>Szukam roju w sieci Wi‑Fi…</div></div>`;
+  if(dcs==="needcode"){ const c=W.auto.clusters[0];
+    return `<div class="banner warn" style="font-weight:500"><div class="dot"></div><div>W sieci działa rój <b>„${esc(c.name)}”</b> (${c.nodes.map(esc).join(", ")}). To urządzenie dołączy do niego jako element – potrzebny jest kod roju.</div></div>
+     <p class="small muted">Kod QR znajdziesz w panelu roju: Urządzenia → „+ Dodaj urządzenie”.</p>
+     <div class="row"><button class="b" id="scanBtn">📷 Skanuj kod QR</button></div>
+     <label>…albo wklej kod dołączenia</label><textarea id="codeIn" placeholder="iamtheswarm://join?…" style="min-height:56px"></textarea>
+     <div class="small" style="margin-top:6px"><a href="#" id="forceCreate" style="color:var(--muted)">Mimo to załóż osobny rój</a></div>`; }
+  return `<div class="banner ok" style="font-weight:500"><div class="dot"></div><div>Nie znaleziono roju w sieci – to urządzenie <b>założy nowy rój i zostanie koordynatorem</b>. Gdy dołączą kolejne, rola koordynatora sama przejdzie na najlepiej nadające się urządzenie.</div></div>
+     <label>Nazwa roju</label><input id="w_cname" value="${esc(W.cfg.clusterName)}">
+     <div class="small" style="margin-top:6px"><a href="#" id="haveCode" style="color:var(--muted)">Mam kod QR innego roju</a></div>`;
+}
+function bindAuto(){
+  if($("#scanBtn")) $("#scanBtn").onclick=()=>scanQR(code=>{ W.code=code; W.forceCreate=false; wizDraw(); toast("Odczytano kod roju"); });
+  if($("#codeIn")) $("#codeIn").oninput=e=>{ const v=e.target.value.trim(); if(parseJoinCode(v)){ W.code=v; wizDraw(); } };
+  if($("#codeClear")) $("#codeClear").onclick=()=>{ W.code=""; wizDraw(); };
+  if($("#forceCreate")) $("#forceCreate").onclick=e=>{ e.preventDefault(); W.forceCreate=true; wizDraw(); };
+  if($("#haveCode")) $("#haveCode").onclick=e=>{ e.preventDefault(); W.forceCreate=false; W.auto={decision:"join",clusters:[{name:"z kodu",nodes:[]}],listening:99}; scanOrPaste(); };
+  if($("#w_cname")) $("#w_cname").oninput=e=>{ W.cfg.clusterName=e.target.value; };
+}
+function scanOrPaste(){ const b=$("#autoBox"); if(b){ b.innerHTML=autoHTML(); bindAuto(); } }
+const WSTEPS=["Start","Foldery","Zasoby","Silnik","Test"];
 function wizDraw(){
   const c=W.cfg, s=W.step;
   let body="";
-  if(s===0) body=`<h3>Witaj w I am THE SWARM</h3><p class="muted">Ten program jest jednocześnie agentem (liczy) i koordynatorem (gdy trzeba, przejmuje dowodzenie). Zacznijmy od nazwy tego urządzenia.</p>
-    <label>Nazwa urządzenia</label><input id="w_name" value="${esc(c.name)}">
-    <div class="small muted" style="margin-top:8px">${platIcon(HELLO.platform)} · ${esc(HELLO.arch)} · adres w sieci: ${esc(HELLO.http)}</div>`;
-  if(s===1) body=`<h3>Rój</h3>
-    <label class="check"><input type="radio" name="wm" value="create" ${W.mode==="create"?"checked":""}> Utwórz nowy rój (pierwsze urządzenie)</label>
-    <label class="check"><input type="radio" name="wm" value="join" ${W.mode==="join"?"checked":""}> Dołącz do istniejącego roju</label>
-    <div id="w_create" class="${W.mode==="create"?"":"hidden"}"><label>Nazwa roju</label><input id="w_cname" value="${esc(c.clusterName)}"></div>
-    <div id="w_join" class="${W.mode==="join"?"":"hidden"}"><label>Roje w sieci</label><div id="foundBox">${foundHTML()}</div>
-      <label>Adres urządzenia z roju (IP:port)</label><input id="w_addr" value="${esc(c.address)}" placeholder="192.168.1.10:7700">
-      <label>Klucz roju</label><input id="w_key" value="${esc(c.key)}" placeholder="swarm-…"></div>`;
-  if(s===2) body=`<h3>Gdzie zapisywać pliki</h3><p class="muted small">Foldery na tym urządzeniu. Na telefonie z Termuksem po <code>termux-setup-storage</code> możesz użyć pamięci wspólnej (~/storage/shared/…), aby pliki były widoczne w galerii i menedżerze plików.</p>
+  if(s===0) body=`<h3>Witaj w I am THE SWARM</h3>
+    <p class="muted">Ten program jest jednocześnie elementem roju (liczy) i koordynatorem (gdy trzeba, przejmuje dowodzenie). Rolę dobiera sam.</p>
+    <label>Nazwa tego urządzenia</label><input id="w_name" value="${esc(c.name)}">
+    <div class="small muted" style="margin-top:6px">${platIcon(HELLO.platform)} · ${esc(HELLO.arch)} · adres w sieci: ${esc(HELLO.http)}</div>
+    <h3 style="margin-top:14px">Rój</h3><div id="autoBox">${autoHTML()}</div>`;
+  if(s===1) body=`<h3>Gdzie zapisywać pliki</h3><p class="muted small">Foldery na tym urządzeniu.</p>
     <label>Modele (.gguf)</label><input id="w_dm" value="${esc(c.dirs.models)}">
     <label>Wyniki zadań (np. utwory z ACE-Step)</label><input id="w_do" value="${esc(c.dirs.outputs)}">
     <label>Pobrane i zapisane z czatu</label><input id="w_dd" value="${esc(c.dirs.downloads)}">
     <label>Pamięć podręczna</label><input id="w_dc" value="${esc(c.dirs.cache)}">`;
-  if(s===3) body=`<h3>Ile zasobów oddać rojowi</h3>
-    <label class="check"><input type="radio" name="lm" value="auto" ${c.limits.mode==="auto"?"checked":""}> <b>Automatycznie</b> (polecane) – aplikacja sama zmniejsza obciążenie przy niskiej baterii, wysokiej temperaturze i gdy korzystasz z urządzenia</label>
+  if(s===2) body=`<h3>Ile zasobów oddać rojowi</h3>
+    <label class="check"><input type="radio" name="lm" value="auto" ${c.limits.mode==="auto"?"checked":""}> <b>Automatycznie</b> (polecane) – mniej pracy przy słabej baterii, wysokiej temperaturze i gdy korzystasz z urządzenia</label>
     <label class="check"><input type="radio" name="lm" value="manual" ${c.limits.mode==="manual"?"checked":""}> Ręcznie – stałe wartości</label>
     <div class="row"><div><label>Maks. RAM dla roju (%)</label><input id="w_ram" type="number" value="${c.limits.maxRamPercent}"></div><div><label>Wątki (0 = auto)</label><input id="w_thr" type="number" value="${c.limits.maxThreads||0}"></div></div>
     <div class="row"><div><label>Min. bateria bez ładowarki (%)</label><input id="w_bat" type="number" value="${c.limits.minBattery}"></div><div><label>Maks. temperatura (°C)</label><input id="w_temp" type="number" value="${c.limits.maxTempC}"></div></div>
     <label class="check"><input type="checkbox" id="w_chg" ${c.limits.requireCharging?"checked":""}> Pracuj tylko podczas ładowania</label>
-    <label class="check"><input type="checkbox" id="w_coord" ${c.limits.allowCoordinator!==false?"checked":""}> To urządzenie może zostać koordynatorem</label>`;
-  if(s===4) body=`<h3>Silnik modeli językowych</h3>
+    <label>Rola w roju</label><select id="w_role">${roleOptions(c.limits.role)}</select>`;
+  if(s===3) body=`<h3>Silnik modeli językowych</h3>
     ${(W.det.hints||[]).map(h=>`<div class="banner warn" style="font-weight:500"><div class="dot"></div>${esc(h)}</div>`).join("")}
     <label>Ścieżka llama-server ${W.det.llamaServer==="@wbudowany"?"(@wbudowany = silnik dołączony do aplikacji)":W.det.llamaServer?"(wykryto)":""}</label><input id="w_ls" value="${esc(c.llama.serverPath||"")}">
     <label>Kontekst (tokeny)</label><input id="w_ctx" type="number" value="${c.llama.ctxSize||4096}">
     <label class="check"><input type="checkbox" id="w_share" ${c.llama.shareRam?"checked":""}> Udostępniaj RAM do dzielenia dużych modeli (rpc-server)</label>
     <label>Ścieżka rpc-server ${W.det.rpcServer==="@wbudowany"?"(wbudowany w aplikację)":W.det.rpcServer?"(wykryto)":""}</label><input id="w_rp" value="${esc(c.llama.rpcPath||"")}">
-    <label>Zewnętrzne serwery (jeden na linię: nazwa = adres)</label><textarea id="w_ext">${esc(c.externals.map(x=>x.name+" = "+x.url).join("\n"))}</textarea>
-    <div class="small muted">${W.det.ollama?"Wykryto Ollamę – jej modele będą dostępne w roju.":""}</div>`;
-  if(s===5) body=`<h3>Test wydajności i dobór modelu</h3><p class="muted small">Krótki test (ok. 5 s) mierzy szybkość obliczeń i pamięci. Na tej podstawie rój wie, ile pracy dawać temu urządzeniu, a Ty – jaki model tu pobrać.</p>
+    <label>Zewnętrzne serwery (jeden na linię: nazwa = adres)</label><textarea id="w_ext">${esc(c.externals.map(x=>x.name+" = "+x.url).join("\n"))}</textarea>`;
+  if(s===4) body=`<h3>Test wydajności i dobór modelu</h3><p class="muted small">Krótki test (ok. 5 s): rój wie, ile pracy dawać temu urządzeniu, a Ty – jaki model tu pobrać.</p>
     <div id="w_bench" class="card" style="background:var(--panel2)">${W.bench?benchTxt(W.bench):"Jeszcze nie wykonano."}</div>
-    <div class="row" style="margin-top:10px"><button class="b2" id="w_runb">Uruchom test</button></div>
-    <p class="small muted" style="margin-top:10px">Model pobierzesz po zakończeniu kreatora w zakładce Modele (z linku Hugging Face) – na dowolne urządzenie w roju.</p>`;
+    <div class="row" style="margin-top:10px"><button class="b2" id="w_runb">Uruchom test</button></div>`;
+  const last = s===WSTEPS.length-1;
   $("#main").innerHTML=`<div class="card" style="max-width:760px;margin:20px auto">
    <div class="steps">${WSTEPS.map((x,i)=>`<span class="${i===s?"on":""}">${i+1}. ${x}</span>`).join("")}</div>
    ${body}
    <div class="row" style="margin-top:16px"><div>${s>0?`<button class="b2" id="w_back">← Wstecz</button>`:""}</div>
-   <div style="text-align:right">${s<WSTEPS.length-1?`<button class="b" id="w_next">Dalej →</button>`:`<button class="b" id="w_fin">${W.mode==="create"?"Utwórz rój":"Dołącz do roju"}</button>`}</div></div></div>`;
+   <div style="text-align:right;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+     ${s===0?`<button class="b2" id="w_next">Ustawienia zaawansowane →</button><button class="b" id="w_fin">Start</button>`:
+       last?`<button class="b" id="w_fin">Zakończ</button>`:`<button class="b" id="w_next">Dalej →</button>`}</div></div></div>`;
   if($("#w_back")) $("#w_back").onclick=()=>{ wizSave(); W.step--; wizDraw(); };
   if($("#w_next")) $("#w_next").onclick=()=>{ wizSave(); W.step++; wizDraw(); };
-  document.querySelectorAll("input[name=wm]").forEach(r=>r.onchange=()=>{ W.mode=r.value; wizSave(); wizDraw(); });
   if($("#w_runb")) $("#w_runb").onclick=async()=>{ $("#w_runb").disabled=true; $("#w_bench").textContent="Test w toku…"; try{ W.bench=await api("/api/local/bench",{json:{}}); $("#w_bench").innerHTML=benchTxt(W.bench); }catch(e){ $("#w_bench").textContent=e.message; } $("#w_runb").disabled=false; };
   if($("#w_fin")) $("#w_fin").onclick=wizFinish;
+  bindAuto();
 }
 const benchTxt=b=>`<b>${b.gflops.toFixed(1)} GFLOPS</b> · pamięć <b>${b.memGBs.toFixed(1)} GB/s</b> · wynik ${Math.round(b.score)}<br><span class="small">${esc(b.recText)}</span>`;
+function roleOptions(sel){
+  sel=sel||"auto";
+  return [["auto","Automatycznie (polecane) – rój sam wybiera koordynatora"],["prefer","Preferuj to urządzenie jako koordynatora"],["agent","Tylko element – nigdy koordynator"]]
+    .map(([v,l])=>`<option value="${v}" ${v===sel?"selected":""}>${l}</option>`).join("");
+}
 function wizSave(){
   const c=W.cfg, v=id=>{const e=$(id); return e?e.value:undefined;};
   if($("#w_name")) c.name=v("#w_name").trim();
   if($("#w_cname")) c.clusterName=v("#w_cname").trim();
-  if($("#w_addr")) c.address=v("#w_addr").trim();
-  if($("#w_key")) c.key=v("#w_key").trim();
   if($("#w_dm")) c.dirs={models:v("#w_dm"),outputs:v("#w_do"),downloads:v("#w_dd"),cache:v("#w_dc")};
-  if($("#w_ram")){ const m=document.querySelector("input[name=lm]:checked"); c.limits=Object.assign({},c.limits,{mode:m?m.value:"auto",maxRamPercent:+v("#w_ram"),maxThreads:+v("#w_thr"),minBattery:+v("#w_bat"),maxTempC:+v("#w_temp"),requireCharging:$("#w_chg").checked,allowCoordinator:$("#w_coord").checked}); }
+  if($("#w_ram")){ const m=document.querySelector("input[name=lm]:checked"); c.limits=Object.assign({},c.limits,{mode:m?m.value:"auto",maxRamPercent:+v("#w_ram"),maxThreads:+v("#w_thr"),minBattery:+v("#w_bat"),maxTempC:+v("#w_temp"),requireCharging:$("#w_chg").checked,role:v("#w_role")}); }
   if($("#w_ls")){ c.llama=Object.assign({},c.llama,{serverPath:v("#w_ls").trim(),ctxSize:+v("#w_ctx"),shareRam:$("#w_share").checked,rpcPath:v("#w_rp").trim()});
     c.externals=v("#w_ext").split("\n").map(l=>l.split("=")).filter(p=>p.length>=2&&p[1].trim()).map(p=>({name:p[0].trim(),url:p.slice(1).join("=").trim()})); }
 }
 async function wizFinish(){
-  wizSave(); const c=W.cfg;
-  $("#w_fin").disabled=true;
+  wizSave(); const c=W.cfg, dcs=decision();
+  if(dcs==="searching"){ toast("Chwila – jeszcze szukam roju w sieci…"); return; }
+  if(dcs==="needcode"){ toast("W sieci jest rój – zeskanuj jego kod QR albo wklej kod dołączenia", 6000); return; }
+  const btn=$("#w_fin"); btn.disabled=true; btn.textContent="Konfiguruję…";
   try{
-    if(W.mode==="create"){ const r=await api("/api/setup/create",{json:c}); KEY=r.key; store.set("swarmKey",KEY); }
-    else { if(!c.address||!c.key){ toast("Podaj adres i klucz roju"); $("#w_fin").disabled=false; return; } await api("/api/setup/join",{json:c}); KEY=c.key; store.set("swarmKey",KEY); }
-    toast("Gotowe!"); setTimeout(()=>location.reload(), 1200);
-  }catch(e){ toast("Błąd: "+e.message, 6000); $("#w_fin").disabled=false; }
+    if(!W.bench){ try{ W.bench=await api("/api/local/bench",{json:{}}); }catch(e){} }
+    if(dcs==="join"){ const jc=parseJoinCode(W.code); await api("/api/setup/join",{json:Object.assign({},c,{code:W.code})}); KEY=jc.key; }
+    else { const r=await api("/api/setup/create",{json:c}); KEY=r.key; }
+    store.set("swarmKey",KEY);
+    toast(dcs==="join"?"Dołączono do roju!":"Rój utworzony – to urządzenie jest koordynatorem");
+    setTimeout(()=>{ location.hash=""; location.reload(); }, 1300);
+  }catch(e){ toast("Błąd: "+e.message, 7000); btn.disabled=false; btn.textContent="Start"; }
 }
+
+// otwarcie panelu z kodem (QR zeskanowany aparatem na urządzeniu, które już jest w roju)
+window.addEventListener("hashchange", ()=>{ if(location.hash.includes("join=") && HELLO && !HELLO.setupDone) location.reload(); });
 
 boot();
 </script>

@@ -26,6 +26,7 @@ type ToolInfo struct {
 	Title    string      `json:"title"`
 	Params   []ToolParam `json:"params"`
 	MinRAMMB int         `json:"minRamMb"`
+	Purpose  string      `json:"purpose"`
 }
 
 type Report struct {
@@ -51,6 +52,10 @@ type Report struct {
 	Dirs        Dirs               `json:"dirs"`
 	Downloads   []*DownloadInfo    `json:"downloads,omitempty"`
 	Suitability float64            `json:"suitability"`
+	Caps        []string             `json:"caps"`
+	NativeOK    []string             `json:"nativeOk"`
+	Services    map[string]SvcStatus `json:"services"`
+	Web         WebStatus            `json:"web"`
 	ReceivedAt  time.Time          `json:"receivedAt"`
 }
 
@@ -60,6 +65,8 @@ type Agent struct {
 	mc      *metricsCollector
 	be      *Backend
 	dl      *Downloader
+	svc     *ServiceRunner
+	web     *WebHost
 	self    NodeInfo
 
 	mu        sync.Mutex
@@ -77,6 +84,8 @@ func newAgent(cfg *Config, cl *Cluster, self NodeInfo) *Agent {
 	a := &Agent{cfg: cfg, cl: cl, self: self, mc: newMetricsCollector(), be: newBackend(cfg),
 		active: map[string]context.CancelFunc{}, rtt: map[string]float64{}, pulling: map[string]bool{}, accepting: true}
 	a.dl = newDownloader(cfg, a.be)
+	a.svc = newServiceRunner(a)
+	a.web = &WebHost{ag: a}
 	cl.penalty = a.electionPenalty
 	return a
 }
@@ -87,6 +96,12 @@ func (a *Agent) Run(ctx context.Context) {
 	go a.loop(ctx, 5*time.Second, a.adapt)
 	go a.loop(ctx, 3*time.Second, a.syncFiles)
 	go a.loop(ctx, 6*time.Second, a.measureRTT)
+	go a.loop(ctx, 5*time.Second, func() {
+		if a.cfg.Snapshot().SetupDone {
+			a.svc.Reconcile()
+			a.web.Reconcile()
+		}
+	})
 	sub := a.cl.Subscribe()
 	t := time.NewTicker(time.Second)
 	for {
@@ -205,17 +220,24 @@ func (a *Agent) suitability() float64 {
 	if m.Uptime > 600 {
 		s += 0.1
 	}
+	switch a.cfg.Snapshot().Limits.Role {
+	case "prefer":
+		s += 0.35
+	case "agent":
+		s = 0
+	}
 	if s < 0 {
 		s = 0
 	}
-	if s > 1 {
-		s = 1
+	if s > 1.5 {
+		s = 1.5
 	}
 	return s
 }
 
 func (a *Agent) electionPenalty() time.Duration {
-	return time.Duration((1-a.suitability())*4000) * time.Millisecond
+	p := (1.5 - a.suitability()) * 3000
+	return time.Duration(p) * time.Millisecond
 }
 
 // ---------- raport do koordynatora ----------
@@ -236,7 +258,7 @@ func (a *Agent) buildReport() *Report {
 	r.Models = a.be.Models()
 	r.LoadedModel = a.be.Loaded()
 	for _, t := range cfg.Tools {
-		r.Tools = append(r.Tools, ToolInfo{Name: t.Name, Title: t.Title, Params: t.Params, MinRAMMB: t.MinRAMMB})
+		r.Tools = append(r.Tools, ToolInfo{Name: t.Name, Title: t.Title, Params: t.Params, MinRAMMB: t.MinRAMMB, Purpose: t.Purpose})
 	}
 	if a.be.RPCRunning() {
 		host := strings.Split(a.self.HTTP, ":")[0]
@@ -247,6 +269,12 @@ func (a *Agent) buildReport() *Report {
 		}
 	}
 	r.Downloads = a.dl.List()
+	r.Caps = a.svc.Caps()
+	var specs []ServiceSpec
+	a.cl.View(func(st *State) { specs = append(specs, st.Settings.Services...) })
+	r.NativeOK = a.svc.NativeOK(specs)
+	r.Services = a.svc.Statuses()
+	r.Web = a.web.Status()
 	r.Suitability = a.suitability()
 	return r
 }
@@ -476,7 +504,7 @@ func (a *Agent) runChat(ctx context.Context, j *Job) {
 		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: true})
 		return
 	}
-	a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Result: final, Finish: finish})
+	a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Result: final, Finish: finish, Files: a.saveRoutineFile(j, final)})
 }
 
 var rePercent = regexp.MustCompile(`(\d{1,3}(?:[.,]\d+)?)\s*%`)
@@ -505,7 +533,13 @@ func (a *Agent) runTool(ctx context.Context, j *Job) {
 	ram := a.ramBudget
 	a.mu.Unlock()
 
-	vals := map[string]string{"out": outDir, "threads": fmt.Sprint(threads), "job": j.ID}
+	pool := a.poolEndpoints()
+	vals := map[string]string{"out": outDir, "threads": fmt.Sprint(threads), "job": j.ID, "rpc": strings.Join(pool, ",")}
+	for k, v := range j.Params { // także parametry spoza definicji (np. z API)
+		if _, ok := vals[k]; !ok {
+			vals[k] = v
+		}
+	}
 	for _, p := range tool.Params {
 		v, ok := j.Params[p.Name]
 		if !ok {
@@ -543,7 +577,7 @@ func (a *Agent) runTool(ctx context.Context, j *Job) {
 	}
 	cmd.Env = append(os.Environ(),
 		"SWARM_OUT="+outDir, "SWARM_THREADS="+fmt.Sprint(threads), "SWARM_RAM_MB="+fmt.Sprint(ram>>20),
-		"SWARM_JOB="+j.ID, fmt.Sprintf("SWARM_RESUME=%v", resume), "OMP_NUM_THREADS="+fmt.Sprint(threads))
+		"SWARM_JOB="+j.ID, "SWARM_RPC="+strings.Join(pool, ","), fmt.Sprintf("SWARM_RESUME=%v", resume), "OMP_NUM_THREADS="+fmt.Sprint(threads))
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw
 	hideWindow(cmd)
@@ -803,3 +837,15 @@ func uniquePath(p string) string {
 }
 
 var _ = runtime.GOOS
+
+// poolEndpoints – urządzenia z puli mocy (rpc-server ggml), z których mogą korzystać
+// silniki oparte na ggml (llama.cpp, stable-diffusion.cpp, acestep.cpp…).
+func (a *Agent) poolEndpoints() []string {
+	var out []string
+	for id, r := range a.cl.Reports() {
+		if id != a.self.ID && r.RPC != "" && r.Accepting && time.Since(r.ReceivedAt) < 20*time.Second {
+			out = append(out, r.RPC)
+		}
+	}
+	return out
+}

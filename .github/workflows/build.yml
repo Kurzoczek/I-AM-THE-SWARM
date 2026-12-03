@@ -169,22 +169,29 @@ jobs:
           name: windows
           path: dist/
 
-  # ---------- wydanie: po tagu v* albo gdy opis zmiany zawiera [wydanie] ----------
+  # ---------- wydanie ----------
+  # • każde wypchnięcie na main → wersja BETA (oznaczona jako przedpremierowa)
+  # • tag v* albo „[wydanie]” w opisie zmiany → wersja stabilna
+  # Betę po przetestowaniu zamienisz w stabilną: Actions → „Zatwierdź betę” → Run workflow.
   release:
-    if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[wydanie]')
+    if: github.event_name == 'push'
     needs: [ linux, android, windows ]
     runs-on: ubuntu-latest
     steps:
       - name: Wersja
         id: ver
         run: |
+          git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" src
+          V=$(grep -oP 'appVersion = "\K[^"]+' src/core/util.go)
+          MSG=$(git -C src log -1 --format=%B)
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"; echo "pre=false" >> "$GITHUB_OUTPUT"; echo "name=I am THE SWARM $GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          elif [[ "$MSG" == *"[wydanie]"* ]]; then
+            echo "tag=v$V" >> "$GITHUB_OUTPUT"; echo "pre=false" >> "$GITHUB_OUTPUT"; echo "name=I am THE SWARM v$V" >> "$GITHUB_OUTPUT"
           else
-            git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" src
-            V=$(grep -oP 'appVersion = "\K[^"]+' src/core/util.go)
-            echo "tag=v$V" >> "$GITHUB_OUTPUT"
+            echo "tag=v$V-beta.${{ github.run_number }}" >> "$GITHUB_OUTPUT"; echo "pre=true" >> "$GITHUB_OUTPUT"; echo "name=I am THE SWARM v$V beta ${{ github.run_number }}" >> "$GITHUB_OUTPUT"
           fi
+          git -C src log -1 --format='%s' > notes.txt
       - uses: actions/download-artifact@v4
         with:
           path: art
@@ -193,15 +200,19 @@ jobs:
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: I am THE SWARM ${{ steps.ver.outputs.tag }}
+          name: ${{ steps.ver.outputs.name }}
+          prerelease: ${{ steps.ver.outputs.pre }}
+          make_latest: ${{ steps.ver.outputs.pre == 'false' }}
           body: |
+            ${{ steps.ver.outputs.pre == 'true' && '⚠️ **Wersja beta** – do testów. Po przetestowaniu: Actions → „Zatwierdź betę”.' || '✅ Wersja stabilna.' }}
+
             ## Pliki do pobrania
             - **Android (10+, arm64):** `IamTheSwarm-android-arm64.apk`
             - **Windows 10/11 x64:** `IamTheSwarm-windows-x64.zip` – rozpakuj i uruchom `IamTheSwarm.exe`
             - **Linux (Debian/Ubuntu):** `iamtheswarm_*_amd64.deb` / `iamtheswarm_*_arm64.deb`
             - Same rdzenie (dla zaawansowanych): `swarm-*`
 
-            Instrukcja instalacji i pierwszego uruchomienia: README.md
+            Instrukcja: README.md
           files: |
             art/*.apk
             art/*.zip

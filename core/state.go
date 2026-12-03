@@ -75,6 +75,19 @@ type Settings struct {
 	EmergencyTakeover bool                `json:"emergencyTakeover"`
 	AllowSharding     bool                `json:"allowSharding"`
 	KeepJobs          int                 `json:"keepJobs"`
+	APIKeys           []APIKey            `json:"apiKeys"`
+	ModelPurposes     map[string][]string `json:"modelPurposes"` // model → chat/code/vision/embedding (ręcznie)
+	APIOpenLAN        bool                `json:"apiOpenLan"`  // API AI bez klucza z sieci domowej
+	OllamaPort        int                 `json:"ollamaPort"`  // 0 = wyłączone; np. 11434
+	Routines          []Routine           `json:"routines"`
+	Services          []ServiceSpec       `json:"services"`
+}
+
+// APIKey – osobny klucz dla zewnętrznej aplikacji (można go odwołać).
+type APIKey struct {
+	Name    string    `json:"name"`
+	Key     string    `json:"key"`
+	Created time.Time `json:"created"`
 }
 
 type State struct {
@@ -87,6 +100,8 @@ type State struct {
 	Files    map[string]*FileEntry `json:"files"`
 	Events   []Event              `json:"events"`
 	Settings Settings             `json:"settings"`
+	SvcAssign map[string]string   `json:"svcAssign"` // usługa → urządzenie
+	RoutineRun map[string]time.Time `json:"routineRun"`
 }
 
 func newState(name string) *State {
@@ -116,6 +131,12 @@ func (s *State) fix() {
 	}
 	if s.Files == nil {
 		s.Files = map[string]*FileEntry{}
+	}
+	if s.SvcAssign == nil {
+		s.SvcAssign = map[string]string{}
+	}
+	if s.RoutineRun == nil {
+		s.RoutineRun = map[string]time.Time{}
 	}
 	if s.Settings.Fallbacks == nil {
 		s.Settings.Fallbacks = map[string][]string{}

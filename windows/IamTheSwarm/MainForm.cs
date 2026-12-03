@@ -128,6 +128,20 @@ public sealed class MainForm : Form
         }
         _web.Source = new Uri(_panel);
         _splash.Visible = false;
+        TryPendingJoin();
+    }
+
+    /// <summary>Kod roju przekazany z linku – kreator dołączy automatycznie.</summary>
+    private void TryPendingJoin()
+    {
+        try
+        {
+            if (!File.Exists(Program.PendingJoinPath) || _web.CoreWebView2 == null) return;
+            var code = File.ReadAllText(Program.PendingJoinPath).Trim();
+            File.Delete(Program.PendingJoinPath);
+            if (code.Length > 0) _web.Source = new Uri(_panel + "#join=" + Uri.EscapeDataString(code));
+        }
+        catch { }
     }
 
     private void OnFormClosing(object? sender, FormClosingEventArgs e)
@@ -144,6 +158,7 @@ public sealed class MainForm : Form
 
     private void ShowWindow()
     {
+        TryPendingJoin();
         Show();
         if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
         Activate();

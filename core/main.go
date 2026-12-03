@@ -52,7 +52,7 @@ func main() {
 	self := NodeInfo{ID: snap.NodeID, Name: snap.Name, HTTP: fmt.Sprintf("%s:%d", ip, snap.HTTPPort), Platform: platformName(), Arch: runtime.GOARCH}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	app := &App{cfg: cfg, dataDir: *dataDir, self: self, ctx: ctx}
+	app := &App{cfg: cfg, dataDir: *dataDir, self: self, ctx: ctx, started: time.Now()}
 	app.cl = newCluster(cfg, *dataDir, self)
 	app.ag = newAgent(cfg, app.cl, self)
 	app.sch = newScheduler(app.cl)
@@ -98,6 +98,7 @@ func (a *App) startServices() {
 		go a.ag.Run(a.ctx)
 		go a.sch.Run()
 		go a.rejoinLoop()
+		go a.ollamaServerLoop()
 		logf("Urządzenie %s działa w klastrze „%s”", a.cfg.Snapshot().Name, a.cfg.Snapshot().ClusterName)
 	})
 }
