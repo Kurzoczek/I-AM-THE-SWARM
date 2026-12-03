@@ -1,0 +1,9 @@
+#!/bin/sh
+# I am THE SWARM – uruchamia rój jako usługę użytkownika i otwiera panel.
+if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+  systemctl --user enable --now iamtheswarm.service >/dev/null 2>&1
+else
+  pgrep -x swarm-core >/dev/null || (nohup /usr/lib/iamtheswarm/swarm-core >/dev/null 2>&1 &)
+fi
+sleep 1
+xdg-open http://127.0.0.1:7700 >/dev/null 2>&1 &

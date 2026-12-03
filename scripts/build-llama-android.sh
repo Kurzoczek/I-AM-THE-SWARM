@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Buduje llama-server i rpc-server z llama.cpp dla Androida (arm64) i kopiuje je
+# do aplikacji jako lib*.so. Wymaga Android NDK (zmienna ANDROID_NDK_HOME lub
+# ANDROID_NDK_LATEST_HOME – na GitHub Actions ustawiona automatycznie) oraz cmake.
+set -euo pipefail
+TAG="${LLAMA_TAG:-b8064}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="$ROOT/android/app/src/main/jniLibs/arm64-v8a"
+WORK="${WORK:-$ROOT/build/llama-android}"
+NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
+if [ -z "$NDK" ] && [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME/ndk" ]; then
+  NDK="$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)"
+fi
+[ -d "$NDK" ] || { echo "Nie znaleziono Android NDK (ustaw ANDROID_NDK_HOME)"; exit 1; }
+echo "llama.cpp $TAG, NDK: $NDK"
+mkdir -p "$WORK" "$OUT"
+if [ ! -d "$WORK/src" ]; then
+  curl -fsSL "https://github.com/ggml-org/llama.cpp/archive/refs/tags/$TAG.tar.gz" -o "$WORK/llama.tar.gz"
+  mkdir -p "$WORK/src" && tar xzf "$WORK/llama.tar.gz" -C "$WORK/src" --strip-components=1
+fi
+# ARMv8.2 + dotprod + fp16 (Snapdragon 6xx/7xx/8xx z ostatnich lat)
+cmake -S "$WORK/src" -B "$WORK/build" \
+  -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 \
+  -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+  -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16 \
+  -DGGML_OPENMP=OFF -DGGML_RPC=ON -DLLAMA_CURL=OFF \
+  -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF
+cmake --build "$WORK/build" --config Release -j"$(nproc 2>/dev/null || echo 4)" --target llama-server rpc-server
+cp "$WORK/build/bin/llama-server" "$OUT/libllama_server.so"
+cp "$WORK/build/bin/rpc-server" "$OUT/librpc_server.so"
+"$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip "$OUT/libllama_server.so" "$OUT/librpc_server.so" || true
+ls -la "$OUT"

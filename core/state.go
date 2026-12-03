@@ -1,0 +1,191 @@
+package main
+
+import (
+	"encoding/json"
+	"sort"
+	"time"
+)
+
+// ===== Stan replikowany na wszystkie urządzenia =====
+
+type NodeInfo struct {
+	ID       string    `json:"id"`
+	Name     string    `json:"name"`
+	HTTP     string    `json:"http"` // ip:port
+	Platform string    `json:"platform"`
+	Arch     string    `json:"arch"`
+	Joined   time.Time `json:"joined"`
+}
+
+type Job struct {
+	ID       string            `json:"id"`
+	Kind     string            `json:"kind"` // chat | tool
+	Title    string            `json:"title"`
+	Model    string            `json:"model"`    // żądany model ("auto" = dowolny najlepszy)
+	RunModel string            `json:"runModel"` // faktycznie użyty
+	Request  json.RawMessage   `json:"request,omitempty"`
+	Tool     string            `json:"tool,omitempty"`
+	Params   map[string]string `json:"params,omitempty"`
+	Status   string            `json:"status"` // queued | running | paused | done | failed | cancelled
+	Node     string            `json:"node"`
+	RPC      []string          `json:"rpc,omitempty"` // węzły RAM przy dzieleniu modelu
+	Partial  string            `json:"partial,omitempty"`
+	Result   string            `json:"result,omitempty"`
+	Finish   string            `json:"finish,omitempty"`
+	Error    string            `json:"error,omitempty"`
+	Log      string            `json:"log,omitempty"`
+	Progress float64           `json:"progress"`
+	Note     string            `json:"note,omitempty"`
+	Attempts int               `json:"attempts"`
+	Origin   string            `json:"origin"`           // urządzenie, z którego zlecono
+	SaveTo   string            `json:"saveTo,omitempty"` // "" = wg ustawień klastra; worker|origin|<nodeID>
+	Files    []string          `json:"files,omitempty"`
+	History  []string          `json:"history,omitempty"` // na których urządzeniach liczono
+	Created  time.Time         `json:"created"`
+	Started  time.Time         `json:"started"`
+	Updated  time.Time         `json:"updated"`
+	Finished time.Time         `json:"finished"`
+}
+
+type FileEntry struct {
+	ID       string            `json:"id"`
+	Name     string            `json:"name"`
+	Job      string            `json:"job,omitempty"`
+	Kind     string            `json:"kind"` // output | upload | download
+	Size     int64             `json:"size"`
+	Replicas []string          `json:"replicas"`
+	Paths    map[string]string `json:"paths"`
+	Targets  []string          `json:"targets"` // gdzie ma trafić kopia
+	Created  time.Time         `json:"created"`
+}
+
+type Event struct {
+	T     time.Time `json:"t"`
+	Level string    `json:"level"` // info | warn | error | ok
+	Text  string    `json:"text"`
+}
+
+type Settings struct {
+	ClusterName       string              `json:"clusterName"`
+	DefaultModel      string              `json:"defaultModel"`
+	Fallbacks         map[string][]string `json:"fallbacks"` // model → zapasowe
+	OutputPolicy      string              `json:"outputPolicy"` // worker | origin | node
+	OutputNode        string              `json:"outputNode"`
+	MaxVoters         int                 `json:"maxVoters"`
+	EmergencyTakeover bool                `json:"emergencyTakeover"`
+	AllowSharding     bool                `json:"allowSharding"`
+	KeepJobs          int                 `json:"keepJobs"`
+}
+
+type State struct {
+	Version  uint64               `json:"version"`
+	Term     uint64               `json:"term"`
+	Leader   string               `json:"leader"`
+	Nodes    map[string]*NodeInfo `json:"nodes"`
+	Voters   []string             `json:"voters"`
+	Jobs     map[string]*Job      `json:"jobs"`
+	Files    map[string]*FileEntry `json:"files"`
+	Events   []Event              `json:"events"`
+	Settings Settings             `json:"settings"`
+}
+
+func newState(name string) *State {
+	return &State{
+		Nodes: map[string]*NodeInfo{},
+		Jobs:  map[string]*Job{},
+		Files: map[string]*FileEntry{},
+		Settings: Settings{
+			ClusterName:       name,
+			DefaultModel:      "auto",
+			Fallbacks:         map[string][]string{},
+			OutputPolicy:      "origin",
+			MaxVoters:         5,
+			EmergencyTakeover: true,
+			AllowSharding:     true,
+			KeepJobs:          150,
+		},
+	}
+}
+
+func (s *State) fix() {
+	if s.Nodes == nil {
+		s.Nodes = map[string]*NodeInfo{}
+	}
+	if s.Jobs == nil {
+		s.Jobs = map[string]*Job{}
+	}
+	if s.Files == nil {
+		s.Files = map[string]*FileEntry{}
+	}
+	if s.Settings.Fallbacks == nil {
+		s.Settings.Fallbacks = map[string][]string{}
+	}
+	if s.Settings.MaxVoters == 0 {
+		s.Settings.MaxVoters = 5
+	}
+	if s.Settings.KeepJobs == 0 {
+		s.Settings.KeepJobs = 150
+	}
+}
+
+func (s *State) clone() *State {
+	b, _ := json.Marshal(s)
+	var c State
+	json.Unmarshal(b, &c)
+	c.fix()
+	return &c
+}
+
+// newerThan – porównanie (term, wersja).
+func (s *State) newerThan(o *State) bool {
+	if o == nil {
+		return true
+	}
+	if s.Term != o.Term {
+		return s.Term > o.Term
+	}
+	return s.Version > o.Version
+}
+
+func (s *State) addEvent(level, text string) {
+	s.Events = append(s.Events, Event{T: time.Now(), Level: level, Text: text})
+	if len(s.Events) > 400 {
+		s.Events = s.Events[len(s.Events)-400:]
+	}
+}
+
+func (s *State) nodeName(id string) string {
+	if n, ok := s.Nodes[id]; ok && n.Name != "" {
+		return n.Name
+	}
+	if id == "" {
+		return "—"
+	}
+	return id[:minInt(6, len(id))]
+}
+
+func (s *State) isVoter(id string) bool {
+	for _, v := range s.Voters {
+		if v == id {
+			return true
+		}
+	}
+	return false
+}
+
+// pruneJobs – usuwa najstarsze zakończone zadania (pliki zostają).
+func (s *State) pruneJobs() {
+	var done []*Job
+	for _, j := range s.Jobs {
+		if j.Status == "done" || j.Status == "failed" || j.Status == "cancelled" {
+			done = append(done, j)
+		}
+	}
+	if len(done) <= s.Settings.KeepJobs {
+		return
+	}
+	sort.Slice(done, func(a, b int) bool { return done[a].Updated.Before(done[b].Updated) })
+	for _, j := range done[:len(done)-s.Settings.KeepJobs] {
+		delete(s.Jobs, j.ID)
+	}
+}

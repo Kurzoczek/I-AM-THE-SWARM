@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>I am THE SWARM</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Cpath d=%27M16 2l12 7v14l-12 7-12-7V9z%27 fill=%27%23b34dff%27/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#0b0710; --panel:rgba(22,14,30,.82); --panel2:rgba(34,22,46,.9); --line:rgba(170,120,220,.22);
+  --text:#eee6f5; --muted:#a898b8; --acc:#b34dff; --acc2:#5cf2b0; --warn:#ffb547; --err:#ff5470; --ok:#5cf2b0;
+  --r:12px; --shadow:0 6px 24px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif}
+#bg{position:fixed;inset:0;z-index:-2;background-color:#0b0710;background-size:cover;background-position:center}
+#bg.hive{
+  background-image:
+    radial-gradient(ellipse at 20% 15%, rgba(179,77,255,.28), transparent 55%),
+    radial-gradient(ellipse at 85% 80%, rgba(92,242,176,.16), transparent 55%),
+    radial-gradient(ellipse at 60% 40%, rgba(120,30,90,.25), transparent 60%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='98' viewBox='0 0 56 98'%3E%3Cg fill='none' stroke='%23b34dff' stroke-opacity='.26' stroke-width='1.2'%3E%3Cpath d='M28 0 L56 16 L56 49 L28 65 L0 49 L0 16 Z'/%3E%3Cpath d='M28 65 L28 98'/%3E%3C/g%3E%3C/svg%3E");
+  background-size:auto,auto,auto,56px 98px;
+}
+#shade{position:fixed;inset:0;z-index:-1;background:rgba(8,5,12,.55);pointer-events:none}
+header{display:flex;align-items:center;gap:14px;padding:12px 18px;background:rgba(12,8,18,.75);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+.logo{font-weight:800;letter-spacing:.06em;font-size:18px;white-space:nowrap}
+.logo b{color:var(--acc);text-shadow:0 0 14px rgba(179,77,255,.7)}
+.logo small{display:block;font-weight:500;letter-spacing:0;color:var(--muted);font-size:11.5px}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:none;border:1px solid transparent;color:var(--muted);padding:7px 11px;border-radius:9px;cursor:pointer;font:inherit}
+nav button:hover{color:var(--text);background:rgba(179,77,255,.1)}
+nav button.on{color:var(--text);background:rgba(179,77,255,.2);border-color:var(--line)}
+main{padding:18px;max-width:1500px;margin:0 auto}
+.banner{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:var(--r);margin-bottom:16px;font-weight:600;border:1px solid}
+.banner.ok{background:rgba(92,242,176,.1);border-color:rgba(92,242,176,.4)}
+.banner.warn{background:rgba(255,181,71,.1);border-color:rgba(255,181,71,.45)}
+.banner.err{background:rgba(255,84,112,.12);border-color:rgba(255,84,112,.5)}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.ok .dot{background:var(--ok);box-shadow:0 0 10px var(--ok)} .warn .dot{background:var(--warn);box-shadow:0 0 10px var(--warn)} .err .dot{background:var(--err);box-shadow:0 0 10px var(--err)}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+.stats{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;box-shadow:var(--shadow);backdrop-filter:blur(6px)}
+.card h3{margin:0 0 8px;font-size:15px}
+.stat .v{font-size:24px;font-weight:700} .stat .l{color:var(--muted);font-size:12px}
+.node.off{opacity:.55}
+.node .top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.node .nm{font-weight:700;font-size:15px}
+.node .pl{color:var(--muted);font-size:12px}
+.badges{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0}
+.badge{font-size:11px;padding:2px 8px;border-radius:20px;background:rgba(255,255,255,.07);border:1px solid var(--line);white-space:nowrap}
+.badge.lead{background:rgba(179,77,255,.3);border-color:var(--acc)}
+.badge.vote{background:rgba(179,77,255,.12)}
+.badge.ok{background:rgba(92,242,176,.15);border-color:rgba(92,242,176,.5)}
+.badge.warn{background:rgba(255,181,71,.15);border-color:rgba(255,181,71,.5)}
+.badge.err{background:rgba(255,84,112,.15);border-color:rgba(255,84,112,.5)}
+.bar{height:7px;background:rgba(255,255,255,.08);border-radius:5px;overflow:hidden;margin:3px 0 7px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:12.5px}
+.kv span:nth-child(odd){color:var(--muted)}
+.muted{color:var(--muted)} .small{font-size:12px}
+button.b,a.b{background:linear-gradient(135deg,#8a2be2,#b34dff);color:#fff;border:0;padding:8px 14px;border-radius:9px;cursor:pointer;font:inherit;font-weight:600;text-decoration:none;display:inline-block}
+button.b2{background:rgba(255,255,255,.06);color:var(--text);border:1px solid var(--line);padding:6px 11px;border-radius:8px;cursor:pointer;font:inherit}
+button.b2:hover{background:rgba(179,77,255,.15)}
+button.danger{border-color:rgba(255,84,112,.5);color:#ffb3c0}
+button:disabled{opacity:.5;cursor:default}
+input,select,textarea{background:rgba(0,0,0,.35);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;width:100%}
+textarea{min-height:70px;resize:vertical}
+label{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row>*{flex:1}
+.check{display:flex;align-items:center;gap:8px;margin:8px 0;color:var(--text);font-size:13px}
+.check input{width:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:12px}
+.pill{font-size:11px;padding:2px 8px;border-radius:20px;white-space:nowrap}
+.st-running{background:rgba(179,77,255,.25)} .st-queued{background:rgba(255,255,255,.1)} .st-paused{background:rgba(255,181,71,.2)}
+.st-done{background:rgba(92,242,176,.18)} .st-failed{background:rgba(255,84,112,.22)} .st-cancelled{background:rgba(255,255,255,.06)}
+.hidden{display:none!important}
+#chatlog{height:calc(100vh - 330px);min-height:300px;overflow:auto;padding:6px}
+.msg{max-width:860px;margin:8px 0;padding:10px 13px;border-radius:12px;white-space:pre-wrap;word-wrap:break-word}
+.msg.user{margin-left:auto;background:rgba(179,77,255,.22);border:1px solid rgba(179,77,255,.4)}
+.msg.assistant{background:var(--panel2);border:1px solid var(--line)}
+.msg .meta{font-size:11px;color:var(--muted);margin-top:6px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
+.modal .card{max-width:760px;width:100%;max-height:90vh;overflow:auto}
+pre{background:rgba(0,0,0,.4);padding:10px;border-radius:8px;overflow:auto;max-height:360px;white-space:pre-wrap;font-size:12px}
+.steps{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.steps span{padding:4px 10px;border-radius:20px;background:rgba(255,255,255,.06);font-size:12px}
+.steps span.on{background:rgba(179,77,255,.35)}
+.matrix td,.matrix th{text-align:center}
+.matrix td:first-child,.matrix th:first-child{text-align:left}
+.toast{position:fixed;bottom:18px;right:18px;background:var(--panel2);border:1px solid var(--line);padding:10px 14px;border-radius:10px;z-index:30;box-shadow:var(--shadow);max-width:420px}
+.ev{display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.ev time{color:var(--muted);white-space:nowrap;font-size:12px}
+.ev.warn{color:#ffd99a} .ev.error{color:#ffb3c0} .ev.ok{color:#b8ffe2}
+@media(max-width:700px){main{padding:10px} header{padding:10px} nav button{padding:6px 8px;font-size:13px} #chatlog{height:calc(100vh - 380px)}}
+</style>
+</head>
+<body>
+<div id="bg" class="hive"></div><div id="shade"></div>
+<header>
+  <div class="logo">I am <b>THE SWARM</b><small id="hdrSub">…</small></div>
+  <nav id="nav"></nav>
+</header>
+<main id="main"></main>
+<div id="modalRoot"></div>
+
+<script>
+"use strict";
+// ================= podstawy =================
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+let KEY = store.get("swarmKey", "");
+let HELLO = null, S = null, TAB = store.get("tab", "pulpit");
+const fmtB = b => { if(!b && b!==0) return "—"; const u=["B","KB","MB","GB","TB"]; let i=0; b=Number(b); while(b>=1024&&i<4){b/=1024;i++} return b.toFixed(i?1:0)+" "+u[i]; };
+const fmtT = t => { const d=new Date(t); return isNaN(d)||d.getFullYear()<2000 ? "—" : d.toLocaleString("pl-PL",{hour:"2-digit",minute:"2-digit",second:"2-digit",day:"2-digit",month:"2-digit"}); };
+const ago = t => { const s=(Date.now()-new Date(t))/1000; if(s<60) return Math.round(s)+" s temu"; if(s<3600) return Math.round(s/60)+" min temu"; return Math.round(s/3600)+" h temu"; };
+function toast(msg, ms=3500){ const d=document.createElement("div"); d.className="toast"; d.textContent=msg; document.body.appendChild(d); setTimeout(()=>d.remove(), ms); }
+
+async function api(path, opt={}){
+  const o = Object.assign({headers:{}}, opt);
+  if(KEY) o.headers["Authorization"] = "Bearer "+KEY;
+  if(o.json !== undefined){ o.body = JSON.stringify(o.json); o.headers["Content-Type"]="application/json"; if(!o.method) o.method="POST"; }
+  const r = await fetch(path, o);
+  if(r.status === 401 && HELLO && HELLO.setupDone){ showLogin(); throw new Error("Brak klucza"); }
+  const ct = r.headers.get("content-type")||"";
+  const data = ct.includes("json") ? await r.json() : await r.text();
+  if(!r.ok) throw new Error((data && data.error && data.error.message) || ("HTTP "+r.status));
+  return data;
+}
+
+// ================= tło =================
+function applyBg(){
+  const img = store.get("bgImage", ""), dark = store.get("bgDark", 0.3);
+  const bg = $("#bg");
+  if(img){ bg.className=""; bg.style.backgroundImage = `url(${img})`; }
+  else { bg.className="hive"; bg.style.backgroundImage=""; }
+  $("#shade").style.background = `rgba(8,5,12,${dark})`;
+}
+applyBg();
+
+// ================= start =================
+async function boot(){
+  try{ HELLO = await api("/api/hello"); }catch(e){ $("#main").innerHTML = `<div class="banner err"><div class="dot"></div>Brak połączenia z aplikacją: ${esc(e.message)}</div>`; return; }
+  if(HELLO.key){ KEY = HELLO.key; store.set("swarmKey", KEY); }
+  if(!HELLO.setupDone){
+    if(!HELLO.local){ $("#main").innerHTML = `<div class="card"><h3>Urządzenie „${esc(HELLO.name)}” nie jest jeszcze skonfigurowane</h3><p class="muted">Kreator pierwszego uruchomienia otwórz na tym urządzeniu: <b>http://127.0.0.1:${location.port||7700}</b></p></div>`; return; }
+    return setupWizard();
+  }
+  if(!KEY) return showLogin();
+  buildNav(); refresh(); setInterval(refresh, 1500);
+}
+
+function showLogin(){
+  $("#nav").innerHTML="";
+  $("#main").innerHTML = `<div class="card" style="max-width:520px;margin:40px auto">
+  <h3>Podaj klucz klastra</h3><p class="muted small">Klucz znajdziesz na urządzeniu, które już jest w klastrze: Ustawienia → Klucz klastra (lub w zakładce Urządzenia → Dodaj urządzenie).</p>
+  <input id="keyIn" placeholder="swarm-…"><div style="margin-top:10px"><button class="b" id="keyBtn">Zaloguj</button></div></div>`;
+  $("#keyBtn").onclick = async ()=>{ KEY=$("#keyIn").value.trim(); store.set("swarmKey",KEY); try{ await api("/api/state"); location.reload(); }catch(e){ toast("Zły klucz"); } };
+}
+
+const TABS = [["pulpit","Pulpit"],["czat","Czat"],["zadania","Zadania"],["pliki","Pliki"],["modele","Modele"],["urzadzenia","Urządzenia"],["siec","Sieć"],["zdarzenia","Zdarzenia"],["ustawienia","Ustawienia"]];
+function buildNav(){
+  $("#nav").innerHTML = TABS.map(([k,l])=>`<button data-t="${k}" class="${k===TAB?"on":""}">${l}</button>`).join("");
+  $("#nav").querySelectorAll("button").forEach(b=>b.onclick=()=>{ TAB=b.dataset.t; store.set("tab",TAB); buildNav(); render(true); });
+}
+
+let refreshing=false;
+async function refresh(){
+  if(refreshing) return; refreshing=true;
+  try{ S = await api("/api/state"); render(false); }catch(e){ if(S){ S._stale=true; } renderBannerOnly(e.message); }
+  refreshing=false;
+}
+
+// ================= pomocnicze dane =================
+const nodes = () => S ? Object.values(S.state.nodes||{}).sort((a,b)=>a.name.localeCompare(b.name)) : [];
+const rep = id => (S && S.reports && S.reports[id]) || null;
+const alive = id => { const r=rep(id); if(!r) return false; return (new Date(S.now)-new Date(r.receivedAt)) < 9000 || id===S.self; };
+const nodeName = id => (S && S.state.nodes[id] && S.state.nodes[id].name) || (id? id.slice(0,6):"—");
+const jobs = () => S ? Object.values(S.state.jobs||{}).sort((a,b)=>new Date(b.created)-new Date(a.created)) : [];
+const allModels = () => { const m=new Map(); for(const n of nodes()){ const r=rep(n.id); if(r&&alive(n.id)) for(const x of (r.models||[])) if(!m.has(x.name)||x.loaded) m.set(x.name,x); } return [...m.values()].sort((a,b)=>a.name.localeCompare(b.name)); };
+const allTools = () => { const m=new Map(); for(const n of nodes()){ const r=rep(n.id); if(r) for(const t of (r.tools||[])){ if(!m.has(t.name)) m.set(t.name,{...t,nodes:[]}); m.get(t.name).nodes.push(n.id); } } return [...m.values()]; };
+const statusPL = {running:"liczy",queued:"w kolejce",paused:"czeka",done:"gotowe",failed:"błąd",cancelled:"anulowane"};
+const platIcon = p => ({android:"📱 Android",windows:"🖥️ Windows",linux:"🐧 Linux",darwin:"🍎 macOS"}[p]||p);
+
+function health(){
+  if(!S) return ["err","Brak danych"];
+  const info=S.info, st=S.state;
+  if(!info.leaderAlive) return ["err","Brak koordynatora – trwa wybór nowego (to normalne przez kilka sekund)"];
+  const off = nodes().filter(n=>!alive(n.id));
+  const paused = jobs().filter(j=>j.status==="paused");
+  const leader = nodeName(info.leaderId);
+  if(off.length || paused.length){
+    let t=`Klaster działa · koordynator: ${leader}`;
+    if(off.length) t+=` · niedostępne: ${off.map(n=>n.name).join(", ")}`;
+    if(paused.length) t+=` · czekające zadania: ${paused.length}`;
+    return ["warn",t];
+  }
+  return ["ok",`Klaster sprawny · koordynator: ${leader} · ${nodes().length} urządz.`];
+}
+function bannerHTML(){ const [c,t]=health(); return `<div class="banner ${c}"><div class="dot"></div><div>${esc(t)}</div></div>`; }
+function renderBannerOnly(err){
+  const b = document.querySelector(".banner");
+  if(b){ b.className="banner err"; b.innerHTML=`<div class="dot"></div><div>Utracono połączenie z tym urządzeniem (${esc(err)}). Ponawiam…</div>`; }
+}
+
+// ================= render =================
+let lastTab=null;
+function render(force){
+  if(!S) return;
+  $("#hdrSub").textContent = `${S.state.settings.clusterName||"Rój"} · to urządzenie: ${nodeName(S.self)}${S.info.role==="leader"?" (koordynator)":""}`;
+  const keep = ["czat","urzadzenia","ustawienia","modele","zadania","pliki"];
+  if(!force && lastTab===TAB && keep.includes(TAB)){ partialUpdate(); return; }
+  lastTab=TAB;
+  const f = {pulpit:vPulpit,czat:vCzat,zadania:vZadania,pliki:vPliki,modele:vModele,urzadzenia:vUrzadzenia,siec:vSiec,zdarzenia:vZdarzenia,ustawienia:vUstawienia}[TAB]||vPulpit;
+  f();
+}
+function partialUpdate(){
+  const b=document.querySelector(".banner"); if(b) b.outerHTML = bannerHTML();
+  if(TAB==="zadania") updJobsTable();
+  if(TAB==="pliki") updFilesTable();
+  if(TAB==="modele") updModels();
+  if(TAB==="urzadzenia") updDevList();
+  if(TAB==="czat") updChatModels();
+}
+
+// ---------- Pulpit ----------
+function nodeCard(n){
+  const r=rep(n.id), on=alive(n.id), m=r?r.metrics:{};
+  const info=S.info, st=S.state;
+  const badges=[];
+  if(n.id===info.leaderId && info.leaderAlive) badges.push(`<span class="badge lead">👑 koordynator</span>`);
+  else if((st.voters||[]).includes(n.id)) badges.push(`<span class="badge vote">rada</span>`);
+  badges.push(on ? (r.accepting?`<span class="badge ok">dostępne</span>`:`<span class="badge warn">pauza: ${esc(r.reason)}</span>`) : `<span class="badge err">rozłączone</span>`);
+  if(r && r.reason && r.accepting) badges.push(`<span class="badge warn">${esc(r.reason)}</span>`);
+  if(r && r.rpc) badges.push(`<span class="badge">użycza RAM</span>`);
+  const running = jobs().filter(j=>j.status==="running"&&j.node===n.id);
+  if(running.length) badges.push(`<span class="badge" style="border-color:var(--acc)">⚙ ${running.length} zad.</span>`);
+  const used = m.ramTotal ? (m.ramTotal-m.ramAvail) : 0, pct = m.ramTotal? used/m.ramTotal*100 : 0;
+  return `<div class="card node ${on?"":"off"}">
+   <div class="top"><div><div class="nm">${esc(n.name)}</div><div class="pl">${platIcon(n.platform)} · ${esc(n.arch)} · ${esc(n.http)}</div></div>
+   <div class="small muted" style="text-align:right">${r&&r.bench?("wynik "+Math.round(r.bench.score)):"bez testu"}</div></div>
+   <div class="badges">${badges.join("")}</div>
+   ${r?`<div class="small">RAM ${fmtB(used)} / ${fmtB(m.ramTotal)} · dla klastra do ${fmtB(r.ramBudget)}</div><div class="bar"><i style="width:${pct.toFixed(0)}%"></i></div>
+   <div class="kv">
+     <span>CPU</span><span>${m.cpuPercent>=0?m.cpuPercent.toFixed(0)+"%":"—"} · ${m.cores} rdz. · wątki dla klastra: ${r.threads}</span>
+     <span>Zasilanie</span><span>${m.battery<0?"sieciowe":(m.battery+"% "+(m.charging?"⚡ ładuje":"🔋 bateria"))}</span>
+     <span>Temp.</span><span>${m.tempC>0?m.tempC.toFixed(0)+"°C":"—"}</span>
+     <span>Wi‑Fi</span><span>${m.wifiSignal>=0?m.wifiSignal+"%":"—"}${m.wifiLinkMbps?(" · "+m.wifiLinkMbps+" Mb/s"):""}</span>
+     <span>Model</span><span>${esc(r.loadedModel||"—")}</span>
+     <span>Zadania</span><span>${running.map(j=>esc(j.title)).join(", ")||"—"}</span>
+   </div>`:`<div class="muted small">Brak raportu z urządzenia</div>`}
+  </div>`;
+}
+function vPulpit(){
+  const ns=nodes(), on=ns.filter(n=>alive(n.id));
+  let ram=0, bud=0; for(const n of on){ const r=rep(n.id); if(r){ ram+=r.metrics.ramTotal||0; bud+=r.ramBudget||0; } }
+  const js=jobs();
+  $("#main").innerHTML = bannerHTML() + `
+  <div class="stats">
+   <div class="card stat"><div class="v">${on.length} / ${ns.length}</div><div class="l">urządzeń dostępnych</div></div>
+   <div class="card stat"><div class="v">${fmtB(bud)}</div><div class="l">RAM dla klastra (z ${fmtB(ram)})</div></div>
+   <div class="card stat"><div class="v">${js.filter(j=>j.status==="running").length}</div><div class="l">zadań w toku</div></div>
+   <div class="card stat"><div class="v">${js.filter(j=>j.status==="queued"||j.status==="paused").length}</div><div class="l">w kolejce / czeka</div></div>
+   <div class="card stat"><div class="v">${allModels().length}</div><div class="l">modeli w roju</div></div>
+  </div>
+  <div class="grid">${ns.map(nodeCard).join("")}</div>
+  <div class="card" style="margin-top:14px"><h3>Ostatnie zdarzenia</h3>${eventsHTML(8)}</div>`;
+}
+
+// ---------- Zdarzenia ----------
+function eventsHTML(limit){
+  const ev=(S.state.events||[]).slice().reverse().slice(0,limit||400);
+  return ev.length? ev.map(e=>`<div class="ev ${e.level}"><time>${fmtT(e.t)}</time><div>${esc(e.text)}</div></div>`).join("") : `<div class="muted">Brak zdarzeń</div>`;
+}
+function vZdarzenia(){ $("#main").innerHTML = bannerHTML()+`<div class="card"><h3>Oś czasu klastra</h3>${eventsHTML()}</div>`; }
+
+// ---------- Sieć ----------
+function vSiec(){
+  const ns=nodes();
+  const cell = (a,b)=>{ if(a===b) return `<td class="muted">—</td>`; const r=rep(a); const v=r&&r.rtt?r.rtt[b]:undefined; if(v===undefined) return `<td class="muted">brak</td>`;
+    const c = v<15?"var(--ok)":v<60?"var(--warn)":"var(--err)"; return `<td style="color:${c}">${v.toFixed(0)} ms</td>`; };
+  $("#main").innerHTML = bannerHTML()+`<div class="card"><h3>Opóźnienia między urządzeniami (Wi‑Fi)</h3>
+  <p class="muted small">Czas odpowiedzi zmierzony przez urządzenie w wierszu do urządzenia w kolumnie. Zielone &lt; 15 ms, żółte &lt; 60 ms. Wysokie wartości telefonów zwykle oznaczają oszczędzanie energii Wi‑Fi.</p>
+  <div style="overflow:auto"><table class="matrix"><tr><th>od \\ do</th>${ns.map(n=>`<th>${esc(n.name)}</th>`).join("")}</tr>
+  ${ns.map(a=>`<tr><td><b>${esc(a.name)}</b></td>${ns.map(b=>cell(a.id,b.id)).join("")}</tr>`).join("")}</table></div></div>
+  <div class="card" style="margin-top:14px"><h3>Sygnał Wi‑Fi</h3><table><tr><th>Urządzenie</th><th>Sygnał</th><th>Łącze</th><th>Adres</th></tr>
+  ${ns.map(n=>{const r=rep(n.id),m=r?r.metrics:{}; return `<tr><td>${esc(n.name)}</td><td>${m.wifiSignal>=0?m.wifiSignal+"%":"—"}</td><td>${m.wifiLinkMbps?m.wifiLinkMbps+" Mb/s":"—"}</td><td class="muted">${esc(n.http)}</td></tr>`}).join("")}</table></div>`;
+}
+
+// ---------- Czat ----------
+let CHAT = store.get("chat", []);
+let chatBusy = false, chatAbort = null;
+function saveChat(){ store.set("chat", CHAT.slice(-80)); }
+function vCzat(){
+  $("#main").innerHTML = bannerHTML()+`<div class="card">
+  <div class="row" style="margin-bottom:8px">
+    <div style="flex:2"><label>Model</label><select id="chatModel"></select></div>
+    <div style="flex:2"><label>Pliki z narzędzi zapisuj na</label><select id="chatSave"></select></div>
+    <div style="flex:1;align-self:flex-end;display:flex;gap:6px"><button class="b2" id="toolBtn">🎵 Narzędzie</button><button class="b2" id="clearBtn">Wyczyść</button></div>
+  </div>
+  <div id="chatlog"></div>
+  <div class="row" style="margin-top:8px;align-items:flex-end">
+    <textarea id="chatIn" style="flex:6;min-height:56px" placeholder="Napisz wiadomość… (Enter – wyślij, Shift+Enter – nowa linia)"></textarea>
+    <div style="flex:1;display:flex;flex-direction:column;gap:6px"><button class="b" id="sendBtn">Wyślij</button><button class="b2 hidden" id="stopBtn">Zatrzymaj</button></div>
+  </div></div>`;
+  updChatModels(true);
+  $("#chatSave").innerHTML = saveOptions(store.get("chatSave",""));
+  $("#chatSave").onchange = e=>store.set("chatSave", e.target.value);
+  $("#chatModel").onchange = e=>store.set("chatModel", e.target.value);
+  $("#sendBtn").onclick = sendChat;
+  $("#stopBtn").onclick = ()=>{ if(chatAbort) chatAbort.abort(); };
+  $("#clearBtn").onclick = ()=>{ CHAT=[]; saveChat(); drawChat(); };
+  $("#toolBtn").onclick = ()=>toolDialog(true);
+  $("#chatIn").onkeydown = e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); sendChat(); } };
+  drawChat();
+}
+function saveOptions(sel){
+  const opts=[["","wg ustawień klastra"],["origin","to urządzenie (z którego zlecam)"],["worker","urządzenie, które liczyło"]];
+  for(const n of nodes()) opts.push([n.id,"urządzenie: "+n.name]);
+  return opts.map(([v,l])=>`<option value="${esc(v)}" ${v===sel?"selected":""}>${esc(l)}</option>`).join("");
+}
+function updChatModels(force){
+  const sel=$("#chatModel"); if(!sel) return;
+  if(!force && document.activeElement===sel) return;
+  const cur = store.get("chatModel","auto");
+  const ms = allModels();
+  const html = `<option value="auto">auto – najlepszy dostępny</option>`+ms.map(m=>`<option value="${esc(m.name)}" ${m.name===cur?"selected":""}>${esc(m.name)}${m.size?" ("+fmtB(m.size)+")":""}${m.loaded?" ●":""}</option>`).join("");
+  if(sel.dataset.h!==html){ sel.innerHTML=html; sel.dataset.h=html; sel.value = ms.some(m=>m.name===cur)?cur:"auto"; }
+  // karty zadań narzędzi w czacie
+  let changed=false;
+  for(const m of CHAT){ if(m.toolJob){ const j=S.state.jobs[m.toolJob]; if(j && m.status!==j.status+":"+(j.files||[]).length+":"+Math.round(j.progress||0)){ m.status=j.status+":"+(j.files||[]).length+":"+Math.round(j.progress||0); changed=true; } } }
+  if(changed){ drawChat(); saveChat(); }
+}
+function fileButtons(fid){
+  const f=S&&S.state.files[fid]; if(!f) return "";
+  const isAudio=/\.(wav|mp3|flac|ogg|m4a|opus)$/i.test(f.name), isImg=/\.(png|jpe?g|webp|gif)$/i.test(f.name), isVid=/\.(mp4|webm|mkv)$/i.test(f.name);
+  const url = `/api/files/${f.id}/view?key=${encodeURIComponent(KEY)}`;
+  return `<div style="margin:6px 0"><b>${esc(f.name)}</b> <span class="muted small">${fmtB(f.size)} · na: ${(f.replicas||[]).map(nodeName).join(", ")}${(f.targets||[]).filter(t=>!(f.replicas||[]).includes(t)).length?" · kopiowanie…":""}</span><br>
+   ${isAudio?`<audio controls preload="none" src="${url}" style="width:100%;max-width:420px"></audio><br>`:""}
+   ${isImg?`<img src="${url}" style="max-width:320px;border-radius:8px"><br>`:""}
+   ${isVid?`<video controls preload="none" src="${url}" style="max-width:420px"></video><br>`:""}
+   <a class="b2" style="display:inline-block;text-decoration:none;color:var(--text);padding:5px 10px;border-radius:8px;border:1px solid var(--line)" href="/api/files/${f.id}/download?key=${encodeURIComponent(KEY)}">⬇ Pobierz</a>
+   <button class="b2" onclick="saveFileTo('${f.id}')">💾 Zapisz na urządzeniu…</button></div>`;
+}
+function drawChat(){
+  const log=$("#chatlog"); if(!log) return;
+  log.innerHTML = CHAT.map((m,i)=>{
+    if(m.toolJob){
+      const j=S&&S.state.jobs[m.toolJob];
+      if(!j) return `<div class="msg assistant">Zadanie narzędzia (usunięte z listy)</div>`;
+      return `<div class="msg assistant"><b>🎵 ${esc(j.title)}</b> <span class="pill st-${j.status}">${statusPL[j.status]||j.status}</span>
+       ${j.status==="running"?`<div class="bar"><i style="width:${(j.progress||0).toFixed(0)}%"></i></div><div class="small muted">${esc(nodeName(j.node))} · ${(j.progress||0).toFixed(0)}%</div>`:""}
+       ${j.note?`<div class="small muted">${esc(j.note)}</div>`:""}
+       ${j.error?`<div class="small" style="color:var(--err)">${esc(j.error)}</div>`:""}
+       ${(j.files||[]).map(fileButtons).join("")}</div>`;
+    }
+    return `<div class="msg ${m.role}">${esc(m.content)}${m.meta?`<div class="meta">${esc(m.meta)}</div>`:""}</div>`;
+  }).join("") || `<div class="muted" style="padding:20px">Rozmowa trafia do roju: koordynator wybiera urządzenie, które najlepiej da radę. Jeśli urządzenie zniknie w trakcie, odpowiedź będzie dokończona na innym.</div>`;
+  log.scrollTop=log.scrollHeight;
+}
+async function sendChat(){
+  if(chatBusy) return;
+  const txt=$("#chatIn").value.trim(); if(!txt) return;
+  $("#chatIn").value="";
+  CHAT.push({role:"user",content:txt});
+  const msgs = CHAT.filter(m=>!m.toolJob && (m.role==="user"||m.role==="assistant") && !m.err).map(m=>({role:m.role,content:m.content}));
+  const ans={role:"assistant",content:"",meta:"wysyłanie do roju…"}; CHAT.push(ans); drawChat();
+  chatBusy=true; $("#sendBtn").disabled=true; $("#stopBtn").classList.remove("hidden");
+  chatAbort = new AbortController();
+  const model=$("#chatModel").value||"auto";
+  const t0=Date.now(); let nodesSeen=new Set(), runModel="";
+  try{
+    const r = await fetch("/v1/chat/completions",{method:"POST",signal:chatAbort.signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY},body:JSON.stringify({model,messages:msgs,stream:true})});
+    if(!r.ok){ const e=await r.json().catch(()=>({})); throw new Error((e.error&&e.error.message)||("HTTP "+r.status)); }
+    const rd=r.body.getReader(), dec=new TextDecoder(); let buf="";
+    while(true){
+      const {done,value}=await rd.read(); if(done) break;
+      buf+=dec.decode(value,{stream:true});
+      let i; while((i=buf.indexOf("\n\n"))>=0){
+        const ev=buf.slice(0,i); buf=buf.slice(i+2);
+        const line=ev.split("\n").find(l=>l.startsWith("data:")); if(!line) continue;
+        const d=line.slice(5).trim(); if(d==="[DONE]") continue;
+        let o; try{o=JSON.parse(d)}catch(e){continue}
+        if(o.error) throw new Error(o.error.message);
+        const c=o.choices&&o.choices[0]; if(c&&c.delta&&c.delta.content) ans.content+=c.delta.content;
+        if(o.swarm&&o.swarm.node) nodesSeen.add(o.swarm.node);
+        if(o.model) runModel=o.model;
+        ans.meta=`liczy: ${[...nodesSeen].join(" → ")||"…"}${runModel?" · "+runModel:""}`;
+        drawChat();
+      }
+    }
+    ans.meta=`${[...nodesSeen].join(" → ")||"rój"} · ${runModel||model} · ${((Date.now()-t0)/1000).toFixed(1)} s${nodesSeen.size>1?" · przeniesione w trakcie, dokończone":""}`;
+  }catch(e){ ans.meta="⚠ "+(e.name==="AbortError"?"zatrzymano":e.message); if(!ans.content) ans.err=true; }
+  chatBusy=false; chatAbort=null; const sb=$("#sendBtn"); if(sb){ sb.disabled=false; $("#stopBtn").classList.add("hidden"); }
+  saveChat(); drawChat();
+}
+
+// ---------- okno narzędzia (ACE-Step itp.) ----------
+function toolDialog(fromChat){
+  const tools=allTools();
+  if(!tools.length){ toast("Żadne urządzenie nie ma skonfigurowanych narzędzi – dodaj je w zakładce Urządzenia."); return; }
+  modal(`<h3>Uruchom narzędzie w roju</h3>
+   <label>Narzędzie</label><select id="tdTool">${tools.map(t=>`<option value="${esc(t.name)}">${esc(t.title||t.name)} (${t.nodes.map(nodeName).join(", ")})</option>`).join("")}</select>
+   <div id="tdParams"></div>
+   <label>Wyniki zapisz na</label><select id="tdSave">${saveOptions(store.get("chatSave",""))}</select>
+   <div class="row" style="margin-top:14px"><button class="b" id="tdGo">Uruchom</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
+  const draw=()=>{ const t=tools.find(x=>x.name===$("#tdTool").value);
+    $("#tdParams").innerHTML=(t.params||[]).map(p=>{
+      const id="tp_"+p.name;
+      if(p.type==="textarea") return `<label>${esc(p.label||p.name)}</label><textarea id="${id}">${esc(p.default)}</textarea>`;
+      if(p.type==="select") return `<label>${esc(p.label||p.name)}</label><select id="${id}">${(p.options||"").split("|").map(o=>`<option ${o===p.default?"selected":""}>${esc(o)}</option>`).join("")}</select>`;
+      if(p.type==="file") return `<label>${esc(p.label||p.name)} (plik)</label><input type="file" id="${id}">`;
+      return `<label>${esc(p.label||p.name)}</label><input id="${id}" type="${p.type==="number"?"number":"text"}" value="${esc(p.default)}">`;
+    }).join(""); };
+  $("#tdTool").onchange=draw; draw();
+  $("#tdGo").onclick=async()=>{
+    const t=tools.find(x=>x.name===$("#tdTool").value); const params={};
+    $("#tdGo").disabled=true;
+    try{
+      for(const p of (t.params||[])){
+        const el=$("#tp_"+p.name);
+        if(p.type==="file"){ const f=el.files[0]; if(f){ toast("Wysyłanie pliku…"); const up=await fetch("/api/upload?name="+encodeURIComponent(f.name),{method:"POST",headers:{"Authorization":"Bearer "+KEY},body:f}); const u=await up.json(); if(!up.ok) throw new Error(u.error&&u.error.message); params[p.name]=u.id; } }
+        else params[p.name]=el.value;
+      }
+      const first = Object.values(params).find(v=>v&&v.length>3)||"";
+      const job=await api("/api/jobs",{json:{kind:"tool",tool:t.name,title:(t.title||t.name)+(first?": "+first.slice(0,40):""),params,origin:S.self,saveTo:$("#tdSave").value}});
+      closeModal(); toast("Zlecono: "+job.title);
+      if(fromChat && TAB==="czat"){ CHAT.push({role:"assistant",toolJob:job.id}); saveChat(); drawChat(); }
+    }catch(e){ toast("Błąd: "+e.message); $("#tdGo").disabled=false; }
+  };
+}
+function modal(html){ $("#modalRoot").innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="card">${html}</div></div>`; }
+function closeModal(){ $("#modalRoot").innerHTML=""; }
+async function saveFileTo(fid){
+  const f=S.state.files[fid];
+  modal(`<h3>Zapisz „${esc(f.name)}” na urządzeniu</h3><p class="muted small">Plik zostanie skopiowany przez Wi‑Fi do folderu wyników (lub „Pobrane”) wybranego urządzenia – tak jak ustawiono w jego konfiguracji.</p>
+  <select id="sfNode">${nodes().map(n=>`<option value="${n.id}">${esc(n.name)}${(f.replicas||[]).includes(n.id)?" (już ma)":""}</option>`).join("")}</select>
+  <div class="row" style="margin-top:12px"><button class="b" id="sfGo">Zapisz</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
+  $("#sfGo").onclick=async()=>{ try{ await api(`/api/files/${fid}/save`,{json:{node:$("#sfNode").value}}); closeModal(); toast("Kopiowanie rozpoczęte"); }catch(e){ toast(e.message); } };
+}
+
+// ---------- Zadania ----------
+function vZadania(){
+  $("#main").innerHTML = bannerHTML()+`<div class="card"><div class="row"><h3 style="flex:3;margin:0">Zadania w roju</h3>
+   <div style="flex:0 0 auto"><button class="b" onclick="toolDialog(false)">+ Nowe zadanie narzędzia</button></div></div>
+   <div style="overflow:auto;margin-top:10px"><table id="jobsT"></table></div></div>`;
+  updJobsTable();
+}
+function updJobsTable(){
+  const t=$("#jobsT"); if(!t) return;
+  const js=jobs();
+  t.innerHTML = `<tr><th>Zadanie</th><th>Stan</th><th>Urządzenie</th><th>Model / narzędzie</th><th>Postęp</th><th>Utworzono</th><th></th></tr>`+
+  (js.map(j=>`<tr>
+    <td><b>${esc(j.title)}</b><div class="small muted">${j.kind==="chat"?"czat":"narzędzie"} · ${esc(j.id.slice(0,6))}${j.note?" · "+esc(j.note):""}</div></td>
+    <td><span class="pill st-${j.status}">${statusPL[j.status]||j.status}</span>${j.attempts?`<div class="small muted">prób: ${j.attempts}</div>`:""}</td>
+    <td>${esc(nodeName(j.node))}${(j.history||[]).length>1?`<div class="small muted">wcześniej: ${j.history.slice(0,-1).map(nodeName).map(esc).join(" → ")}</div>`:""}${(j.rpc||[]).length?`<div class="small muted">+ RAM z ${j.rpc.length} urządz.</div>`:""}</td>
+    <td>${esc(j.kind==="chat"?(j.runModel||j.model):j.tool)}</td>
+    <td style="min-width:110px">${j.status==="running"?(j.kind==="tool"?`<div class="bar"><i style="width:${(j.progress||0).toFixed(0)}%"></i></div><span class="small">${(j.progress||0).toFixed(0)}%</span>`:`<span class="small">${(j.partial||"").length} znaków</span>`):(j.files&&j.files.length?`<span class="small">${j.files.length} plik(ów)</span>`:"")}</td>
+    <td class="small">${fmtT(j.created)}</td>
+    <td style="white-space:nowrap"><button class="b2" onclick="jobDetails('${j.id}')">Szczegóły</button>
+      ${["running","queued","paused"].includes(j.status)?`<button class="b2" onclick="jobAct('${j.id}','cancel')">Anuluj</button>`:""}
+      ${["failed","cancelled","paused"].includes(j.status)?`<button class="b2" onclick="jobAct('${j.id}','retry')">Ponów</button>`:""}
+      ${["done","failed","cancelled"].includes(j.status)?`<button class="b2 danger" onclick="jobAct('${j.id}','delete')">Usuń</button>`:""}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">Brak zadań</td></tr>`);
+}
+async function jobAct(id,a){ try{ await api(`/api/jobs/${id}`+(a==="delete"?"":"/"+a),{method:a==="delete"?"DELETE":"POST",json:a==="delete"?undefined:{}}); toast("OK"); refresh(); }catch(e){ toast(e.message); } }
+function jobDetails(id){
+  const j=S.state.jobs[id]; if(!j) return;
+  modal(`<h3>${esc(j.title)}</h3><div class="kv"><span>Stan</span><span>${statusPL[j.status]||j.status}</span><span>Urządzenie</span><span>${esc(nodeName(j.node))}</span>
+  <span>Historia</span><span>${(j.history||[]).map(nodeName).map(esc).join(" → ")||"—"}</span><span>Model</span><span>${esc(j.runModel||j.model||j.tool||"")}</span>
+  <span>Utworzono</span><span>${fmtT(j.created)}</span><span>Zakończono</span><span>${fmtT(j.finished)}</span><span>Uwagi</span><span>${esc(j.note||"—")}</span></div>
+  ${j.error?`<h3 style="margin-top:12px;color:var(--err)">Błąd</h3><pre>${esc(j.error)}</pre>`:""}
+  ${j.result||j.partial?`<h3 style="margin-top:12px">Wynik</h3><pre>${esc(j.result||j.partial)}</pre>`:""}
+  ${(j.files||[]).length?`<h3 style="margin-top:12px">Pliki</h3>${j.files.map(fileButtons).join("")}`:""}
+  ${j.log?`<h3 style="margin-top:12px">Dziennik programu</h3><pre>${esc(j.log)}</pre>`:""}
+  ${j.params?`<h3 style="margin-top:12px">Parametry</h3><pre>${esc(JSON.stringify(j.params,null,1))}</pre>`:""}
+  <div style="margin-top:12px"><button class="b2" onclick="closeModal()">Zamknij</button></div>`);
+}
+
+// ---------- Pliki ----------
+function vPliki(){
+  $("#main").innerHTML = bannerHTML()+`<div class="card"><div class="row"><h3 style="flex:3;margin:0">Pliki w roju</h3>
+   <div style="flex:0 0 auto"><input type="file" id="upF" class="hidden"><button class="b" onclick="$('#upF').click()">⬆ Wgraj plik</button></div></div>
+   <p class="muted small">Wyniki narzędzi i pliki wgrane z przeglądarki. Każdy plik może mieć kopie na kilku urządzeniach – pobierzesz go z dowolnego, dopóki któraś kopia jest dostępna.</p>
+   <div style="overflow:auto"><table id="filesT"></table></div></div>`;
+  $("#upF").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; toast("Wysyłanie…"); try{ const r=await fetch("/api/upload?name="+encodeURIComponent(f.name),{method:"POST",headers:{"Authorization":"Bearer "+KEY},body:f}); if(!r.ok) throw new Error("HTTP "+r.status); toast("Wgrano"); refresh(); }catch(err){ toast(err.message); } };
+  updFilesTable();
+}
+function updFilesTable(){
+  const t=$("#filesT"); if(!t) return;
+  const fs=Object.values(S.state.files||{}).sort((a,b)=>new Date(b.created)-new Date(a.created));
+  t.innerHTML=`<tr><th>Plik</th><th>Rozmiar</th><th>Kopie na</th><th>Zadanie</th><th>Data</th><th></th></tr>`+(fs.map(f=>{
+    const pend=(f.targets||[]).filter(x=>!(f.replicas||[]).includes(x));
+    const j=f.job&&S.state.jobs[f.job];
+    return `<tr><td><b>${esc(f.name)}</b><div class="small muted">${f.kind==="upload"?"wgrany":"wynik"}</div></td><td>${fmtB(f.size)}</td>
+    <td>${(f.replicas||[]).map(r=>`<span class="badge ${alive(r)?"ok":"err"}">${esc(nodeName(r))}</span>`).join(" ")}${pend.length?`<div class="small muted">kopiowanie na: ${pend.map(nodeName).map(esc).join(", ")}</div>`:""}</td>
+    <td class="small">${j?esc(j.title):"—"}</td><td class="small">${fmtT(f.created)}</td>
+    <td style="white-space:nowrap"><a class="b2" style="text-decoration:none;color:var(--text);padding:5px 10px;border:1px solid var(--line);border-radius:8px" href="/api/files/${f.id}/download?key=${encodeURIComponent(KEY)}">⬇</a>
+     <a class="b2" target="_blank" style="text-decoration:none;color:var(--text);padding:5px 10px;border:1px solid var(--line);border-radius:8px" href="/api/files/${f.id}/view?key=${encodeURIComponent(KEY)}">👁</a>
+     <button class="b2" onclick="saveFileTo('${f.id}')">💾</button>
+     <button class="b2 danger" onclick="delFile('${f.id}')">✕</button></td></tr>`;}).join("")||`<tr><td colspan="6" class="muted">Brak plików</td></tr>`);
+}
+async function delFile(id){ if(!confirm("Usunąć plik z listy? (plik na dysku urządzenia zostaje)")) return; try{ await api("/api/files/"+id,{method:"DELETE"}); refresh(); }catch(e){ toast(e.message); } }
+
+// ---------- Modele ----------
+function vModele(){
+  const ns=nodes();
+  $("#main").innerHTML = bannerHTML()+`
+  <div class="card"><h3>Gdzie są modele</h3><p class="muted small">● – załadowany w pamięci, ✓ – plik na dysku (mieści się w limicie RAM), ◐ – plik jest, ale model się nie zmieści (może zostać podzielony z innymi urządzeniami).</p><div style="overflow:auto" id="modelMatrix"></div></div>
+  <div class="grid" style="margin-top:14px">
+   <div class="card"><h3>Pobierz model / plik na urządzenie</h3>
+    <label>Urządzenie</label><select id="dlNode">${ns.map(n=>`<option value="${n.id}">${esc(n.name)}</option>`).join("")}</select>
+    <div id="dlRec" class="small muted" style="margin-top:6px"></div>
+    <label>Adres pliku (np. link do .gguf z Hugging Face)</label><input id="dlUrl" placeholder="https://huggingface.co/…/resolve/main/model-Q4_K_M.gguf">
+    <div class="row"><div><label>Folder</label><select id="dlDir"><option value="models">Modele</option><option value="downloads">Pobrane</option></select></div><div><label>Nazwa (opcjonalnie)</label><input id="dlName"></div></div>
+    <div style="margin-top:10px"><button class="b" id="dlGo">Pobierz na to urządzenie</button> <a class="small" style="color:var(--acc2)" target="_blank" href="https://huggingface.co/models?library=gguf&sort=trending">szukaj modeli GGUF ↗</a></div>
+    <div id="dlList" style="margin-top:10px"></div></div>
+   <div class="card"><h3>Modele zapasowe</h3><p class="muted small">Gdy model niedostępny (np. urządzenie z nim rozłączone), rój użyje wariantu zapasowego. Format: jeden wiersz na model: <code>model = zapas1, zapas2</code></p>
+    <textarea id="fbText" style="min-height:120px"></textarea>
+    <label>Model domyślny dla „auto”</label><select id="defModel"></select>
+    <div style="margin-top:10px"><button class="b" id="fbSave">Zapisz</button></div></div>
+  </div>`;
+  const st=S.state.settings;
+  $("#fbText").value = Object.entries(st.fallbacks||{}).map(([k,v])=>`${k} = ${v.join(", ")}`).join("\n");
+  $("#defModel").innerHTML = `<option value="auto">auto – największy, który się zmieści</option>`+allModels().map(m=>`<option ${m.name===st.defaultModel?"selected":""}>${esc(m.name)}</option>`).join("");
+  $("#fbSave").onclick=async()=>{ const fb={}; for(const l of $("#fbText").value.split("\n")){ const [k,v]=l.split("="); if(k&&v) fb[k.trim()]=v.split(",").map(x=>x.trim()).filter(Boolean); }
+    try{ await api("/api/settings",{method:"PUT",json:{...st,fallbacks:fb,defaultModel:$("#defModel").value}}); toast("Zapisano"); }catch(e){ toast(e.message); } };
+  $("#dlNode").onchange=updModels;
+  $("#dlGo").onclick=async()=>{ const id=$("#dlNode").value; try{ await api(`/api/node/${id}/local/download`,{json:{url:$("#dlUrl").value.trim(),dir:$("#dlDir").value,name:$("#dlName").value.trim()}}); toast("Pobieranie rozpoczęte"); $("#dlUrl").value=""; }catch(e){ toast(e.message); } };
+  updModels();
+}
+function updModels(){
+  const box=$("#modelMatrix"); if(!box) return;
+  const ns=nodes(); const names=new Set(); for(const n of ns){ const r=rep(n.id); if(r) (r.models||[]).forEach(m=>names.add(m.name)); }
+  const list=[...names].sort();
+  box.innerHTML = list.length?`<table class="matrix"><tr><th>Model</th><th>Rozmiar</th>${ns.map(n=>`<th>${esc(n.name)}</th>`).join("")}</tr>${list.map(name=>{
+    let size=0; const cells=ns.map(n=>{ const r=rep(n.id); const m=r&&(r.models||[]).find(x=>x.name===name); if(!m) return `<td class="muted">·</td>`; if(m.size) size=m.size;
+      if(m.loaded) return `<td style="color:var(--acc2)">●</td>`; if(m.source!=="local") return `<td title="${esc(m.source)}">✓ ${esc(m.source)}</td>`;
+      const fits = m.size*1.15+268435456 <= r.ramBudget; return `<td style="color:${fits?"var(--text)":"var(--warn)"}">${fits?"✓":"◐"}</td>`; }).join("");
+    return `<tr><td>${esc(name)}</td><td class="small">${size?fmtB(size):"—"}</td>${cells}</tr>`; }).join("")}</table>`:`<div class="muted">Żadne urządzenie nie zgłosiło modeli. Pobierz model poniżej albo ustaw folder modeli / serwer Ollama w zakładce Urządzenia.</div>`;
+  const id=$("#dlNode")&&$("#dlNode").value, r=id&&rep(id);
+  if($("#dlRec")) $("#dlRec").textContent = r&&r.bench ? r.bench.recText : "Uruchom test wydajności tego urządzenia (zakładka Urządzenia), aby zobaczyć zalecany rozmiar modelu.";
+  if($("#dlList")) $("#dlList").innerHTML = r&&(r.downloads||[]).length ? r.downloads.map(d=>`<div class="small" style="margin:6px 0"><b>${esc(d.name)}</b> – ${esc(d.status)} ${d.total?`${fmtB(d.done)} / ${fmtB(d.total)}`:""} ${d.speed?"· "+fmtB(d.speed)+"/s":""}
+    ${d.total?`<div class="bar"><i style="width:${(d.done/d.total*100).toFixed(0)}%"></i></div>`:""}${d.error?`<span style="color:var(--warn)">${esc(d.error)}</span>`:""}
+    ${d.status==="pobieranie"?`<button class="b2" onclick="api('/api/node/${id}/local/download/${d.id}/cancel',{json:{}})">Anuluj</button>`:""}</div>`).join("") : "";
+}
+
+// ---------- Urządzenia ----------
+let DEV_OPEN = null;
+function vUrzadzenia(){
+  $("#main").innerHTML = bannerHTML()+`<div class="row" style="margin-bottom:12px"><h3 style="margin:0;flex:3">Urządzenia</h3><div style="flex:0 0 auto"><button class="b" onclick="addDevice()">+ Dodaj urządzenie</button></div></div>
+  <div id="devList"></div><div id="devEdit"></div>`;
+  updDevList(); if(DEV_OPEN) editDevice(DEV_OPEN);
+}
+function updDevList(){
+  const box=$("#devList"); if(!box) return;
+  box.innerHTML = `<div class="card"><table><tr><th>Urządzenie</th><th>Rola</th><th>Stan</th><th>Zasoby dla klastra</th><th>Test</th><th></th></tr>${nodes().map(n=>{const r=rep(n.id);
+   return `<tr><td><b>${esc(n.name)}</b><div class="small muted">${platIcon(n.platform)} · ${esc(n.http)}</div></td>
+    <td>${n.id===S.info.leaderId?"👑 koordynator":(S.state.voters||[]).includes(n.id)?"rada":"agent"}</td>
+    <td>${alive(n.id)?(r.accepting?"dostępne":"pauza: "+esc(r.reason)):"rozłączone"}</td>
+    <td class="small">${r?`${fmtB(r.ramBudget)} RAM · ${r.threads} wątków · ${r.slots} zad. naraz · tryb ${r.limits.mode==="auto"?"auto":"ręczny"}`:"—"}</td>
+    <td class="small">${r&&r.bench?`${r.bench.gflops.toFixed(1)} GFLOPS · ${r.bench.memGBs.toFixed(1)} GB/s`:"—"}</td>
+    <td><button class="b2" onclick="editDevice('${n.id}')">Ustawienia</button></td></tr>`}).join("")}</table></div>`;
+}
+async function addDevice(){
+  let ji; try{ ji=await api("/api/join-info"); }catch(e){ toast(e.message); return; }
+  const port = (ji.addresses[0]||":7700").split(":")[1]||7700;
+  modal(`<h3>Dodaj urządzenie do roju</h3>
+  <ol class="small">
+   <li>Pobierz program na nowe urządzenie i uruchom go:
+     <ul><li><b>Windows:</b> <code>swarm-windows-amd64.exe</code> (zezwól w zaporze na sieć prywatną)</li>
+     <li><b>Linux:</b> <code>./swarm-linux-amd64</code> (lub arm64)</li>
+     <li><b>Android (Termux):</b> <code>./swarm-android-arm64</code>, wcześniej <code>termux-wake-lock</code></li></ul></li>
+   <li>Na nowym urządzeniu otwórz <b>http://127.0.0.1:${port}</b> → kreator → „Dołącz do roju”.</li>
+   <li>Rój powinien pojawić się sam (wykrywanie w Wi‑Fi). Jeśli nie – wpisz adres: <b>${ji.addresses.map(esc).join("</b> lub <b>")}</b></li>
+   <li>Wklej klucz klastra:</li></ol>
+  <pre id="jk">${esc(ji.key)}</pre><button class="b2" onclick="navigator.clipboard&&navigator.clipboard.writeText($('#jk').textContent).then(()=>toast('Skopiowano'))">Kopiuj klucz</button>
+  <p class="muted small">Klucz daje pełny dostęp do roju – nie udostępniaj go poza domem.</p><button class="b2" onclick="closeModal()">Zamknij</button>`);
+}
+
+const TOOL_PRESETS = {
+  "ACE-Step (muzyka)": {name:"ace-step",title:"ACE-Step – muzyka",command:"python",args:["generate_small_ace_android.py","--prompt","{prompt}","--lyrics","{lyrics}","--duration","{duration}","--output","{out}"],workDir:"",outputGlob:"*.wav;*.mp3;*.flac",params:[{name:"prompt",label:"Opis stylu / tagi",type:"textarea",default:""},{name:"lyrics",label:"Tekst piosenki",type:"textarea",default:"[instrumental]"},{name:"duration",label:"Długość (s)",type:"number",default:"60"}],minRamMb:3000,timeoutMin:240,resumable:true},
+  "Whisper.cpp (transkrypcja)": {name:"whisper",title:"Transkrypcja audio",command:"whisper-cli",args:["-m","{model}","-f","{audio}","-t","{threads}","-l","{lang}","-otxt","-osrt","-of","{out}/transkrypcja"],workDir:"",outputGlob:"*.txt;*.srt",params:[{name:"audio",label:"Plik audio (wav 16 kHz)",type:"file",default:""},{name:"model",label:"Ścieżka modelu whisper",type:"text",default:"ggml-base.bin"},{name:"lang",label:"Język",type:"text",default:"pl"}],minRamMb:500,timeoutMin:120},
+  "FFmpeg (konwersja)": {name:"ffmpeg",title:"Konwersja audio/wideo",command:"ffmpeg",args:["-y","-i","{plik}","-threads","{threads}","{out}/wynik.{format}"],workDir:"",outputGlob:"wynik.*",params:[{name:"plik",label:"Plik wejściowy",type:"file",default:""},{name:"format",label:"Format wyjściowy",type:"select",default:"mp3",options:"mp3|flac|wav|ogg|m4a|mp4|webm"}],minRamMb:200,timeoutMin:120},
+  "Własny skrypt Pythona": {name:"skrypt",title:"Mój skrypt",command:"python",args:["moj_skrypt.py","--wejscie","{tekst}","--wyjscie","{out}"],workDir:"",outputGlob:"*",params:[{name:"tekst",label:"Parametr",type:"text",default:""}],minRamMb:0,timeoutMin:60}
+};
+
+async function editDevice(id){
+  DEV_OPEN=id;
+  const box=$("#devEdit"); if(!box) return;
+  box.innerHTML=`<div class="card" style="margin-top:14px">Wczytywanie ustawień…</div>`;
+  let d; try{ d=await api(`/api/node/${id}/local/config`); }catch(e){ box.innerHTML=`<div class="card" style="margin-top:14px;color:var(--err)">Nie można pobrać ustawień: ${esc(e.message)}</div>`; return; }
+  const c=d.config, L=c.limits, Lm=c.llama, r=d.report;
+  box.innerHTML = `<div class="card" style="margin-top:14px">
+   <div class="row"><h3 style="flex:3;margin:0">Ustawienia: ${esc(c.name)}</h3><div style="flex:0 0 auto"><button class="b2" onclick="DEV_OPEN=null;$('#devEdit').innerHTML=''">Zamknij</button></div></div>
+   <div class="grid" style="margin-top:10px">
+    <div><h3>Ogólne i foldery</h3>
+      <label>Nazwa urządzenia</label><input id="e_name" value="${esc(c.name)}">
+      <label>Modele (.gguf)</label><input id="e_dm" value="${esc(c.dirs.models)}">
+      <label>Wyniki zadań</label><input id="e_do" value="${esc(c.dirs.outputs)}">
+      <label>Pobrane / zapisane z czatu</label><input id="e_dd" value="${esc(c.dirs.downloads)}">
+      <label>Pamięć podręczna</label><input id="e_dc" value="${esc(c.dirs.cache)}">
+      <div class="small muted" style="margin-top:6px">Wolne miejsce: ${Object.entries(d.metrics.diskFree||{}).map(([k,v])=>k+" "+fmtB(v)).join(" · ")}</div>
+    </div>
+    <div><h3>Zasoby i zachowanie</h3>
+      <label>Tryb</label><select id="e_mode"><option value="auto" ${L.mode==="auto"?"selected":""}>Automatyczny – aplikacja sama dostosowuje się do baterii, temperatury i obciążenia</option><option value="manual" ${L.mode==="manual"?"selected":""}>Ręczny – stałe wartości poniżej</option></select>
+      <div class="row"><div><label>Maks. RAM dla klastra (%)</label><input id="e_ram" type="number" min="5" max="95" value="${L.maxRamPercent}"></div><div><label>Wątki (0 = auto)</label><input id="e_thr" type="number" min="0" value="${L.maxThreads}"></div></div>
+      <div class="row"><div><label>Zadań naraz</label><input id="e_slots" type="number" min="1" value="${L.slots}"></div><div><label>Maks. temperatura (°C)</label><input id="e_temp" type="number" value="${L.maxTempC}"></div></div>
+      <div class="row"><div><label>Min. bateria bez ładowarki (%)</label><input id="e_bat" type="number" value="${L.minBattery}"></div></div>
+      <label class="check"><input type="checkbox" id="e_chg" ${L.requireCharging?"checked":""}> Pracuj tylko podczas ładowania</label>
+      <label class="check"><input type="checkbox" id="e_coord" ${L.allowCoordinator?"checked":""}> Może zostać koordynatorem</label>
+      <div class="small muted">Teraz: ${r.threads} wątków, ${fmtB(r.ramBudget)} RAM${r.reason?", "+esc(r.reason):""}</div>
+    </div>
+    <div><h3>Silnik LLM (llama.cpp)</h3>
+      <label>Ścieżka llama-server (@wbudowany = z aplikacji Android)</label><input id="e_ls" value="${esc(Lm.serverPath)}" placeholder="np. /usr/bin/llama-server lub C:\\llama.cpp\\llama-server.exe">
+      <div class="row"><div><label>Kontekst (tokeny)</label><input id="e_ctx" type="number" value="${Lm.ctxSize}"></div><div><label>Dodatkowe argumenty</label><input id="e_xa" value="${esc(Lm.extraArgs)}" placeholder="np. -ngl 99"></div></div>
+      <label class="check"><input type="checkbox" id="e_keep" ${Lm.keepLoaded?"checked":""}> Trzymaj model w pamięci (szybsze odpowiedzi, zajmuje RAM)</label>
+      <h3 style="margin-top:12px">Dzielenie dużych modeli</h3>
+      <label class="check"><input type="checkbox" id="e_share" ${Lm.shareRam?"checked":""}> Udostępniaj RAM innym (rpc-server)</label>
+      <label>Ścieżka rpc-server</label><input id="e_rp" value="${esc(Lm.rpcPath)}">
+      <div class="row"><div><label>Ile MB udostępnić (0 = limit)</label><input id="e_rmb" type="number" value="${Lm.shareRamMb}"></div><div><label>Port</label><input id="e_rport" type="number" value="${Lm.rpcPort}"></div></div>
+      <label>Dodatkowe argumenty rpc-server</label><input id="e_rargs" value="${esc(Lm.rpcArgs||"")}">
+      <div class="small muted">⚠ rpc-server nie ma hasła – włączaj tylko w zaufanej sieci domowej.</div>
+    </div>
+    <div><h3>Zewnętrzne serwery (Ollama, LM Studio…)</h3>
+      <textarea id="e_ext" placeholder="nazwa = http://127.0.0.1:11434">${esc((c.externals||[]).map(x=>`${x.name} = ${x.url}`).join("\n"))}</textarea>
+      <h3 style="margin-top:12px">Test wydajności</h3>
+      <div id="benchBox" class="small">${c.bench?`${c.bench.gflops.toFixed(1)} GFLOPS · pamięć ${c.bench.memGBs.toFixed(1)} GB/s · wynik ${Math.round(c.bench.score)}<br>${esc(c.bench.recText)}`:"Jeszcze nie wykonano."}</div>
+      <div style="margin-top:8px" class="row"><button class="b2" id="e_bench">Uruchom test (~5 s)</button><button class="b2" id="e_unload">Zwolnij model z RAM</button></div>
+    </div>
+   </div>
+   <h3 style="margin-top:14px">Narzędzia na tym urządzeniu (np. ACE-Step)</h3>
+   <p class="muted small">Polecenie i argumenty. W argumentach możesz użyć: <code>{nazwa_parametru}</code>, <code>{out}</code> – folder wyników zadania, <code>{threads}</code> – przydzielone wątki, <code>{job}</code>. Program dostaje też zmienne środowiskowe SWARM_OUT, SWARM_THREADS, SWARM_RAM_MB, SWARM_RESUME (true = ponowne uruchomienie w tym samym folderze – skrypt może wznowić pracę). Postęp: wypisuj „NN%” na wyjściu.</p>
+   <div class="row" style="margin-bottom:6px">${Object.keys(TOOL_PRESETS).map(k=>`<button class="b2" data-preset="${esc(k)}">+ ${esc(k)}</button>`).join("")}</div>
+   <textarea id="e_tools" style="min-height:220px;font-family:ui-monospace,Consolas,monospace;font-size:12px">${esc(JSON.stringify(c.tools||[],null,2))}</textarea>
+   <div class="row" style="margin-top:12px"><button class="b" id="e_save">Zapisz ustawienia urządzenia</button>
+   ${id!==S.self?`<button class="b2 danger" id="e_forget">Usuń urządzenie z roju</button>`:""}</div></div>`;
+  box.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{ let t=[]; try{ t=JSON.parse($("#e_tools").value||"[]"); }catch(e){ toast("Popraw JSON narzędzi"); return; } t.push(JSON.parse(JSON.stringify(TOOL_PRESETS[b.dataset.preset]))); $("#e_tools").value=JSON.stringify(t,null,2); toast("Dodano szablon – dostosuj polecenie i argumenty do swojego skryptu"); });
+  $("#e_bench").onclick=async()=>{ $("#e_bench").disabled=true; $("#benchBox").textContent="Test w toku…"; try{ const b=await api(`/api/node/${id}/local/bench`,{json:{}}); $("#benchBox").innerHTML=`${b.gflops.toFixed(1)} GFLOPS · pamięć ${b.memGBs.toFixed(1)} GB/s · wynik ${Math.round(b.score)}<br>${esc(b.recText)}`; }catch(e){ $("#benchBox").textContent=e.message; } $("#e_bench").disabled=false; };
+  $("#e_unload").onclick=async()=>{ try{ await api(`/api/node/${id}/local/unload`,{json:{}}); toast("Zwolniono"); }catch(e){ toast(e.message); } };
+  if($("#e_forget")) $("#e_forget").onclick=async()=>{ if(!confirm("Usunąć urządzenie z roju? Wróci, jeśli zostanie uruchomione z tym samym kluczem.")) return; try{ await api("/api/nodes/"+id,{method:"DELETE"}); DEV_OPEN=null; $("#devEdit").innerHTML=""; refresh(); }catch(e){ toast(e.message); } };
+  $("#e_save").onclick=async()=>{
+    let tools; try{ tools=JSON.parse($("#e_tools").value||"[]"); }catch(e){ toast("Błąd w JSON narzędzi: "+e.message); return; }
+    const ext=$("#e_ext").value.split("\n").map(l=>l.split("=")).filter(p=>p.length>=2&&p[1].trim()).map(p=>({name:p[0].trim(),url:p.slice(1).join("=").trim()}));
+    const nc={ name:$("#e_name").value.trim(), dirs:{models:$("#e_dm").value,outputs:$("#e_do").value,downloads:$("#e_dd").value,cache:$("#e_dc").value},
+      limits:{mode:$("#e_mode").value,maxRamPercent:+$("#e_ram").value,maxThreads:+$("#e_thr").value,slots:+$("#e_slots").value,minBattery:+$("#e_bat").value,requireCharging:$("#e_chg").checked,maxTempC:+$("#e_temp").value,allowCoordinator:$("#e_coord").checked},
+      llama:{serverPath:$("#e_ls").value.trim(),ctxSize:+$("#e_ctx").value,extraArgs:$("#e_xa").value,keepLoaded:$("#e_keep").checked,rpcPath:$("#e_rp").value.trim(),shareRam:$("#e_share").checked,shareRamMb:+$("#e_rmb").value,rpcPort:+$("#e_rport").value,rpcArgs:$("#e_rargs").value},
+      externals:ext, tools };
+    try{ await api(`/api/node/${id}/local/config`,{method:"PUT",json:nc}); toast("Zapisano ustawienia urządzenia"); }catch(e){ toast(e.message); }
+  };
+}
+
+// ---------- Ustawienia klastra ----------
+function vUstawienia(){
+  const st=S.state.settings;
+  $("#main").innerHTML = bannerHTML()+`<div class="grid">
+  <div class="card"><h3>Rój</h3>
+   <label>Nazwa roju</label><input id="s_name" value="${esc(st.clusterName)}">
+   <label>Gdzie zapisywać pliki wynikowe (domyślnie)</label>
+   <select id="s_pol"><option value="origin" ${st.outputPolicy==="origin"?"selected":""}>na urządzeniu, z którego zlecono zadanie</option><option value="worker" ${st.outputPolicy==="worker"?"selected":""}>tam, gdzie liczono (bez kopiowania)</option><option value="node" ${st.outputPolicy==="node"?"selected":""}>zawsze na wybranym urządzeniu (np. serwer)</option></select>
+   <label>Wybrane urządzenie do przechowywania</label><select id="s_onode"><option value="">—</option>${nodes().map(n=>`<option value="${n.id}" ${n.id===st.outputNode?"selected":""}>${esc(n.name)}</option>`).join("")}</select>
+   <div class="row"><div><label>Maks. członków rady (głosujących)</label><input id="s_mv" type="number" min="1" max="7" value="${st.maxVoters}"></div><div><label>Pamiętaj zadań</label><input id="s_keep" type="number" value="${st.keepJobs}"></div></div>
+   <label class="check"><input type="checkbox" id="s_em" ${st.emergencyTakeover?"checked":""}> Przejęcie awaryjne (gdy rada niedostępna, rolę przejmuje dowolne działające urządzenie)</label>
+   <label class="check"><input type="checkbox" id="s_sh" ${st.allowSharding?"checked":""}> Dziel duże modele między urządzenia (llama.cpp RPC)</label>
+   <button class="b" id="s_save" style="margin-top:8px">Zapisz</button></div>
+  <div class="card"><h3>Wygląd</h3>
+   <p class="muted small">Własne tło jest zapisywane tylko w tej przeglądarce.</p>
+   <label>Obraz tła</label><input type="file" id="bgFile" accept="image/*">
+   <label>Przyciemnienie tła</label><input type="range" id="bgDark" min="0" max="0.9" step="0.05" value="${store.get("bgDark",0.3)}">
+   <div class="row" style="margin-top:10px"><button class="b2" id="bgReset">Przywróć tło „Rój”</button></div>
+   <h3 style="margin-top:16px">Klucz roju</h3><p class="muted small">Potrzebny do dołączania urządzeń i do logowania z innych urządzeń. Inne programy mogą używać roju przez API zgodne z OpenAI: adres <code>http://${esc(location.host)}/v1</code>, klucz API = klucz roju.</p>
+   <pre id="keyBox">••••••••</pre><div class="row"><button class="b2" id="keyShow">Pokaż</button><button class="b2" id="logout">Wyloguj z tej przeglądarki</button></div>
+   <h3 style="margin-top:16px">Stan techniczny</h3><div class="kv small"><span>Kadencja</span><span>${S.info.term}</span><span>Wersja stanu</span><span>${S.info.version}</span><span>Rola tego urządzenia</span><span>${S.info.role}</span><span>Rada</span><span>${(S.state.voters||[]).map(nodeName).map(esc).join(", ")}</span></div>
+  </div></div>`;
+  $("#s_save").onclick=async()=>{ try{ await api("/api/settings",{method:"PUT",json:{...st,clusterName:$("#s_name").value,outputPolicy:$("#s_pol").value,outputNode:$("#s_onode").value,maxVoters:+$("#s_mv").value,keepJobs:+$("#s_keep").value,emergencyTakeover:$("#s_em").checked,allowSharding:$("#s_sh").checked}}); toast("Zapisano"); }catch(e){ toast(e.message); } };
+  $("#bgFile").onchange=e=>{ const f=e.target.files[0]; if(!f) return; const rd=new FileReader(); rd.onload=()=>{ const img=new Image(); img.onload=()=>{ const cv=document.createElement("canvas"); const sc=Math.min(1,1920/img.width); cv.width=img.width*sc; cv.height=img.height*sc; cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height); store.set("bgImage",cv.toDataURL("image/jpeg",0.82)); applyBg(); toast("Ustawiono tło"); }; img.src=rd.result; }; rd.readAsDataURL(f); };
+  $("#bgDark").oninput=e=>{ store.set("bgDark",+e.target.value); applyBg(); };
+  $("#bgReset").onclick=()=>{ store.set("bgImage",""); applyBg(); };
+  $("#keyShow").onclick=()=>{ $("#keyBox").textContent=KEY; };
+  $("#logout").onclick=()=>{ store.set("swarmKey",""); location.reload(); };
+}
+
+// ================= kreator pierwszego uruchomienia =================
+let W = {step:0, mode:"create", det:null, bench:null, sel:null};
+async function setupWizard(){
+  $("#nav").innerHTML=""; $("#hdrSub").textContent="Pierwsze uruchomienie: "+(HELLO.name||"");
+  try{ W.det = await api("/api/setup/detect"); }catch(e){ W.det={defaults:{dirs:{},limits:{},llama:{}},hints:[]}; }
+  const d=W.det.defaults;
+  W.cfg = { name:HELLO.name, clusterName:"Mój rój", address:"", key:"", dirs:d.dirs, limits:d.limits,
+    llama:Object.assign({}, d.llama, {serverPath: W.det.llamaServer||d.llama.serverPath||"", rpcPath: W.det.rpcServer||d.llama.rpcPath||""}),
+    externals: W.det.ollama ? [{name:"Ollama",url:W.det.ollamaUrl}] : [] };
+  wizDraw();
+  setInterval(async()=>{ if(W.step===1){ try{ W.found=await api("/api/setup/discover"); const b=$("#foundBox"); if(b) b.innerHTML=foundHTML(); }catch(e){} } }, 2000);
+}
+const WSTEPS=["Urządzenie","Rój","Foldery","Zasoby","Silnik","Test"];
+function foundHTML(){
+  const cl={}; for(const f of (W.found||[])){ if(f.setup&&f.tag){ (cl[f.tag]=cl[f.tag]||{name:f.cluster,nodes:[]}).nodes.push(f); } }
+  const ks=Object.keys(cl);
+  if(!ks.length) return `<div class="muted small">Szukam rojów w sieci Wi‑Fi… (jeśli nic się nie pojawi, wpisz adres ręcznie)</div>`;
+  return ks.map(k=>{ const c=cl[k]; const lead=c.nodes.find(n=>n.leader)||c.nodes[0];
+    return `<label class="check"><input type="radio" name="fc" value="${esc(lead.http)}" ${W.cfg.address===lead.http?"checked":""} onchange="W.cfg.address=this.value;$('#w_addr').value=this.value"> <b>${esc(c.name)}</b> <span class="muted small">(${c.nodes.map(n=>esc(n.name)).join(", ")})</span></label>`; }).join("");
+}
+function wizDraw(){
+  const c=W.cfg, s=W.step;
+  let body="";
+  if(s===0) body=`<h3>Witaj w I am THE SWARM</h3><p class="muted">Ten program jest jednocześnie agentem (liczy) i koordynatorem (gdy trzeba, przejmuje dowodzenie). Zacznijmy od nazwy tego urządzenia.</p>
+    <label>Nazwa urządzenia</label><input id="w_name" value="${esc(c.name)}">
+    <div class="small muted" style="margin-top:8px">${platIcon(HELLO.platform)} · ${esc(HELLO.arch)} · adres w sieci: ${esc(HELLO.http)}</div>`;
+  if(s===1) body=`<h3>Rój</h3>
+    <label class="check"><input type="radio" name="wm" value="create" ${W.mode==="create"?"checked":""}> Utwórz nowy rój (pierwsze urządzenie)</label>
+    <label class="check"><input type="radio" name="wm" value="join" ${W.mode==="join"?"checked":""}> Dołącz do istniejącego roju</label>
+    <div id="w_create" class="${W.mode==="create"?"":"hidden"}"><label>Nazwa roju</label><input id="w_cname" value="${esc(c.clusterName)}"></div>
+    <div id="w_join" class="${W.mode==="join"?"":"hidden"}"><label>Roje w sieci</label><div id="foundBox">${foundHTML()}</div>
+      <label>Adres urządzenia z roju (IP:port)</label><input id="w_addr" value="${esc(c.address)}" placeholder="192.168.1.10:7700">
+      <label>Klucz roju</label><input id="w_key" value="${esc(c.key)}" placeholder="swarm-…"></div>`;
+  if(s===2) body=`<h3>Gdzie zapisywać pliki</h3><p class="muted small">Foldery na tym urządzeniu. Na telefonie z Termuksem po <code>termux-setup-storage</code> możesz użyć pamięci wspólnej (~/storage/shared/…), aby pliki były widoczne w galerii i menedżerze plików.</p>
+    <label>Modele (.gguf)</label><input id="w_dm" value="${esc(c.dirs.models)}">
+    <label>Wyniki zadań (np. utwory z ACE-Step)</label><input id="w_do" value="${esc(c.dirs.outputs)}">
+    <label>Pobrane i zapisane z czatu</label><input id="w_dd" value="${esc(c.dirs.downloads)}">
+    <label>Pamięć podręczna</label><input id="w_dc" value="${esc(c.dirs.cache)}">`;
+  if(s===3) body=`<h3>Ile zasobów oddać rojowi</h3>
+    <label class="check"><input type="radio" name="lm" value="auto" ${c.limits.mode==="auto"?"checked":""}> <b>Automatycznie</b> (polecane) – aplikacja sama zmniejsza obciążenie przy niskiej baterii, wysokiej temperaturze i gdy korzystasz z urządzenia</label>
+    <label class="check"><input type="radio" name="lm" value="manual" ${c.limits.mode==="manual"?"checked":""}> Ręcznie – stałe wartości</label>
+    <div class="row"><div><label>Maks. RAM dla roju (%)</label><input id="w_ram" type="number" value="${c.limits.maxRamPercent}"></div><div><label>Wątki (0 = auto)</label><input id="w_thr" type="number" value="${c.limits.maxThreads||0}"></div></div>
+    <div class="row"><div><label>Min. bateria bez ładowarki (%)</label><input id="w_bat" type="number" value="${c.limits.minBattery}"></div><div><label>Maks. temperatura (°C)</label><input id="w_temp" type="number" value="${c.limits.maxTempC}"></div></div>
+    <label class="check"><input type="checkbox" id="w_chg" ${c.limits.requireCharging?"checked":""}> Pracuj tylko podczas ładowania</label>
+    <label class="check"><input type="checkbox" id="w_coord" ${c.limits.allowCoordinator!==false?"checked":""}> To urządzenie może zostać koordynatorem</label>`;
+  if(s===4) body=`<h3>Silnik modeli językowych</h3>
+    ${(W.det.hints||[]).map(h=>`<div class="banner warn" style="font-weight:500"><div class="dot"></div>${esc(h)}</div>`).join("")}
+    <label>Ścieżka llama-server ${W.det.llamaServer==="@wbudowany"?"(@wbudowany = silnik dołączony do aplikacji)":W.det.llamaServer?"(wykryto)":""}</label><input id="w_ls" value="${esc(c.llama.serverPath||"")}">
+    <label>Kontekst (tokeny)</label><input id="w_ctx" type="number" value="${c.llama.ctxSize||4096}">
+    <label class="check"><input type="checkbox" id="w_share" ${c.llama.shareRam?"checked":""}> Udostępniaj RAM do dzielenia dużych modeli (rpc-server)</label>
+    <label>Ścieżka rpc-server ${W.det.rpcServer==="@wbudowany"?"(wbudowany w aplikację)":W.det.rpcServer?"(wykryto)":""}</label><input id="w_rp" value="${esc(c.llama.rpcPath||"")}">
+    <label>Zewnętrzne serwery (jeden na linię: nazwa = adres)</label><textarea id="w_ext">${esc(c.externals.map(x=>x.name+" = "+x.url).join("\n"))}</textarea>
+    <div class="small muted">${W.det.ollama?"Wykryto Ollamę – jej modele będą dostępne w roju.":""}</div>`;
+  if(s===5) body=`<h3>Test wydajności i dobór modelu</h3><p class="muted small">Krótki test (ok. 5 s) mierzy szybkość obliczeń i pamięci. Na tej podstawie rój wie, ile pracy dawać temu urządzeniu, a Ty – jaki model tu pobrać.</p>
+    <div id="w_bench" class="card" style="background:var(--panel2)">${W.bench?benchTxt(W.bench):"Jeszcze nie wykonano."}</div>
+    <div class="row" style="margin-top:10px"><button class="b2" id="w_runb">Uruchom test</button></div>
+    <p class="small muted" style="margin-top:10px">Model pobierzesz po zakończeniu kreatora w zakładce Modele (z linku Hugging Face) – na dowolne urządzenie w roju.</p>`;
+  $("#main").innerHTML=`<div class="card" style="max-width:760px;margin:20px auto">
+   <div class="steps">${WSTEPS.map((x,i)=>`<span class="${i===s?"on":""}">${i+1}. ${x}</span>`).join("")}</div>
+   ${body}
+   <div class="row" style="margin-top:16px"><div>${s>0?`<button class="b2" id="w_back">← Wstecz</button>`:""}</div>
+   <div style="text-align:right">${s<WSTEPS.length-1?`<button class="b" id="w_next">Dalej →</button>`:`<button class="b" id="w_fin">${W.mode==="create"?"Utwórz rój":"Dołącz do roju"}</button>`}</div></div></div>`;
+  if($("#w_back")) $("#w_back").onclick=()=>{ wizSave(); W.step--; wizDraw(); };
+  if($("#w_next")) $("#w_next").onclick=()=>{ wizSave(); W.step++; wizDraw(); };
+  document.querySelectorAll("input[name=wm]").forEach(r=>r.onchange=()=>{ W.mode=r.value; wizSave(); wizDraw(); });
+  if($("#w_runb")) $("#w_runb").onclick=async()=>{ $("#w_runb").disabled=true; $("#w_bench").textContent="Test w toku…"; try{ W.bench=await api("/api/local/bench",{json:{}}); $("#w_bench").innerHTML=benchTxt(W.bench); }catch(e){ $("#w_bench").textContent=e.message; } $("#w_runb").disabled=false; };
+  if($("#w_fin")) $("#w_fin").onclick=wizFinish;
+}
+const benchTxt=b=>`<b>${b.gflops.toFixed(1)} GFLOPS</b> · pamięć <b>${b.memGBs.toFixed(1)} GB/s</b> · wynik ${Math.round(b.score)}<br><span class="small">${esc(b.recText)}</span>`;
+function wizSave(){
+  const c=W.cfg, v=id=>{const e=$(id); return e?e.value:undefined;};
+  if($("#w_name")) c.name=v("#w_name").trim();
+  if($("#w_cname")) c.clusterName=v("#w_cname").trim();
+  if($("#w_addr")) c.address=v("#w_addr").trim();
+  if($("#w_key")) c.key=v("#w_key").trim();
+  if($("#w_dm")) c.dirs={models:v("#w_dm"),outputs:v("#w_do"),downloads:v("#w_dd"),cache:v("#w_dc")};
+  if($("#w_ram")){ const m=document.querySelector("input[name=lm]:checked"); c.limits=Object.assign({},c.limits,{mode:m?m.value:"auto",maxRamPercent:+v("#w_ram"),maxThreads:+v("#w_thr"),minBattery:+v("#w_bat"),maxTempC:+v("#w_temp"),requireCharging:$("#w_chg").checked,allowCoordinator:$("#w_coord").checked}); }
+  if($("#w_ls")){ c.llama=Object.assign({},c.llama,{serverPath:v("#w_ls").trim(),ctxSize:+v("#w_ctx"),shareRam:$("#w_share").checked,rpcPath:v("#w_rp").trim()});
+    c.externals=v("#w_ext").split("\n").map(l=>l.split("=")).filter(p=>p.length>=2&&p[1].trim()).map(p=>({name:p[0].trim(),url:p.slice(1).join("=").trim()})); }
+}
+async function wizFinish(){
+  wizSave(); const c=W.cfg;
+  $("#w_fin").disabled=true;
+  try{
+    if(W.mode==="create"){ const r=await api("/api/setup/create",{json:c}); KEY=r.key; store.set("swarmKey",KEY); }
+    else { if(!c.address||!c.key){ toast("Podaj adres i klucz roju"); $("#w_fin").disabled=false; return; } await api("/api/setup/join",{json:c}); KEY=c.key; store.set("swarmKey",KEY); }
+    toast("Gotowe!"); setTimeout(()=>location.reload(), 1200);
+  }catch(e){ toast("Błąd: "+e.message, 6000); $("#w_fin").disabled=false; }
+}
+
+boot();
+</script>
+</body>
+</html>

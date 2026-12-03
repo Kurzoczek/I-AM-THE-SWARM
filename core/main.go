@@ -1,0 +1,132 @@
+package main
+
+// I am THE SWARM – klaster obliczeniowy z różnych urządzeń.
+// Jeden program na każde urządzenie: jednocześnie koordynator i agent.
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"runtime"
+	"syscall"
+	"time"
+)
+
+func main() {
+	dataDir := flag.String("data", defaultDataDir(), "folder danych aplikacji")
+	port := flag.Int("port", 0, "port panelu/API (domyślnie 7700)")
+	adv := flag.String("advertise", "", "adres IP widoczny dla innych urządzeń (domyślnie wykrywany)")
+	name := flag.String("name", "", "nazwa urządzenia")
+	showVer := flag.Bool("version", false, "pokaż wersję")
+	flag.Parse()
+	if *showVer {
+		fmt.Println("I am THE SWARM", appVersion)
+		return
+	}
+	log.SetFlags(log.Ltime)
+
+	cfg, err := loadConfig(*dataDir)
+	if err != nil {
+		log.Fatalf("Błąd konfiguracji: %v", err)
+	}
+	cfg.Update(func(c *Config) {
+		if *port > 0 {
+			c.HTTPPort = *port
+		}
+		if *adv != "" {
+			c.Advertise = *adv
+		}
+		if *name != "" {
+			c.Name = *name
+		}
+	})
+	snap := cfg.Snapshot()
+	ip := snap.Advertise
+	if ip == "" {
+		ip = localIP()
+	}
+	self := NodeInfo{ID: snap.NodeID, Name: snap.Name, HTTP: fmt.Sprintf("%s:%d", ip, snap.HTTPPort), Platform: platformName(), Arch: runtime.GOARCH}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	app := &App{cfg: cfg, dataDir: *dataDir, self: self, ctx: ctx}
+	app.cl = newCluster(cfg, *dataDir, self)
+	app.ag = newAgent(cfg, app.cl, self)
+	app.sch = newScheduler(app.cl)
+	app.disc = newDiscovery(app)
+	go app.disc.Run(ctx)
+
+	srv := &http.Server{Addr: fmt.Sprintf(":%d", snap.HTTPPort), Handler: app.routes(), ReadHeaderTimeout: 15 * time.Second}
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("Nie można otworzyć portu %d: %v", snap.HTTPPort, err)
+		}
+	}()
+
+	fmt.Println("════════════════════════════════════════════")
+	fmt.Println("  I am THE SWARM", appVersion, "–", platformName(), runtime.GOARCH)
+	fmt.Println("════════════════════════════════════════════")
+	fmt.Printf("  Panel na tym urządzeniu: http://127.0.0.1:%d\n", snap.HTTPPort)
+	fmt.Printf("  Panel z innych urządzeń: http://%s\n", self.HTTP)
+	if snap.SetupDone {
+		fmt.Printf("  Koordynator (gdy działa mDNS): http://%s:%d\n", mdnsName, snap.HTTPPort)
+		app.startServices()
+	} else {
+		fmt.Println("  Pierwsze uruchomienie – otwórz panel i przejdź kreator.")
+	}
+	fmt.Println("  Dane aplikacji:", *dataDir)
+	fmt.Println()
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	<-sig
+	fmt.Println("Zamykanie…")
+	cancel()
+	app.ag.be.Stop()
+	app.ag.be.EnsureRPC(false)
+	sctx, c2 := context.WithTimeout(context.Background(), 3*time.Second)
+	defer c2()
+	srv.Shutdown(sctx)
+}
+
+func (a *App) startServices() {
+	a.startOnce.Do(func() {
+		go a.cl.Run(a.ctx)
+		go a.ag.Run(a.ctx)
+		go a.sch.Run()
+		go a.rejoinLoop()
+		logf("Urządzenie %s działa w klastrze „%s”", a.cfg.Snapshot().Name, a.cfg.Snapshot().ClusterName)
+	})
+}
+
+// rejoinLoop – jeśli koordynator nas nie zna (np. utracony stan), dołączamy ponownie.
+func (a *App) rejoinLoop() {
+	for range time.Tick(5 * time.Second) {
+		known := false
+		a.cl.View(func(s *State) { _, known = s.Nodes[a.self.ID] })
+		if known || a.cl.IsLeader() {
+			continue
+		}
+		cfg := a.cfg.Snapshot()
+		info := a.self
+		info.Name = cfg.Name
+		var cands []string
+		if addr, _ := a.cl.LeaderHTTP(0); addr != "" {
+			cands = append(cands, addr)
+		}
+		cands = append(cands, a.disc.Candidates()...)
+		for _, addr := range cands {
+			if addr == a.self.HTTP {
+				continue
+			}
+			var resp joinResp
+			if callJSON(context.Background(), "POST", "http://"+addr+"/internal/join", cfg.ClusterKey, info, &resp, 5*time.Second) == nil {
+				a.cl.learnLeader(resp.LeaderID, resp.LeaderHTTP)
+				break
+			}
+		}
+	}
+}

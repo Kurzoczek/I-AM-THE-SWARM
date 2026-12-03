@@ -1,0 +1,11 @@
+[Unit]
+Description=I am THE SWARM – rdzeń roju
+After=network-online.target
+
+[Service]
+ExecStart=/usr/lib/iamtheswarm/swarm-core
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
