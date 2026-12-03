@@ -125,8 +125,8 @@ func fetchReleases(ctx context.Context) (beta, stable *Release, err error) {
 	}
 	sort.Slice(raw, func(i, j int) bool { return raw[i].Published.After(raw[j].Published) })
 	for _, r := range raw {
-		if r.Draft {
-			continue
+		if r.Draft || len(r.Assets) == 0 {
+			continue // szkic albo nieudane wydanie bez plików – nie przesłania poprzedniego
 		}
 		rel := &Release{Tag: r.Tag, Name: r.Name, Prerelease: r.Prerelease, Published: r.Published, Assets: map[string]RelAsset{}}
 		for _, a := range r.Assets {

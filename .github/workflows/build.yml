@@ -209,8 +209,11 @@ jobs:
   # • każde wypchnięcie na main → wersja BETA (oznaczona jako przedpremierowa)
   # • tag v* albo „[wydanie]” w opisie zmiany → wersja stabilna
   # Betę po przetestowaniu zamienisz w stabilną: Actions → „Zatwierdź betę” → Run workflow.
+  # Ręczne „Run workflow” też publikuje betę.
+  # Repozytorium ma niezmienne wydania (immutable releases): pliki można dodać tylko do szkicu,
+  # więc najpierw powstaje szkic z kompletem plików, a dopiero potem jest publikowany.
   release:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: [ linux, android, windows ]
     runs-on: ubuntu-latest
     steps:
@@ -232,28 +235,45 @@ jobs:
         with:
           path: art
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.ver.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          name: ${{ steps.ver.outputs.name }}
-          prerelease: ${{ steps.ver.outputs.pre }}
-          make_latest: ${{ steps.ver.outputs.pre == 'false' }}
-          body: |
-            ${{ steps.ver.outputs.pre == 'true' && '⚠️ **Wersja beta** – do testów. Po przetestowaniu: Actions → „Zatwierdź betę”.' || '✅ Wersja stabilna.' }}
+      - name: Publikacja wydania
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          NAME: ${{ steps.ver.outputs.name }}
+          PRE: ${{ steps.ver.outputs.pre }}
+        run: |
+          if [ "$PRE" = "true" ]; then
+            HEAD='⚠️ **Wersja beta** – do testów. Po przetestowaniu: Actions → „Zatwierdź betę”.'
+            FLAGS="--prerelease --latest=false"
+          else
+            HEAD='✅ Wersja stabilna.'
+            FLAGS="--latest"
+          fi
+          cat > body.md <<EOT
+          $HEAD
 
-            ## Pliki do pobrania
-            - **Android (10+, arm64):** `IamTheSwarm-android-arm64.apk`
-            - **Windows 10/11 x64:** `IamTheSwarm-windows-x64.zip` – rozpakuj i uruchom `IamTheSwarm.exe`
-            - **Linux (Debian/Ubuntu):** `iamtheswarm_*_amd64.deb` / `iamtheswarm_*_arm64.deb`
-            - Same rdzenie (dla zaawansowanych): `swarm-*`
+          ## Pliki do pobrania
+          - **Android (10+, arm64):** \`IamTheSwarm-android-arm64.apk\`
+          - **Windows 10/11 x64:** \`IamTheSwarm-windows-x64.zip\` – rozpakuj i uruchom \`IamTheSwarm.exe\`
+          - **Linux (Debian/Ubuntu):** \`iamtheswarm_*_amd64.deb\` / \`iamtheswarm_*_arm64.deb\`
+          - Same rdzenie (dla zaawansowanych): \`swarm-*\`
 
-            **Masz już aplikację?** Zaktualizujesz ją z panelu roju: *Urządzenia → Aktualizacje* (po kolei, bez zatrzymywania roju).
-            Linux ręcznie: `sudo apt install ./iamtheswarm_*_amd64.deb` (zastępuje poprzednią wersję).
+          **Masz już aplikację?** Zaktualizujesz ją z panelu roju: *Urządzenia → Aktualizacje* (po kolei, bez zatrzymywania roju).
+          Linux ręcznie: \`sudo apt install ./iamtheswarm_*_amd64.deb\` (zastępuje poprzednią wersję).
 
-            Instrukcja: README.md
-          files: |
-            art/*.apk
-            art/*.zip
-            art/*.deb
-            art/swarm-*
+          Instrukcja: README.md
+          EOT
+          sed -i 's/^          //' body.md
+          shopt -s nullglob
+          FILES=(art/*.apk art/*.zip art/*.deb art/swarm-*)
+          [ ${#FILES[@]} -gt 0 ] || { echo "Brak plików do wydania"; exit 1; }
+          if DRAFT=$(gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name==\"$TAG\") | .draft" 2>/dev/null) && [ -n "$DRAFT" ]; then
+            [ "$DRAFT" = "true" ] || { echo "Wydanie $TAG jest już opublikowane – pomijam"; exit 0; }
+            gh release upload "$TAG" "${FILES[@]}" --repo "$REPO" --clobber
+          else
+            gh release create "$TAG" "${FILES[@]}" --repo "$REPO" --target "$GITHUB_SHA" \
+              --title "$NAME" --notes-file body.md --draft $FLAGS
+          fi
+          gh release edit "$TAG" --repo "$REPO" --draft=false $FLAGS
+          gh api "repos/$REPO/releases/tags/$TAG" --jq '.html_url + "  (" + (.assets|length|tostring) + " plików)"'
