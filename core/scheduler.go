@@ -163,6 +163,7 @@ func nodeScore(r *Report, loaded bool, busy int) float64 {
 type pickResult struct {
 	node, model, note string
 	rpc               []string
+	split             []float64
 }
 
 func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive func(string) bool) (pickResult, string) {
@@ -209,6 +210,20 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 	}
 	if (want == "" || want == "auto") && purpose == "chat" {
 		want = st.Settings.DefaultModel
+	}
+	// tryb „klaster modelu”: jeden duży model na wielu urządzeniach
+	if mc := st.Settings.ModelCluster; mc.Enabled && mc.Model != "" && (want == mc.Model || ((want == "" || want == "auto") && purpose == "chat")) {
+		plan := planCluster(st, reports, alive, mc.Model, mc.Head, mc.Workers)
+		if plan.OK {
+			if r := reports[plan.Head]; r != nil && r.Accepting && busyCount(st, plan.Head) < maxInt(1, r.Slots) {
+				return pickResult{node: plan.Head, model: mc.Model, rpc: plan.Endpoints, split: plan.Split,
+					note: fmt.Sprintf("klaster modelu: %d urządzeń", len(plan.Devices))}, ""
+			}
+			return pickResult{}, "urządzenie główne klastra jest zajęte"
+		}
+		if want == mc.Model {
+			return pickResult{}, "klaster modelu: " + plan.Reason
+		}
 	}
 	var models []string
 	if want == "" || want == "auto" {
@@ -391,7 +406,7 @@ func (s *Scheduler) jobs(st *State, reports map[string]*Report, alive func(strin
 						st.addEvent("error", "Zadanie „"+x.Title+"” przerwane: "+rsn)
 						return
 					}
-					x.Status, x.Node, x.RPC = "queued", "", nil
+					x.Status, x.Node, x.RPC, x.Split = "queued", "", nil, nil
 					x.Note = "przeniesione: " + rsn
 					st.addEvent("warn", "Zadanie „"+x.Title+"” przenoszone ("+rsn+"), postęp zachowany")
 				})
@@ -429,7 +444,7 @@ func (s *Scheduler) jobs(st *State, reports map[string]*Report, alive func(strin
 				if x == nil || (x.Status != "queued" && x.Status != "paused") {
 					return
 				}
-				x.Status, x.Node, x.RPC = "running", r.node, r.rpc
+				x.Status, x.Node, x.RPC, x.Split = "running", r.node, r.rpc, r.split
 				if r.model != "" {
 					x.RunModel = r.model
 				}
@@ -637,7 +652,7 @@ func (s *Scheduler) onDone(d doneReq) (int, uint64) {
 			j.Attempts++
 			if d.Retry && j.Attempts <= 6 {
 				st.addEvent("warn", "Zadanie „"+j.Title+"” – błąd na "+st.nodeName(d.Node)+", ponawiam: "+shorten(d.Error, 160))
-				j.Status, j.Node, j.RPC, j.Note = "queued", "", nil, "ponowienie po błędzie: "+shorten(d.Error, 200)
+				j.Status, j.Node, j.RPC, j.Split, j.Note = "queued", "", nil, nil, "ponowienie po błędzie: "+shorten(d.Error, 200)
 				return
 			}
 			j.Status, j.Error, j.Finished = "failed", d.Error, time.Now()
@@ -807,4 +822,170 @@ func hasPurpose(ps []string, p string) bool {
 		}
 	}
 	return false
+}
+
+// ---------- klaster modelu (jak PrivateLM: master + pomocnicy) ----------
+
+type ModelCluster struct {
+	Enabled bool     `json:"enabled"`
+	Model   string   `json:"model"`
+	Head    string   `json:"head"`    // urządzenie główne (ma plik modelu); "" = wybierz samo
+	Workers []string `json:"workers"` // pomocnicy; puste = wszyscy dostępni
+}
+
+type PlanDev struct {
+	Node     string  `json:"node"`
+	Name     string  `json:"name"`
+	Endpoint string  `json:"endpoint"`
+	Mem      uint64  `json:"mem"`
+	Speed    float64 `json:"speed"`
+	Bytes    uint64  `json:"bytes"`
+	Share    float64 `json:"share"`
+	Head     bool    `json:"head"`
+}
+
+type ClusterPlan struct {
+	OK        bool      `json:"ok"`
+	Reason    string    `json:"reason,omitempty"`
+	Model     string    `json:"model"`
+	ModelSize int64     `json:"modelSize"`
+	Need      uint64    `json:"need"`
+	Total     uint64    `json:"total"`
+	Head      string    `json:"head"`
+	Devices   []PlanDev `json:"devices"`
+	Endpoints []string  `json:"-"`
+	Split     []float64 `json:"split"`
+	EstTokS   float64   `json:"estTokS"`
+}
+
+// planCluster – podział modelu wg wolnej pamięci i szybkości (szybsze urządzenia dostają więcej).
+func planCluster(st *State, reports map[string]*Report, alive func(string) bool, model, head string, workers []string) ClusterPlan {
+	p := ClusterPlan{Model: model}
+	// urządzenie główne: musi mieć plik modelu
+	var size int64
+	hasModel := func(id string) (int64, bool) {
+		r := reports[id]
+		if r == nil || !alive(id) {
+			return 0, false
+		}
+		for _, m := range r.Models {
+			if m.Name == model && m.Source == "local" {
+				return m.Size, true
+			}
+		}
+		return 0, false
+	}
+	if head != "" {
+		if sz, ok := hasModel(head); ok {
+			size, p.Head = sz, head
+		}
+	}
+	if p.Head == "" {
+		var best uint64
+		for id := range st.Nodes {
+			if sz, ok := hasModel(id); ok && reports[id].RAMBudget >= best {
+				size, p.Head, best = sz, id, reports[id].RAMBudget
+			}
+		}
+	}
+	if p.Head == "" {
+		p.Reason = "żadne dostępne urządzenie nie ma pliku modelu " + model
+		return p
+	}
+	p.ModelSize = size
+	// uczestnicy: urządzenie główne + pomocnicy z działającym rpc-server
+	allow := map[string]bool{}
+	for _, w := range workers {
+		allow[w] = true
+	}
+	var devs []PlanDev
+	for id, n := range st.Nodes {
+		r := reports[id]
+		if r == nil || !alive(id) || r.RPC == "" || !r.Accepting {
+			continue
+		}
+		if id != p.Head && len(workers) > 0 && !allow[id] {
+			continue
+		}
+		mem := r.RAMBudget
+		if r.Metrics.RAMAvail > 0 && r.Metrics.RAMAvail < mem {
+			mem = r.Metrics.RAMAvail
+		}
+		if id == p.Head && mem > 768<<20 {
+			mem -= 768 << 20 // miejsce na pamięć podręczną kontekstu i bufory na urządzeniu głównym
+		}
+		speed := 2.0
+		if r.Bench != nil && r.Bench.MemGBs > 0 {
+			speed = r.Bench.MemGBs
+		}
+		devs = append(devs, PlanDev{Node: id, Name: n.Name, Endpoint: r.RPC, Mem: mem, Speed: speed, Head: id == p.Head})
+	}
+	if len(devs) == 0 {
+		p.Reason = "brak urządzeń udostępniających pamięć (rpc-server) – włącz „Udostępniaj RAM” albo dołącz pomocników kodem QR"
+		return p
+	}
+	sort.Slice(devs, func(a, b int) bool {
+		if devs[a].Head != devs[b].Head {
+			return devs[a].Head
+		}
+		return devs[a].Speed > devs[b].Speed
+	})
+	need := uint64(float64(size)*1.1) + uint64(len(devs))*(128<<20)
+	p.Need = need
+	var total uint64
+	for _, d := range devs {
+		total += d.Mem
+	}
+	p.Total = total
+	if total < need {
+		p.Devices = devs
+		p.Reason = fmt.Sprintf("za mało pamięci: model potrzebuje ok. %s, urządzenia mają %s – dołącz więcej urządzeń albo wybierz mniejszy model", humanBytes(need), humanBytes(total))
+		return p
+	}
+	// „napełnianie”: udział wg szybkości, ale nie więcej niż wolna pamięć urządzenia
+	rest := need
+	capped := make([]bool, len(devs))
+	for iter := 0; iter < len(devs) && rest > 0; iter++ {
+		sum := 0.0
+		for i, d := range devs {
+			if !capped[i] {
+				sum += d.Speed
+			}
+		}
+		if sum == 0 {
+			break
+		}
+		left := rest
+		for i := range devs {
+			if capped[i] {
+				continue
+			}
+			want := uint64(float64(left) * devs[i].Speed / sum)
+			room := devs[i].Mem - devs[i].Bytes
+			if want >= room {
+				want = room
+				capped[i] = true
+			}
+			devs[i].Bytes += want
+			rest -= want
+		}
+	}
+	var weightSum float64
+	for _, d := range devs {
+		weightSum += float64(d.Bytes)
+	}
+	// wolniejsze urządzenie spowalnia całość: czas ≈ suma(bajty/prędkość)
+	tPerTok := 0.0
+	for i := range devs {
+		devs[i].Share = float64(devs[i].Bytes) / weightSum
+		p.Split = append(p.Split, devs[i].Share)
+		p.Endpoints = append(p.Endpoints, devs[i].Endpoint)
+		tPerTok += float64(devs[i].Bytes) / (devs[i].Speed * 0.6 * 1e9)
+	}
+	if tPerTok > 0 {
+		p.EstTokS = 1 / (tPerTok + 0.004*float64(len(devs))) // + opóźnienia Wi‑Fi
+	}
+	p.Devices = devs
+	p.OK = true
+	return p
 }

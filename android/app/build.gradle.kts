@@ -67,6 +67,11 @@ android {
     }
 }
 
+dependencies {
+    // skaner kodów QR z Usług Google Play (bez uprawnienia do aparatu, gotowy ekran skanowania)
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+}
+
 // Rdzeń musi istnieć przed budowaniem (GitHub Actions kompiluje go automatycznie).
 tasks.register("checkNativeBinaries") {
     doLast {

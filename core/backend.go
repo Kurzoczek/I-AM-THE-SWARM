@@ -50,7 +50,8 @@ type Backend struct {
 	externals []ModelInfo
 	scannedAt time.Time
 
-	rpcCmd  *exec.Cmd
+	rpcCmd     *exec.Cmd
+	rpcThreads int
 	rpcDone chan struct{}
 }
 
@@ -179,11 +180,15 @@ func freePort() int {
 
 // Ensure – przygotowuje silnik dla modelu; zwraca bazowy URL API OpenAI.
 func (b *Backend) Ensure(ctx context.Context, model string, rpc []string, threads int, status func(string)) (string, string, error) {
-	return b.EnsureMode(ctx, model, rpc, threads, false, status)
+	return b.EnsureFull(ctx, model, rpc, nil, threads, false, status)
 }
 
-// EnsureMode – jak Ensure; emb=true uruchamia silnik w trybie embeddingów.
 func (b *Backend) EnsureMode(ctx context.Context, model string, rpc []string, threads int, emb bool, status func(string)) (string, string, error) {
+	return b.EnsureFull(ctx, model, rpc, nil, threads, emb, status)
+}
+
+// EnsureFull – emb=true: tryb embeddingów; split: podział modelu na urządzenia puli (--tensor-split).
+func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, split []float64, threads int, emb bool, status func(string)) (string, string, error) {
 	m, ok := b.find(model)
 	if !ok {
 		return "", "", fmt.Errorf("model %q nie jest dostępny na tym urządzeniu", model)
@@ -195,6 +200,13 @@ func (b *Backend) EnsureMode(ctx context.Context, model string, rpc []string, th
 	rpcKey := strings.Join(rpc, ",")
 	if emb {
 		rpcKey += "|emb"
+	}
+	var ts []string
+	for _, f := range split {
+		ts = append(ts, fmt.Sprintf("%.3f", f))
+	}
+	if len(ts) > 0 && len(ts) == len(rpc) {
+		rpcKey += "|ts=" + strings.Join(ts, ",")
 	}
 	b.mu.Lock()
 	if b.cmd != nil && b.model == model && b.rpcKey == rpcKey && b.threads == threads {
@@ -215,6 +227,9 @@ func (b *Backend) EnsureMode(ctx context.Context, model string, rpc []string, th
 	}
 	if emb {
 		args = append(args, "--embeddings")
+	}
+	if len(ts) > 0 && len(ts) == len(rpc) {
+		args = append(args, "--tensor-split", strings.Join(ts, ","))
 	}
 	if cfg.Llama.ExtraArgs != "" {
 		args = append(args, strings.Fields(cfg.Llama.ExtraArgs)...)
@@ -353,11 +368,17 @@ func (b *Backend) EnsureRPC(enabled bool) {
 	if b.rpcCmd != nil {
 		return
 	}
-	args := []string{"-H", "0.0.0.0", "-p", fmt.Sprint(cfg.Llama.RPCPort)}
+	args := []string{"-H", "0.0.0.0", "-p", fmt.Sprint(cfg.Llama.RPCPort), "-c"}
+	if b.rpcThreads > 0 {
+		args = append(args, "-t", fmt.Sprint(b.rpcThreads))
+	}
 	if cfg.Llama.RPCArgs != "" {
 		args = append(args, strings.Fields(cfg.Llama.RPCArgs)...)
 	}
 	cmd := exec.Command(rp, args...)
+	cacheDir := filepath.Join(cfg.Dirs.Cache, "rpc")
+	os.MkdirAll(cacheDir, 0o755)
+	cmd.Env = append(os.Environ(), "LLAMA_CACHE="+cacheDir)
 	hideWindow(cmd)
 	if err := cmd.Start(); err != nil {
 		logf("rpc-server: %v", err)

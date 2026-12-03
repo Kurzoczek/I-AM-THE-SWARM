@@ -516,8 +516,10 @@ async function delFile(id){ if(!confirm("Usunąć plik z listy? (plik na dysku u
 
 // ---------- Modele ----------
 function vModele(){
+  setTimeout(drawModelCluster,0);
   const ns=nodes();
   $("#main").innerHTML = bannerHTML()+`
+  <div class="card" id="mcBox" style="margin-bottom:14px;border-color:var(--acc)"></div>
   <div class="card"><h3>Gdzie są modele</h3><p class="muted small">● – załadowany w pamięci, ✓ – plik na dysku (mieści się w limicie RAM), ◐ – plik jest, ale model się nie zmieści (może zostać podzielony z innymi urządzeniami).</p><div style="overflow:auto" id="modelMatrix"></div></div>
   <div class="grid" style="margin-top:14px">
    <div class="card"><h3>Pobierz model / plik na urządzenie</h3>
@@ -693,6 +695,43 @@ function vUstawienia(){
   $("#logout").onclick=()=>{ store.set("swarmKey",""); location.reload(); };
 }
 
+
+
+// ================= klaster modelu: jeden duży model na wielu urządzeniach =================
+let MC={model:null, head:"", workers:null};
+async function drawModelCluster(){
+  const box=$("#mcBox"); if(!box) return;
+  const cfg=S.state.settings.modelCluster||{};
+  const local=[]; for(const n of nodes()){ const r=rep(n.id); if(r) for(const m of (r.models||[])) if(m.source==="local" && !local.includes(m.name)) local.push(m.name); }
+  if(MC.model===null) MC.model=cfg.model||local[0]||"";
+  if(MC.workers===null) MC.workers=(cfg.workers&&cfg.workers.length)?cfg.workers.slice():[];
+  if(!MC.head) MC.head=cfg.head||"";
+  let plan=null; try{ if(MC.model) plan=await api(`/api/cluster/plan?model=${encodeURIComponent(MC.model)}&head=${encodeURIComponent(MC.head)}&workers=${encodeURIComponent(MC.workers.join(","))}`); }catch(e){}
+  const running=cfg.enabled && cfg.model===MC.model;
+  const helpers=nodes().filter(n=>{ const r=rep(n.id); return r && alive(n.id); });
+  box.innerHTML=`<div class="row"><h3 style="flex:3;margin:0">🐝 Klaster modelu – jeden duży model na wielu urządzeniach</h3>
+    <div style="flex:0 0 auto"><button class="b2" onclick="addDevice()">📷 Dodaj pomocnika (kod QR)</button></div></div>
+   <p class="muted small">Urządzenie główne ma plik modelu i prowadzi czat. Pomocnicy oddają RAM i moc (nie muszą mieć modelu). Model dzielony jest wg wolnej pamięci i szybkości – szybsze urządzenia dostają większą część. Wszystkie urządzenia w tej samej sieci Wi‑Fi.</p>
+   <div class="row"><div><label>Model</label><select id="mcModel">${local.map(m=>`<option ${m===MC.model?"selected":""}>${esc(m)}</option>`).join("")||'<option value="">— brak plików .gguf na urządzeniach —</option>'}</select></div>
+   <div><label>Urządzenie główne</label><select id="mcHead"><option value="">automatycznie</option>${nodes().map(n=>`<option value="${n.id}" ${n.id===MC.head?"selected":""}>${esc(n.name)}</option>`).join("")}</select></div></div>
+   <label style="margin-top:10px">Pomocnicy (puste = wszyscy dostępni)</label>
+   <div class="row" style="flex-wrap:wrap;gap:6px">${helpers.map(n=>{ const r=rep(n.id); return `<label class="check" style="flex:0 0 auto;margin:2px 10px 2px 0"><input type="checkbox" class="mcW" value="${n.id}" ${MC.workers.includes(n.id)?"checked":""}> ${esc(n.name)} ${r.rpc?"":'<span class="small muted">(nie udostępnia RAM)</span>'}</label>`; }).join("")}</div>
+   ${plan?(plan.devices&&plan.devices.length?`<table style="margin-top:8px"><tr><th>Urządzenie</th><th>Wolna pamięć</th><th>Szybkość</th><th>Część modelu</th></tr>${plan.devices.map(d=>`<tr><td>${d.head?"👑 ":""}${esc(d.name)}</td><td>${fmtB(d.mem)}</td><td>${d.speed.toFixed(1)} GB/s</td><td style="min-width:160px"><div class="bar"><i style="width:${(d.share*100).toFixed(0)}%"></i></div><span class="small">${(d.share*100).toFixed(0)}% · ${fmtB(d.bytes)}</span></td></tr>`).join("")}</table>`:"")+
+     `<div class="banner ${plan.ok?"ok":"warn"}" style="font-weight:500;margin-top:10px"><div class="dot"></div><div>${plan.ok?`Model ${esc(plan.model)} (${fmtB(plan.modelSize)}) zmieści się na ${plan.devices.length} urządzeniach · pamięć ${fmtB(plan.need)} z ${fmtB(plan.total)} · szacunkowo ~${plan.estTokS.toFixed(1)} tok/s`:esc(plan.reason)}</div></div>`:""}
+   <div class="row" style="margin-top:10px">${running?`<button class="b2 danger" id="mcStop">⏹ Zatrzymaj klaster</button><span class="small" style="color:var(--ok)">● Klaster działa – czat, API i inne aplikacje używają modelu ${esc(cfg.model)}</span>`:`<button class="b" id="mcStart" ${plan&&plan.ok?"":"disabled"}>▶ Uruchom klaster</button>`}</div>`;
+  $("#mcModel").onchange=e=>{ MC.model=e.target.value; drawModelCluster(); };
+  $("#mcHead").onchange=e=>{ MC.head=e.target.value; drawModelCluster(); };
+  box.querySelectorAll(".mcW").forEach(c=>c.onchange=()=>{ MC.workers=[...box.querySelectorAll(".mcW:checked")].map(x=>x.value); drawModelCluster(); });
+  if($("#mcStart")) $("#mcStart").onclick=async()=>{
+    $("#mcStart").disabled=true;
+    if(await saveSettings(st=>{ st.modelCluster={enabled:true,model:MC.model,head:MC.head,workers:MC.workers}; st.defaultModel=MC.model; })){
+      toast("Ładuję model na urządzenia… pierwsze uruchomienie przesyła części modelu przez Wi‑Fi (potem są w pamięci podręcznej pomocników)", 8000);
+      fetch("/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY},body:JSON.stringify({model:MC.model,messages:[{role:"user",content:"ok"}],max_tokens:1})}).catch(()=>{});
+      drawModelCluster();
+    }
+  };
+  if($("#mcStop")) $("#mcStop").onclick=async()=>{ if(await saveSettings(st=>{ st.modelCluster=Object.assign({},st.modelCluster,{enabled:false}); if(st.defaultModel===MC.model) st.defaultModel="auto"; })) drawModelCluster(); };
+}
 
 // ================= pula mocy =================
 function poolText(){
@@ -881,6 +920,11 @@ async function apiKeyDel(i){ if(!confirm("Odwołać klucz? Aplikacja straci dost
 
 // ================= skanowanie kodu QR =================
 async function scanQR(onCode){
+  if(window.SwarmApp && SwarmApp.scanQR){
+    window.onNativeQR = code => { if((code||"").toLowerCase().startsWith("iamtheswarm://")) onCode(code); else toast("To nie jest kod roju I am THE SWARM"); };
+    window.onNativeQRError = msg => toast("Skaner: "+msg, 6000);
+    SwarmApp.scanQR(); return;
+  }
   if(!("BarcodeDetector" in window) || !navigator.mediaDevices){
     toast("Ta przeglądarka nie skanuje kodów. Na telefonie zeskanuj kod zwykłym aparatem – otworzy się aplikacja. Na komputerze wklej kod dołączenia.", 7000); return;
   }

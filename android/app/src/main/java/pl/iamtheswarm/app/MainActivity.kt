@@ -19,6 +19,7 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.view.Menu
 import android.view.MenuItem
+import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
@@ -28,6 +29,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.TextView
 import android.widget.Toast
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -101,6 +106,13 @@ class MainActivity : Activity() {
                     }
                 }
             }
+            // most dla panelu: natywny skaner kodów QR roju
+            addJavascriptInterface(object {
+                @JavascriptInterface
+                fun scanQR() { ui.post { nativeScan() } }
+                @JavascriptInterface
+                fun isApp(): Boolean = true
+            }, "SwarmApp")
             setDownloadListener { url, _, disposition, mime, _ ->
                 downloadToPublic(url, URLUtil.guessFileName(url, disposition, mime), mime)
             }
@@ -137,6 +149,19 @@ class MainActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+    /** Skanowanie kodu QR roju (Usługi Google Play – działa bez uprawnienia do aparatu). */
+    private fun nativeScan() {
+        val opts = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+        GmsBarcodeScanning.getClient(this, opts).startScan()
+            .addOnSuccessListener { b ->
+                val raw = b.rawValue ?: ""
+                web.evaluateJavascript("window.onNativeQR && window.onNativeQR(" + JSONObject.quote(raw) + ")", null)
+            }
+            .addOnFailureListener { e ->
+                web.evaluateJavascript("window.onNativeQRError && window.onNativeQRError(" + JSONObject.quote(e.message ?: "błąd skanera") + ")", null)
+            }
     }
 
     /** Kod QR roju (iamtheswarm://join?...) przekazany przez aparat lub link. */

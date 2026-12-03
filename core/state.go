@@ -29,6 +29,7 @@ type Job struct {
 	Status   string            `json:"status"` // queued | running | paused | done | failed | cancelled
 	Node     string            `json:"node"`
 	RPC      []string          `json:"rpc,omitempty"` // węzły RAM przy dzieleniu modelu
+	Split    []float64         `json:"split,omitempty"` // proporcje podziału (--tensor-split)
 	Partial  string            `json:"partial,omitempty"`
 	Result   string            `json:"result,omitempty"`
 	Finish   string            `json:"finish,omitempty"`
@@ -76,6 +77,7 @@ type Settings struct {
 	AllowSharding     bool                `json:"allowSharding"`
 	KeepJobs          int                 `json:"keepJobs"`
 	APIKeys           []APIKey            `json:"apiKeys"`
+	ModelCluster      ModelCluster        `json:"modelCluster"` // jeden duży model na wielu urządzeniach
 	ModelPurposes     map[string][]string `json:"modelPurposes"` // model → chat/code/vision/embedding (ręcznie)
 	APIOpenLAN        bool                `json:"apiOpenLan"`  // API AI bez klucza z sieci domowej
 	OllamaPort        int                 `json:"ollamaPort"`  // 0 = wyłączone; np. 11434
