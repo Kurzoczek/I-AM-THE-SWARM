@@ -195,6 +195,7 @@ func (a *Agent) adapt() {
 	busy := len(a.active) > 0
 	a.mu.Unlock()
 	a.be.IdleCheck(busy)
+	a.be.rpcThreads = threads
 	a.be.EnsureRPC(accepting && cfg.SetupDone)
 }
 
@@ -438,7 +439,7 @@ func (a *Agent) runChat(ctx context.Context, j *Job) {
 	threads := a.threads
 	a.mu.Unlock()
 	statusMsg := func(s string) { a.progress(ctx, progressReq{Job: j.ID, Partial: j.Partial, Log: s}) }
-	base, key, err := a.be.Ensure(ctx, j.RunModel, j.RPC, threads, statusMsg)
+	base, key, err := a.be.EnsureFull(ctx, j.RunModel, j.RPC, j.Split, threads, false, statusMsg)
 	if err != nil {
 		if ctx.Err() != nil {
 			return

@@ -56,6 +56,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/state", a.auth(a.handleState))
 	mux.HandleFunc("/api/join-info", a.auth(a.handleJoinInfo))
 	mux.HandleFunc("/api/join-qr.svg", a.auth(a.handleJoinQR))
+	mux.HandleFunc("/api/cluster/plan", a.auth(a.handleClusterPlan))
 	mux.HandleFunc("/api/jobs", a.auth(a.leaderOnly(a.handleCreateJob)))
 	mux.HandleFunc("/api/jobs/", a.auth(a.leaderOnly(a.handleJobAction)))
 	mux.HandleFunc("/api/settings", a.auth(a.leaderOnly(a.handleSettings)))
@@ -1133,4 +1134,31 @@ func (a *App) handleFileReplica(w http.ResponseWriter, r *http.Request) {
 		}
 	})
 	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+// handleClusterPlan – podgląd podziału modelu na urządzenia (tryb „klaster modelu”).
+func (a *App) handleClusterPlan(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	reports := a.cl.Reports()
+	alive := func(id string) bool {
+		rep := reports[id]
+		return rep != nil && time.Since(rep.ReceivedAt) < 20*time.Second
+	}
+	var plan ClusterPlan
+	a.cl.View(func(s *State) {
+		mc := s.Settings.ModelCluster
+		model := firstNonEmpty(q.Get("model"), mc.Model)
+		head := q.Get("head")
+		if head == "" && model == mc.Model {
+			head = mc.Head
+		}
+		var workers []string
+		if w := q.Get("workers"); w != "" {
+			workers = strings.Split(w, ",")
+		} else if model == mc.Model {
+			workers = mc.Workers
+		}
+		plan = planCluster(s, reports, alive, model, head, workers)
+	})
+	writeJSON(w, 200, plan)
 }
