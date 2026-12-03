@@ -50,6 +50,7 @@ func main() {
 		ip = localIP()
 	}
 	self := NodeInfo{ID: snap.NodeID, Name: snap.Name, HTTP: fmt.Sprintf("%s:%d", ip, snap.HTTPPort), Platform: platformName(), Arch: runtime.GOARCH}
+	setSelfHTTP(self.HTTP)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	app := &App{cfg: cfg, dataDir: *dataDir, self: self, ctx: ctx, started: time.Now()}
@@ -58,6 +59,9 @@ func main() {
 	app.sch = newScheduler(app.cl)
 	app.disc = newDiscovery(app)
 	go app.disc.Run(ctx)
+	app.cl.resolve = app.disc.AddrOf
+	go app.watchIP()
+	go ensureLinger()
 
 	srv := &http.Server{Addr: fmt.Sprintf(":%d", snap.HTTPPort), Handler: app.routes(), ReadHeaderTimeout: 15 * time.Second}
 	go func() {
@@ -114,13 +118,14 @@ func (a *App) rejoinLoop() {
 		cfg := a.cfg.Snapshot()
 		info := a.self
 		info.Name = cfg.Name
+		info.HTTP = selfHTTP()
 		var cands []string
 		if addr, _ := a.cl.LeaderHTTP(0); addr != "" {
 			cands = append(cands, addr)
 		}
 		cands = append(cands, a.disc.Candidates()...)
 		for _, addr := range cands {
-			if addr == a.self.HTTP {
+			if addr == selfHTTP() {
 				continue
 			}
 			var resp joinResp
@@ -128,6 +133,27 @@ func (a *App) rejoinLoop() {
 				a.cl.learnLeader(resp.LeaderID, resp.LeaderHTTP)
 				break
 			}
+		}
+	}
+}
+
+// watchIP – telefon/komputer dostał nowy adres (inna sieć Wi‑Fi, restart routera):
+// aktualizujemy własny adres bez restartu aplikacji. Inne urządzenia dowiedzą się
+// z raportu albo z rozgłoszeń UDP.
+func (a *App) watchIP() {
+	for range time.Tick(10 * time.Second) {
+		cfg := a.cfg.Snapshot()
+		if cfg.Advertise != "" {
+			continue
+		}
+		ip := localIP()
+		if ip == "127.0.0.1" {
+			continue // chwilowo bez sieci – zostawiamy stary adres
+		}
+		addr := fmt.Sprintf("%s:%d", ip, cfg.HTTPPort)
+		if addr != selfHTTP() {
+			logf("Zmiana adresu w sieci: %s → %s", selfHTTP(), addr)
+			setSelfHTTP(addr)
 		}
 	}
 }

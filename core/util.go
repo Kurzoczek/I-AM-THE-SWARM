@@ -1,6 +1,7 @@
 package main
 
 import (
+	"sync/atomic"
 	"bytes"
 	"net/url"
 	"context"
@@ -20,7 +21,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.4.0"
+const appVersion = "0.4.1"
 
 func newID() string {
 	b := make([]byte, 8)
@@ -251,3 +252,15 @@ func parseJoinCode(code string) (name string, addrs []string, key string, ok boo
 	ok = key != "" && len(addrs) > 0
 	return
 }
+
+// adres tego urządzenia (może się zmienić w trakcie działania – np. nowa sieć Wi‑Fi)
+var selfAddr atomic.Value
+
+func selfHTTP() string {
+	if v, ok := selfAddr.Load().(string); ok {
+		return v
+	}
+	return ""
+}
+
+func setSelfHTTP(a string) { selfAddr.Store(a) }

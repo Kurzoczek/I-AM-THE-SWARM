@@ -30,55 +30,56 @@ type ToolInfo struct {
 }
 
 type Report struct {
-	ID          string             `json:"id"`
-	Name        string             `json:"name"`
-	HTTP        string             `json:"http"`
-	AppVersion  string             `json:"appVersion"`
-	Metrics     Metrics            `json:"metrics"`
-	Accepting   bool               `json:"accepting"`
-	Reason      string             `json:"reason"`
-	Threads     int                `json:"threads"`
-	RAMBudget   uint64             `json:"ramBudget"`
-	Slots       int                `json:"slots"`
-	Running     []string           `json:"running"`
-	Models      []ModelInfo        `json:"models"`
-	LoadedModel string             `json:"loadedModel"`
-	Tools       []ToolInfo         `json:"tools"`
-	RPC         string             `json:"rpc,omitempty"`
-	RPCMemMB    int                `json:"rpcMemMb,omitempty"`
-	Bench       *BenchResult       `json:"bench,omitempty"`
-	RTT         map[string]float64 `json:"rtt"`
-	Limits      Limits             `json:"limits"`
-	Dirs        Dirs               `json:"dirs"`
-	Downloads   []*DownloadInfo    `json:"downloads,omitempty"`
-	Suitability float64            `json:"suitability"`
+	ID          string               `json:"id"`
+	Name        string               `json:"name"`
+	HTTP        string               `json:"http"`
+	AppVersion  string               `json:"appVersion"`
+	Metrics     Metrics              `json:"metrics"`
+	Accepting   bool                 `json:"accepting"`
+	Reason      string               `json:"reason"`
+	Threads     int                  `json:"threads"`
+	RAMBudget   uint64               `json:"ramBudget"`
+	Slots       int                  `json:"slots"`
+	Running     []string             `json:"running"`
+	Models      []ModelInfo          `json:"models"`
+	LoadedModel string               `json:"loadedModel"`
+	Tools       []ToolInfo           `json:"tools"`
+	RPC         string               `json:"rpc,omitempty"`
+	RPCMemMB    int                  `json:"rpcMemMb,omitempty"`
+	Bench       *BenchResult         `json:"bench,omitempty"`
+	RTT         map[string]float64   `json:"rtt"`
+	Limits      Limits               `json:"limits"`
+	Dirs        Dirs                 `json:"dirs"`
+	Downloads   []*DownloadInfo      `json:"downloads,omitempty"`
+	Suitability float64              `json:"suitability"`
 	Caps        []string             `json:"caps"`
 	NativeOK    []string             `json:"nativeOk"`
 	Services    map[string]SvcStatus `json:"services"`
 	Web         WebStatus            `json:"web"`
 	ModelFiles  []ModelFile          `json:"modelFiles"`
-	ReceivedAt  time.Time          `json:"receivedAt"`
+	ReceivedAt  time.Time            `json:"receivedAt"`
 }
 
 type Agent struct {
-	cfg     *Config
-	cl      *Cluster
-	mc      *metricsCollector
-	be      *Backend
-	dl      *Downloader
-	svc     *ServiceRunner
-	web     *WebHost
-	self    NodeInfo
+	cfg  *Config
+	cl   *Cluster
+	mc   *metricsCollector
+	be   *Backend
+	dl   *Downloader
+	svc  *ServiceRunner
+	web  *WebHost
+	self NodeInfo
 
-	mu        sync.Mutex
-	active    map[string]context.CancelFunc
-	threads   int
-	accepting bool
-	reason    string
-	ramBudget uint64
-	lastM     Metrics
-	rtt       map[string]float64
-	pulling   map[string]bool
+	mu             sync.Mutex
+	active         map[string]context.CancelFunc
+	threads        int
+	accepting      bool
+	reason         string
+	ramBudget      uint64
+	lastM          Metrics
+	rtt            map[string]float64
+	pulling        map[string]bool
+	lastOrphanScan time.Time
 }
 
 func newAgent(cfg *Config, cl *Cluster, self NodeInfo) *Agent {
@@ -101,6 +102,7 @@ func (a *Agent) Run(ctx context.Context) {
 	go a.loop(ctx, 3*time.Second, a.syncFiles)
 	go a.loop(ctx, 6*time.Second, a.measureRTT)
 	go a.loop(ctx, 20*time.Second, a.syncModels)
+	go a.loop(ctx, 60*time.Second, a.cleanFiles)
 	go a.loop(ctx, 5*time.Second, func() {
 		if a.cfg.Snapshot().SetupDone {
 			a.svc.Reconcile()
@@ -251,7 +253,7 @@ func (a *Agent) electionPenalty() time.Duration {
 func (a *Agent) buildReport() *Report {
 	cfg := a.cfg.Snapshot()
 	a.mu.Lock()
-	r := &Report{ID: a.self.ID, Name: cfg.Name, HTTP: a.self.HTTP, AppVersion: appVersion, Metrics: a.lastM,
+	r := &Report{ID: a.self.ID, Name: cfg.Name, HTTP: selfHTTP(), AppVersion: appVersion, Metrics: a.lastM,
 		Accepting: a.accepting, Reason: a.reason, Threads: a.threads, RAMBudget: a.ramBudget,
 		Slots: maxInt(1, cfg.Limits.Slots), RTT: map[string]float64{}, Limits: cfg.Limits, Dirs: cfg.Dirs, Bench: cfg.Bench}
 	for id := range a.active {
@@ -267,7 +269,7 @@ func (a *Agent) buildReport() *Report {
 		r.Tools = append(r.Tools, ToolInfo{Name: t.Name, Title: t.Title, Params: t.Params, MinRAMMB: t.MinRAMMB, Purpose: t.Purpose})
 	}
 	if a.be.RPCRunning() {
-		host := strings.Split(a.self.HTTP, ":")[0]
+		host := strings.Split(selfHTTP(), ":")[0]
 		r.RPC = fmt.Sprintf("%s:%d", host, cfg.Llama.RPCPort)
 		r.RPCMemMB = cfg.Llama.ShareRAMMB
 		if r.RPCMemMB == 0 {
@@ -373,12 +375,12 @@ func (a *Agent) reconcileJobs(ctx context.Context) {
 }
 
 type progressReq struct {
-	Job      string   `json:"job"`
-	Node     string   `json:"node"`
-	Partial  string   `json:"partial,omitempty"`
-	Log      string   `json:"log,omitempty"`
-	Progress float64  `json:"progress"`
-	Note     string   `json:"note,omitempty"`
+	Job      string  `json:"job"`
+	Node     string  `json:"node"`
+	Partial  string  `json:"partial,omitempty"`
+	Log      string  `json:"log,omitempty"`
+	Progress float64 `json:"progress"`
+	Note     string  `json:"note,omitempty"`
 }
 
 type doneReq struct {

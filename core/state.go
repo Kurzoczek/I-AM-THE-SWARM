@@ -60,6 +60,7 @@ type FileEntry struct {
 	Paths    map[string]string `json:"paths"`
 	Targets  []string          `json:"targets"` // gdzie ma trafić kopia
 	Created  time.Time         `json:"created"`
+	Found    bool              `json:"found,omitempty"` // odnaleziony na dysku (nie był w spisie)
 }
 
 type Event struct {
@@ -85,6 +86,7 @@ type Settings struct {
 	ModelReplicas     map[string]int      `json:"modelReplicas"`  // dodatkowe modele do kopiowania (nazwa → liczba kopii)
 	ModelSources      map[string]string   `json:"modelSources"`   // skąd pobrano model (dociąganie z internetu)
 	EmergencyModel    EmergencyModel      `json:"emergencyModel"` // mały model na każdym urządzeniu
+	OrphanFiles       string              `json:"orphanFiles"`    // adopt | delete | keep – pliki, o których rój nie wie
 	ModelPurposes     map[string][]string `json:"modelPurposes"` // model → chat/code/vision/embedding (ręcznie)
 	APIOpenLAN        bool                `json:"apiOpenLan"`  // API AI bez klucza z sieci domowej
 	OllamaPort        int                 `json:"ollamaPort"`  // 0 = wyłączone; np. 11434
@@ -113,6 +115,8 @@ type State struct {
 	Settings Settings             `json:"settings"`
 	SvcAssign map[string]string   `json:"svcAssign"` // usługa → urządzenie
 	RoutineRun map[string]time.Time `json:"routineRun"`
+	Deleted    map[string]Tomb      `json:"deleted"`    // ślady usunięć (scalanie rojów, kasowanie plików z dysków)
+	SettingsAt time.Time            `json:"settingsAt"` // kiedy ostatnio zmieniono ustawienia
 }
 
 func newState(name string) *State {
@@ -151,6 +155,9 @@ func (s *State) fix() {
 	if s.RoutineRun == nil {
 		s.RoutineRun = map[string]time.Time{}
 	}
+	if s.Deleted == nil {
+		s.Deleted = map[string]Tomb{}
+	}
 	if s.Settings.Fallbacks == nil {
 		s.Settings.Fallbacks = map[string][]string{}
 	}
@@ -166,6 +173,9 @@ func (s *State) fix() {
 	if s.Settings.EmergencyModel.Name == "" && s.Settings.EmergencyModel.URL == "" {
 		s.Settings.EmergencyModel = EmergencyModel{Enabled: true, Name: "Qwen3-0.6B-Q8_0",
 			URL: "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf"}
+	}
+	if s.Settings.OrphanFiles == "" {
+		s.Settings.OrphanFiles = "adopt"
 	}
 	if s.Settings.MaxVoters == 0 {
 		s.Settings.MaxVoters = 5
@@ -233,6 +243,6 @@ func (s *State) pruneJobs() {
 	}
 	sort.Slice(done, func(a, b int) bool { return done[a].Updated.Before(done[b].Updated) })
 	for _, j := range done[:len(done)-s.Settings.KeepJobs] {
-		delete(s.Jobs, j.ID)
+		s.delJob(j.ID)
 	}
 }

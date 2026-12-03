@@ -154,7 +154,7 @@ func (a *App) waitJob(ctx context.Context, id string, timeout time.Duration) (Jo
 func (a *App) fileURL(r *http.Request, fid string) string {
 	host := r.Host
 	if host == "" {
-		host = a.self.HTTP
+		host = selfHTTP()
 	}
 	return fmt.Sprintf("http://%s/api/files/%s/view?key=%s", host, fid, url.QueryEscape(keyFromRequest(r)))
 }

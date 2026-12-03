@@ -218,7 +218,7 @@ func (s *ServiceRunner) Reconcile() {
 	})
 	s.Caps()
 	want := map[string]bool{}
-	host := strings.Split(s.ag.self.HTTP, ":")[0]
+	host := strings.Split(selfHTTP(), ":")[0]
 	for _, sp := range mine {
 		want[sp.ID] = true
 		url := ""
@@ -570,7 +570,7 @@ func (w *WebHost) Reconcile() {
 		}
 		srv := &http.Server{Addr: fmt.Sprintf(":%d", cfg.Port), Handler: http.FileServer(http.Dir(cfg.Root))}
 		w.srv = srv
-		host := strings.Split(w.ag.self.HTTP, ":")[0]
+		host := strings.Split(selfHTTP(), ":")[0]
 		w.status.URL, w.status.Running, w.status.Error = fmt.Sprintf("http://%s:%d", host, cfg.Port), true, ""
 		go func() {
 			if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {

@@ -91,6 +91,7 @@ func (s *Scheduler) tick() {
 				a(st)
 			}
 			st.pruneJobs()
+			st.pruneTombs()
 		})
 	}
 }
