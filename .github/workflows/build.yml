@@ -52,7 +52,7 @@ jobs:
           path: core-bin
       - name: Paczki .deb
         run: |
-          VER=0.2.0
+          VER=$(grep -oP 'appVersion = "\K[^"]+' core/util.go)
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then VER="${GITHUB_REF_NAME#v}"; fi
           chmod +x scripts/*.sh core-bin/*
           scripts/build-deb.sh core-bin/swarm-linux-amd64 amd64 "$VER"
@@ -113,6 +113,7 @@ jobs:
           SWARM_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           SWARM_VERSION_CODE: ${{ github.run_number }}
         run: |
+          export SWARM_VERSION_NAME=$(grep -oP 'appVersion = "\K[^"]+' ../core/util.go)
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export SWARM_VERSION_NAME="${GITHUB_REF_NAME#v}"; fi
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
