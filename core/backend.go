@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -240,6 +241,7 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 		args = append(args, strings.Fields(cfg.Llama.ExtraArgs)...)
 	}
 	cmd := exec.Command(b.serverPath(), args...)
+	cmd.Env = withLibDir(os.Environ(), b.serverPath())
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw
 	hideWindow(cmd)
@@ -389,7 +391,7 @@ func (b *Backend) EnsureRPC(enabled bool) {
 	cmd := exec.Command(rp, args...)
 	cacheDir := filepath.Join(cfg.Dirs.Cache, "rpc")
 	os.MkdirAll(cacheDir, 0o755)
-	cmd.Env = append(os.Environ(), "LLAMA_CACHE="+cacheDir)
+	cmd.Env = append(withLibDir(os.Environ(), rp), "LLAMA_CACHE="+cacheDir)
 	hideWindow(cmd)
 	if err := cmd.Start(); err != nil {
 		logf("rpc-server: %v", err)
@@ -473,4 +475,52 @@ func streamChat(ctx context.Context, baseURL, key string, body map[string]any, o
 			return finish, err
 		}
 	}
+}
+
+// withLibDir – wbudowany llama.cpp (paczka .deb) ma biblioteki .so obok programu.
+func withLibDir(env []string, bin string) []string {
+	dir := filepath.Dir(bin)
+	if m, _ := filepath.Glob(filepath.Join(dir, "lib*.so*")); len(m) == 0 {
+		return env
+	}
+	for i, e := range env {
+		if strings.HasPrefix(e, "LD_LIBRARY_PATH=") {
+			env[i] = e + ":" + dir
+			return env
+		}
+	}
+	return append(env, "LD_LIBRARY_PATH="+dir)
+}
+
+// useBundledLlama – silnik dołączony do aplikacji (folder „llama” obok rdzenia): aplikacja sama
+// jest serwerem modeli, bez osobnej instalacji llama.cpp.
+func useBundledLlama() {
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	exe, _ = filepath.EvalSymlinks(exe)
+	ext := ""
+	if runtime.GOOS == "windows" {
+		ext = ".exe"
+	}
+	for _, d := range []string{filepath.Join(filepath.Dir(exe), "llama"), filepath.Join(filepath.Dir(exe), "..", "llama")} {
+		if os.Getenv("SWARM_LLAMA_SERVER") == "" {
+			if p := filepath.Join(d, "llama-server"+ext); fileExists(p) {
+				os.Setenv("SWARM_LLAMA_SERVER", p)
+			}
+		}
+		if os.Getenv("SWARM_RPC_SERVER") == "" {
+			for _, n := range []string{"rpc-server", "llama-rpc-server"} {
+				if p := filepath.Join(d, n+ext); fileExists(p) {
+					os.Setenv("SWARM_RPC_SERVER", p)
+				}
+			}
+		}
+	}
+}
+
+func fileExists(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && !st.IsDir()
 }

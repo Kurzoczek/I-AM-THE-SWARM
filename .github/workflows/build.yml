@@ -51,6 +51,23 @@ jobs:
         with:
           name: core
           path: core-bin
+      - name: llama.cpp dla Linuksa (wbudowany silnik)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # gotowe kompilacje ggml-org: wybierają najlepszy wariant CPU w locie (także stare procesory bez AVX)
+          for ar in x64:amd64 arm64:arm64; do
+            src=${ar%:*}; dst=${ar#*:}
+            mkdir -p "llz-$dst" "llama-$dst"
+            if gh release download "$LLAMA_TAG" -R ggml-org/llama.cpp -p "llama-*-bin-ubuntu-$src.zip" -D "llz-$dst" 2>/dev/null; then
+              unzip -q llz-$dst/*.zip -d "llz-$dst/x"
+              bin=$(dirname "$(find "llz-$dst/x" -type f -name llama-server | head -1)")
+              cp -a "$bin"/. "llama-$dst"/
+              ls "llama-$dst" | head -40
+            else
+              echo "::warning::Brak gotowego llama.cpp dla $dst – paczka bez wbudowanego silnika"
+            fi
+          done
       - name: Paczki .deb
         run: |
           VER=$(grep -oP 'appVersion = "\K[^"]+' core/util.go)
@@ -59,8 +76,8 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then VER="${GITHUB_REF_NAME#v}"
           elif [[ "$MSG" != *"[wydanie]"* ]]; then VER="${VER}~beta.${{ github.run_number }}"; fi
           chmod +x scripts/*.sh core-bin/*
-          scripts/build-deb.sh core-bin/swarm-linux-amd64 amd64 "$VER"
-          scripts/build-deb.sh core-bin/swarm-linux-arm64 arm64 "$VER"
+          scripts/build-deb.sh core-bin/swarm-linux-amd64 amd64 "$VER" llama-amd64
+          scripts/build-deb.sh core-bin/swarm-linux-arm64 arm64 "$VER" llama-arm64
           cp core-bin/swarm-linux-amd64 core-bin/swarm-linux-arm64 core-bin/swarm-darwin-arm64 dist/
       - uses: actions/upload-artifact@v4
         with:

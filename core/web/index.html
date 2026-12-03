@@ -738,23 +738,23 @@ const MODEL_CATEGORIES=[
 ];
 const MODEL_CATALOG=[
  {category:"chat",name:"Llama 3.2 3B Instruct",size:2.1*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_K_M.gguf"},
- {category:"chat",name:"Qwen2.5 7B Instruct",size:4.7*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/main/qwen2.5-7b-instruct-q4_k_m.gguf"},
- {category:"chat",name:"Qwen2.5 14B Instruct",size:9.1*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/Qwen/Qwen2.5-14B-Instruct-GGUF/resolve/main/qwen2.5-14b-instruct-q4_k_m.gguf"},
+ {category:"chat",name:"Qwen2.5 7B Instruct",size:4.7*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf"},
+ {category:"chat",name:"Qwen2.5 14B Instruct",size:9.1*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/second-state/Qwen2.5-14B-Instruct-GGUF/resolve/main/Qwen2.5-14B-Instruct-Q4_K_M.gguf"},
  {category:"chat",name:"Mistral Small 24B",size:15*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/bartowski/Mistral-Small-24B-Instruct-2501-GGUF/resolve/main/Mistral-Small-24B-Instruct-2501-Q4_K_M.gguf"},
  {category:"image",name:"Stable Diffusion XL Base",size:6.9*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors"},
- {category:"image",name:"Stable Diffusion 1.5",size:4.3*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/runwayml/stable-diffusion-v1-5/resolve/main/v1-5-pruned-emaonly.safetensors"},
- {category:"text",name:"Qwen2.5 7B Instruct",size:4.7*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/main/qwen2.5-7b-instruct-q4_k_m.gguf"},
+ {category:"image",name:"Stable Diffusion 1.5 (fp16)",size:2.1*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/Comfy-Org/stable-diffusion-v1-5-archive/resolve/main/v1-5-pruned-emaonly-fp16.safetensors"},
+ {category:"text",name:"Qwen2.5 7B Instruct",size:4.7*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf"},
  {category:"text",name:"Llama 3.1 8B Instruct",size:5.1*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf"},
  {category:"video",name:"Wan2.1 I2V 14B",size:29*1024*1024*1024,provider:"Hugging Face",downloadable:false,url:"https://huggingface.co/Wan-AI/Wan2.1-I2V-14B-720P"},
  {category:"video",name:"Wan2.1 T2V 1.3B",size:6*1024*1024*1024,provider:"Hugging Face",downloadable:false,url:"https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B"},
- {category:"music",name:"ACE-Step 1.5",size:7*1024*1024*1024,provider:"Hugging Face",downloadable:false,url:"https://huggingface.co/ACE-Step/ACE-Step-v1-3.5B"}
+ {category:"music",name:"ACE-Step v1 3.5B",size:7*1024*1024*1024,provider:"Hugging Face",downloadable:false,url:"https://huggingface.co/ACE-Step/ACE-Step-v1-3.5B"}
 ];
 let modelCategory="chat";
 function modelCategoryOf(f){
  const n=(f.name||"").toLowerCase();
- if(/\b(sd|sdxl|stable.?diffusion|flux|diffusion|controlnet|image|upscale)\b/.test(n)||/\.(safetensors|ckpt|pth)$/i.test(n)) return "image";
- if(/(wan|wan2|video|sora|hunyuan.*video)/.test(n)||/video/.test(n)) return "video";
  if(/(ace.?step|music|audio.?gen|stable.?audio|yue)/.test(n)) return "music";
+ if(/(wan2|\bwan\b|video|sora|hunyuan.*video)/.test(n)) return "video";
+ if(/\b(sd|sdxl|stable.?diffusion|flux|diffusion|controlnet|image|upscale)\b/.test(n)||/\.(safetensors|ckpt|pth)$/i.test(n)) return "image";
  if(/(qwen|llama|mistral|gemma|phi|command.?r|deepseek|text)/.test(n)||/\.gguf$/i.test(n)) return "chat";
  return "chat";
 }
@@ -765,7 +765,7 @@ function clusterCapacity(){
 }
 function recommendationStatus(m,capacity){
  const need=m.size*1.15+268435456;
- if(capacity.maxRam>=need) return {ok:true,style:"ok",label:"Zmieszcza się na jednym urządzeniu"};
+ if(capacity.maxRam>=need) return {ok:true,style:"ok",label:"Zmieści się na jednym urządzeniu"};
  const st=S.state.settings;
  if(st.allowSharding && capacity.total>=need) return {ok:true,style:"warn",label:"Możliwe po podziale modelu między urządzenia"};
  return {ok:false,style:"warn",label:"Za duże dla obecnego klastra"};
@@ -1381,10 +1381,10 @@ function wizDraw(){
     <label>Rola w roju</label><select id="w_role">${roleOptions(c.limits.role)}</select>`;
   if(s===3) body=`<h3>Silnik modeli językowych</h3>
     ${(W.det.hints||[]).map(h=>`<div class="banner warn" style="font-weight:500"><div class="dot"></div>${esc(h)}</div>`).join("")}
-    <label>Ścieżka llama-server ${W.det.llamaServer==="@wbudowany"?"(@wbudowany = silnik dołączony do aplikacji)":W.det.llamaServer?"(wykryto)":""}</label><input id="w_ls" value="${esc(c.llama.serverPath||"")}">
+    <label>Ścieżka llama-server ${W.det.llamaServer==="@wbudowany"?"(@wbudowany = silnik dołączony do aplikacji)":W.det.llamaServer?"(wykryto)":""}</label><input id="w_ls" value="${esc(c.llama.serverPath||W.det.llamaServer||"")}">
     <label>Kontekst (tokeny)</label><input id="w_ctx" type="number" value="${c.llama.ctxSize||4096}">
     <label class="check"><input type="checkbox" id="w_share" ${c.llama.shareRam?"checked":""}> Udostępniaj RAM do dzielenia dużych modeli (rpc-server)</label>
-    <label>Ścieżka rpc-server ${W.det.rpcServer==="@wbudowany"?"(wbudowany w aplikację)":W.det.rpcServer?"(wykryto)":""}</label><input id="w_rp" value="${esc(c.llama.rpcPath||"")}">
+    <label>Ścieżka rpc-server ${W.det.rpcServer==="@wbudowany"?"(wbudowany w aplikację)":W.det.rpcServer?"(wykryto)":""}</label><input id="w_rp" value="${esc(c.llama.rpcPath||W.det.rpcServer||"")}">
     <label>Zewnętrzne serwery (jeden na linię: nazwa = adres)</label><textarea id="w_ext">${esc(c.externals.map(x=>x.name+" = "+x.url).join("\n"))}</textarea>`;
   if(s===4) body=`<h3>Test wydajności i dobór modelu</h3><p class="muted small">Krótki test (ok. 5 s): rój wie, ile pracy dawać temu urządzeniu, a Ty – jaki model tu pobrać.</p>
     <div id="w_bench" class="card" style="background:var(--panel2)">${W.bench?benchTxt(W.bench):"Jeszcze nie wykonano."}</div>

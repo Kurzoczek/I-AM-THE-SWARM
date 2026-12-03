@@ -35,6 +35,7 @@ func main() {
 	if *sysUpdate {
 		os.Exit(runSystemUpdate())
 	}
+	useBundledLlama()
 
 	cfg, err := loadConfig(*dataDir)
 	if err != nil {

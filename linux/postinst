@@ -19,6 +19,7 @@ for d in /run/user/*; do
 done
 # procesy, które nadal działają ze starego (podmienionego) pliku – zamknij; usługa wstanie z nowym
 for p in $(pgrep -x swarm-core 2>/dev/null); do
+  tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q -- "-system-update" && continue  # sam instalator aktualizacji
   case "$(readlink "/proc/$p/exe" 2>/dev/null)" in *"(deleted)"*) kill "$p" 2>/dev/null || true ;; esac
 done
 exit 0
