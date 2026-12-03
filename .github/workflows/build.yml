@@ -75,6 +75,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle   # mniej pobrań z Maven Central (błędy 429)
+          cache-dependency-path: |
+            android/*.gradle*
+            android/app/*.gradle*
+            android/gradle/wrapper/gradle-wrapper.properties
       - uses: actions/download-artifact@v4
         with:
           name: core

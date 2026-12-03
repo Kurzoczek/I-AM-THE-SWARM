@@ -200,6 +200,12 @@ class SwarmService : Service() {
                     }
                     val code = p.waitFor()
                     appendLog("=== rdzeń zakończył działanie (kod $code) ===\n")
+                    if (code == 64) { // zamknięcie zdalne z panelu roju
+                        stopping = true
+                        android.os.Handler(mainLooper).post { stop(this) }
+                        break
+                    }
+                    if (code == 75) { backoff = 500L } // zdalny restart – od razu
                 } catch (e: Exception) {
                     appendLog("Błąd uruchamiania rdzenia: ${e.message}\n")
                 }

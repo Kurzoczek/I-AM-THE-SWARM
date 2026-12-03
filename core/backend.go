@@ -34,7 +34,8 @@ type ModelInfo struct {
 }
 
 type Backend struct {
-	cfg *Config
+	rpcBind string
+	cfg     *Config
 
 	mu        sync.Mutex
 	cmd       *exec.Cmd
@@ -52,7 +53,7 @@ type Backend struct {
 
 	rpcCmd     *exec.Cmd
 	rpcThreads int
-	rpcDone chan struct{}
+	rpcDone    chan struct{}
 }
 
 func newBackend(cfg *Config) *Backend { return &Backend{cfg: cfg} }
@@ -75,8 +76,12 @@ func resolveBin(path, env string) string {
 	return path
 }
 
-func (b *Backend) serverPath() string { return resolveBin(b.cfg.Snapshot().Llama.ServerPath, "SWARM_LLAMA_SERVER") }
-func (b *Backend) rpcPath() string    { return resolveBin(b.cfg.Snapshot().Llama.RPCPath, "SWARM_RPC_SERVER") }
+func (b *Backend) serverPath() string {
+	return resolveBin(b.cfg.Snapshot().Llama.ServerPath, "SWARM_LLAMA_SERVER")
+}
+func (b *Backend) rpcPath() string {
+	return resolveBin(b.cfg.Snapshot().Llama.RPCPath, "SWARM_RPC_SERVER")
+}
 
 var reSplit = regexp.MustCompile(`-(\d{5})-of-(\d{5})$`)
 
@@ -223,7 +228,7 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 	args := []string{"-m", m.path, "--host", "127.0.0.1", "--port", fmt.Sprint(port),
 		"-t", fmt.Sprint(maxInt(1, threads)), "-c", fmt.Sprint(cfg.Llama.CtxSize)}
 	if len(rpc) > 0 {
-		args = append(args, "--rpc", strings.Join(rpc, ","), "-ngl", "999")
+		args = append(args, "--rpc", strings.Join(mapRPC(rpc), ","), "-ngl", "999") // przez szyfrowane tunele, gdy włączone
 	}
 	if emb {
 		args = append(args, "--embeddings")
@@ -358,17 +363,23 @@ func (b *Backend) EnsureRPC(enabled bool) {
 	defer b.mu.Unlock()
 	rp := b.rpcPath()
 	want := enabled && cfg.Llama.ShareRAM && rp != ""
-	if !want {
-		if b.rpcCmd != nil && b.rpcCmd.Process != nil {
+	// szyfrowanie: rpc-server słucha tylko lokalnie, z sieci wchodzi się tunelem TLS (port RPC + 1)
+	bind := "0.0.0.0"
+	if encRPC.Load() {
+		bind = "127.0.0.1"
+	}
+	if b.rpcCmd != nil && (!want || b.rpcBind != bind) {
+		if b.rpcCmd.Process != nil {
 			b.rpcCmd.Process.Kill()
 		}
 		b.rpcCmd = nil
+	}
+	ensureRPCTunnelServer(want && bind == "127.0.0.1", cfg.Llama.RPCPort)
+	if !want || b.rpcCmd != nil {
 		return
 	}
-	if b.rpcCmd != nil {
-		return
-	}
-	args := []string{"-H", "0.0.0.0", "-p", fmt.Sprint(cfg.Llama.RPCPort), "-c"}
+	b.rpcBind = bind
+	args := []string{"-H", bind, "-p", fmt.Sprint(cfg.Llama.RPCPort), "-c"}
 	if b.rpcThreads > 0 {
 		args = append(args, "-t", fmt.Sprint(b.rpcThreads))
 	}

@@ -1,9 +1,7 @@
 package main
 
 import (
-	"sync/atomic"
 	"bytes"
-	"net/url"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -15,13 +13,15 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
-const appVersion = "0.4.2"
+const appVersion = "0.5.0"
 
 func newID() string {
 	b := make([]byte, 8)

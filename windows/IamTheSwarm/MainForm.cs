@@ -48,6 +48,7 @@ public sealed class MainForm : Form
 
         BuildTray();
         ListenForShowRequests();
+        _host.QuitRequested += () => { try { BeginInvoke(new Action(ExitApp)); } catch { } };
         Load += async (_, _) => await InitAsync();
         FormClosing += OnFormClosing;
         Shown += (_, _) => { if (_startHidden) Hide(); };

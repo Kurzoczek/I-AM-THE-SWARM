@@ -5,6 +5,7 @@ After=network-online.target
 [Service]
 ExecStart=/usr/lib/iamtheswarm/swarm-core -autostart
 Restart=always
+RestartPreventExitStatus=64
 RestartSec=3
 
 [Install]

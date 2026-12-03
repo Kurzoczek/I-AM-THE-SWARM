@@ -32,6 +32,7 @@ nav button{background:none;border:1px solid transparent;color:var(--muted);paddi
 nav button:hover{color:var(--text);background:rgba(179,77,255,.1)}
 nav button.on{color:var(--text);background:rgba(179,77,255,.2);border-color:var(--line)}
 main{padding:18px;max-width:1500px;margin:0 auto}
+a{color:var(--acc)}
 .banner{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:var(--r);margin-bottom:16px;font-weight:600;border:1px solid}
 .banner.ok{background:rgba(92,242,176,.1);border-color:rgba(92,242,176,.4)}
 .banner.warn{background:rgba(255,181,71,.1);border-color:rgba(255,181,71,.45)}
@@ -178,30 +179,48 @@ function showGate(g){
 // ---------- prośby o dołączenie (widoczne na każdym panelu) ----------
 function drawWakeBar(){
   const box=$("#wakeBar"); if(!box||!S) return;
-  const reqs=Object.values(S.state.wakeRequests||{}).filter(w=>w.status==="pending");
+  const noUsers = can("admin") && S.state.users && !Object.keys(S.state.users).length && !store.get("noUsersHidden",false);
+  const reqs=can("operator")?Object.values(S.state.wakeRequests||{}).filter(w=>w.status==="pending"):[];
   box.innerHTML=reqs.map(w=>`<div class="banner warn" style="margin:10px 16px 0"><div class="dot"></div><div style="flex:1">📶 <b>${esc(w.name||nodeName(w.id))}</b> (${platIcon(w.platform)}) wróciło do sieci i prosi o zgodę na dołączenie do roju.</div>
-    <button class="b" onclick="wakeDo('${w.id}','approve')">Zgoda</button> <button class="b2" onclick="wakeDo('${w.id}','always')">Zawsze zezwalaj</button> <button class="b2" onclick="wakeDo('${w.id}','reject')">Odmowa</button></div>`).join("");
+    <button class="b" onclick="wakeDo('${w.id}','approve')">Zgoda</button> <button class="b2" onclick="wakeDo('${w.id}','always')">Zawsze zezwalaj</button> <button class="b2" onclick="wakeDo('${w.id}','reject')">Odmowa</button></div>`).join("")
+   +(noUsers?`<div class="banner warn" style="margin:10px 16px 0"><div class="dot"></div><div style="flex:1">🔐 Załóż konto administratora z hasłem – wtedy do panelu z innych urządzeń logujesz się kontem, a nie kluczem roju.</div><button class="b" onclick="TAB='ustawienia';buildNav();render(true)">Ustawienia → Konta</button> <button class="b2" onclick="store.set('noUsersHidden',true);drawWakeBar()">Później</button></div>`:"");
 }
 async function wakeDo(id,action){ try{ await api("/api/wake",{json:{id,action}}); toast({approve:"Zgoda wysłana",always:"To urządzenie będzie dołączać bez pytania",reject:"Odmówiono",forget:"Usunięto z „zawsze zezwalaj”"}[action]); refresh(); }catch(e){ toast(e.message); } }
 
 function showLogin(){
-  $("#nav").innerHTML="";
+  $("#nav").innerHTML=""; $("#wakeBar").innerHTML="";
+  const insecure = location.protocol==="http:" && !HELLO.local;
   $("#main").innerHTML = `<div class="card" style="max-width:520px;margin:40px auto">
-  <h3>Podaj klucz klastra</h3><p class="muted small">Klucz znajdziesz na urządzeniu, które już jest w klastrze: Ustawienia → Klucz klastra (lub w zakładce Urządzenia → Dodaj urządzenie).</p>
-  <input id="keyIn" placeholder="swarm-…"><div style="margin-top:10px"><button class="b" id="keyBtn">Zaloguj</button></div></div>`;
+  <h3>Zaloguj się do roju „${esc(HELLO.clusterName||"")}”</h3>
+  ${insecure?`<div class="banner warn" style="margin:8px 0"><div class="dot"></div><div class="small">Połączenie bez szyfrowania – hasło idzie przez sieć jawnie. <a href="https://${location.hostname}:${HELLO.tlsPort}/">Przejdź na HTTPS</a></div></div>`:""}
+  <label>Użytkownik</label><input id="lgUser" autocomplete="username">
+  <label>Hasło</label><input id="lgPass" type="password" autocomplete="current-password">
+  <div style="margin-top:10px;display:flex;gap:8px"><button class="b" id="lgBtn">Zaloguj</button><button class="b2" id="lgKey">Mam klucz roju</button></div>
+  <div id="keyBox" style="display:none;margin-top:12px"><label>Klucz roju (działa jak konto administratora)</label><input id="keyIn" placeholder="swarm-…"><div style="margin-top:8px"><button class="b2" id="keyBtn">Zaloguj kluczem</button></div></div></div>`;
+  const go=async()=>{ try{ const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:$("#lgUser").value.trim(),password:$("#lgPass").value})}); const d=await r.json(); if(!r.ok) throw new Error(d.error&&d.error.message||"Błąd logowania"); KEY=d.token; store.set("swarmKey",KEY); location.reload(); }catch(e){ toast(e.message); } };
+  $("#lgBtn").onclick=go; $("#lgPass").onkeydown=e=>{ if(e.key==="Enter") go(); };
+  $("#lgKey").onclick=()=>{ $("#keyBox").style.display="block"; };
   $("#keyBtn").onclick = async ()=>{ KEY=$("#keyIn").value.trim(); store.set("swarmKey",KEY); try{ await api("/api/state"); location.reload(); }catch(e){ toast("Zły klucz"); } };
 }
+async function logout(){ try{ await api("/api/logout",{json:{}}); }catch(e){} KEY=""; store.set("swarmKey",""); location.reload(); }
+const ROLE_PL={admin:"administrator",operator:"operator",user:"użytkownik",viewer:"podgląd"};
+const LVL={viewer:1,user:2,operator:3,admin:4};
+const can = l => S && S.me && (LVL[S.me.role]||0) >= LVL[l];
 
 const TABS = [["pulpit","Pulpit"],["czat","Czat"],["zadania","Zadania"],["pliki","Pliki"],["modele","Modele"],["uslugi","Usługi"],["urzadzenia","Urządzenia"],["siec","Sieć"],["api","API"],["zdarzenia","Zdarzenia"],["ustawienia","Ustawienia"]];
+const TAB_LVL={czat:"user",uslugi:"operator",api:"admin"};
 function buildNav(){
-  $("#nav").innerHTML = TABS.map(([k,l])=>`<button data-t="${k}" class="${k===TAB?"on":""}">${l}</button>`).join("");
+  const tabs=TABS.filter(([k])=>!TAB_LVL[k]||!S||can(TAB_LVL[k]));
+  if(S && !tabs.some(([k])=>k===TAB)) TAB="pulpit";
+  const me=S&&S.me&&S.me.name?`<span class="small muted" style="margin-left:auto;align-self:center;padding:0 8px">👤 ${esc(S.me.name)} · ${ROLE_PL[S.me.role]||""}${KEY&&KEY.startsWith("sess-")?` · <a href="#" onclick="logout();return false">wyloguj</a>`:""}</span>`:"";
+  $("#nav").innerHTML = tabs.map(([k,l])=>`<button data-t="${k}" class="${k===TAB?"on":""}">${l}</button>`).join("")+me;
   $("#nav").querySelectorAll("button").forEach(b=>b.onclick=()=>{ TAB=b.dataset.t; store.set("tab",TAB); buildNav(); render(true); });
 }
 
 let refreshing=false;
 async function refresh(){
   if(refreshing) return; refreshing=true;
-  try{ S = await api("/api/state"); render(false); drawWakeBar(); }catch(e){ if(S){ S._stale=true; } renderBannerOnly(e.message); }
+  try{ const first=!S; S = await api("/api/state"); if(first) buildNav(); render(false); drawWakeBar(); }catch(e){ if(S){ S._stale=true; } renderBannerOnly(e.message); }
   refreshing=false;
 }
 
@@ -620,8 +639,56 @@ function updDevList(){
     <td>${alive(n.id)?(r.accepting?"dostępne":"pauza: "+esc(r.reason)):"rozłączone"}</td>
     <td class="small">${r?`${fmtB(r.ramBudget)} RAM · ${r.threads} wątków · ${r.slots} zad. naraz · tryb ${r.limits.mode==="auto"?"auto":"ręczny"}`:"—"}</td>
     <td class="small">${r&&r.bench?`${r.bench.gflops.toFixed(1)} GFLOPS · ${r.bench.memGBs.toFixed(1)} GB/s`:"—"}</td>
-    <td><button class="b2" onclick="editDevice('${n.id}')">Ustawienia</button></td></tr>`}).join("")}</table></div>`;
+    <td style="white-space:nowrap">${can("operator")?`<button class="b2" onclick="editDevice('${n.id}')">Zarządzaj</button>`:""}${!alive(n.id)&&n.mac&&can("operator")?` <button class="b2" onclick="nodeAct('${n.id}','wol')" title="Wake-on-LAN">⏻ Obudź</button>`:""}</td></tr>`}).join("")}</table></div>`;
 }
+async function manage(id,action){
+  const msg={restart:"Uruchomić ponownie aplikację na tym urządzeniu? Bieżące zadania przejdą na inne urządzenia.",quit:"Zamknąć aplikację na tym urządzeniu? Nie uruchomi się sama, dopóki ktoś jej nie włączy (albo urządzenie nie połączy się ponownie z Wi‑Fi, jeśli tak ustawiono)."}[action];
+  if(msg && !confirm(msg)) return;
+  try{ await api(`/api/node/${id}/local/manage`,{json:{action}}); toast({restart:"Uruchamianie ponowne…",quit:"Zamykanie aplikacji…",pause:"Praca wstrzymana",resume:"Praca wznowiona"}[action]); setTimeout(()=>{ if(DEV_OPEN===id && action!=="quit") editDevice(id); },1500); }catch(e){ toast(e.message); }
+}
+async function nodeAct(id,action){
+  try{ await api("/api/nodes/"+id,{json:{action}}); toast({lead:"Przekazano rolę koordynatora",wol:"Wysłano sygnał wybudzenia"}[action]); refresh(); }catch(e){ toast(e.message); }
+}
+async function showDevLog(id){
+  try{ const d=await api(`/api/node/${id}/local/manage?lines=400`); modal(`<h3>Dziennik: ${esc(nodeName(id))}</h3><p class="small muted">Wersja ${esc(d.version)} · ${platIcon(d.platform)} · działa od ${fmtT(d.started)}</p><pre style="max-height:60vh;overflow:auto;font-size:12px">${esc((d.log||[]).join("\n"))}</pre><button class="b2" onclick="closeModal()">Zamknij</button>`); }catch(e){ toast(e.message); }
+}
+function accountCard(){
+  const sess=KEY&&KEY.startsWith("sess-");
+  return `<div class="card"><h3>Moje konto</h3><p>👤 <b>${esc(S.me.name)}</b> · ${ROLE_PL[S.me.role]||""}</p>
+   ${sess?`<label>Obecne hasło</label><input id="pw_old" type="password"><label>Nowe hasło (min. 8 znaków)</label><input id="pw_new" type="password">
+   <div style="margin-top:8px;display:flex;gap:8px"><button class="b" onclick="changePass()">Zmień hasło</button><button class="b2" onclick="logout()">Wyloguj</button></div>`
+   :`<p class="muted small">Zalogowano ${S.me.name==="to urządzenie"?"lokalnie na tym urządzeniu":"kluczem roju"}. Załóż konto, żeby logować się hasłem z innych urządzeń.</p>`}</div>`;
+}
+async function changePass(){ try{ await api("/api/password",{json:{old:$("#pw_old").value,new:$("#pw_new").value}}); toast("Hasło zmienione – inne sesje wylogowane"); $("#pw_old").value=$("#pw_new").value=""; }catch(e){ toast(e.message); } }
+function usersCard(){
+  const us=Object.values(S.state.users||{}).sort((a,b)=>a.name.localeCompare(b.name));
+  return `<div class="card"><h3>Konta użytkowników</h3>
+   ${us.length?"":`<div class="banner warn"><div class="dot"></div><div class="small">Nie ma jeszcze kont. Załóż konto administratora – potem z innych urządzeń loguje się nazwą i hasłem.</div></div>`}
+   ${us.map(u=>`<div class="ev" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div style="flex:1"><b>${esc(u.name)}</b>${u.disabled?' <span class="badge err">zablokowane</span>':""}<div class="small muted">ostatnio: ${u.lastLogin&&!u.lastLogin.startsWith("0001")?fmtT(u.lastLogin):"—"}</div></div>
+    <select onchange="userUpd('${esc(u.name)}',{role:this.value})" style="width:auto">${Object.keys(ROLE_PL).map(r=>`<option value="${r}" ${u.role===r?"selected":""}>${ROLE_PL[r]}</option>`).join("")}</select></div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"><button class="b2" onclick="userPass('${esc(u.name)}')">Nowe hasło</button> <button class="b2" onclick="userUpd('${esc(u.name)}',{disabled:${!u.disabled}})">${u.disabled?"Odblokuj":"Zablokuj"}</button> <button class="b2" onclick="userUpd('${esc(u.name)}',{logout:true})">Wyloguj wszędzie</button> <button class="b2" onclick="userDel('${esc(u.name)}')">Usuń</button></div></div>`).join("")}
+   <h3 style="margin-top:14px">Nowe konto</h3>
+   <div class="row"><div><label>Nazwa</label><input id="nu_name"></div><div><label>Hasło (min. 8 znaków)</label><input id="nu_pass" type="password"></div>
+   <div><label>Rola</label><select id="nu_role">${Object.keys(ROLE_PL).map(r=>`<option value="${r}" ${r===(us.length?"user":"admin")?"selected":""}>${ROLE_PL[r]}</option>`).join("")}</select></div></div>
+   <div style="margin-top:8px"><button class="b" onclick="userAdd()">Utwórz konto</button></div>
+   <p class="muted small">Podgląd – tylko ogląda. Użytkownik – czat, zadania, pliki. Operator – też zarządza urządzeniami, usługami i dołączaniem. Administrator – wszystko, także konta, klucze API i ustawienia roju.</p></div>`;
+}
+async function userAdd(){ try{ await api("/api/users",{json:{name:$("#nu_name").value,password:$("#nu_pass").value,role:$("#nu_role").value}}); toast("Utworzono konto"); refresh().then(vUstawienia); }catch(e){ toast(e.message); } }
+async function userUpd(n,ch){ try{ await api("/api/users/"+encodeURIComponent(n),{method:"PUT",json:ch}); toast("Zapisano"); refresh().then(vUstawienia); }catch(e){ toast(e.message); } }
+async function userPass(n){ const p=prompt("Nowe hasło dla „"+n+"” (min. 8 znaków):"); if(p) userUpd(n,{password:p}); }
+async function userDel(n){ if(confirm("Usunąć konto „"+n+"”?")) try{ await api("/api/users/"+encodeURIComponent(n),{method:"DELETE"}); toast("Usunięto"); refresh().then(vUstawienia); }catch(e){ toast(e.message); } }
+function securityCard(st){
+  const https=`https://${location.hostname}:${HELLO.tlsPort}/`;
+  return `<div class="card"><h3>Bezpieczeństwo</h3>
+   <label class="check"><input type="checkbox" id="sec_tls" ${st.transport!=="plain"?"checked":""}> Szyfruj komunikację między urządzeniami (TLS z certyfikatami roju)</label>
+   <label class="check"><input type="checkbox" id="sec_rpc" ${st.transportRpc!=="plain"?"checked":""}> Szyfruj też dzielenie modelu między urządzenia (llama.cpp RPC – kilka % wolniej)</label>
+   <label class="check"><input type="checkbox" id="sec_local" ${st.localAccess!=="login"?"checked":""}> Panel na samym urządzeniu (aplikacja, 127.0.0.1) bez logowania</label>
+   <div style="margin-top:8px"><button class="b" onclick="saveSecurity()">Zapisz</button></div>
+   <p class="small" style="margin-top:12px">Panel przez HTTPS: <a href="${https}">${esc(https)}</a><br>
+   Żeby przeglądarka nie ostrzegała, zainstaluj <a href="/api/ca.crt" download>certyfikat roju</a> jako zaufany urząd certyfikacji (tylko na swoich urządzeniach).</p>
+   <p class="muted small">Szyfrowanie wymaga wersji 0.5.0 lub nowszej na wszystkich urządzeniach – starsze nie połączą się z rojem, dopóki nie zostaną zaktualizowane.</p></div>`;
+}
+async function saveSecurity(){ if(await saveSettings(st=>{ st.transport=$("#sec_tls").checked?"tls":"plain"; st.transportRpc=$("#sec_rpc").checked?"tls":"plain"; st.localAccess=$("#sec_local").checked?"":"login"; })) toast("Zapisano"); }
 async function addDevice(){
   let ji; try{ ji=await api("/api/join-info"); }catch(e){ toast(e.message); return; }
   modal(`<h3>Dodaj urządzenie do roju</h3>
@@ -652,8 +719,16 @@ async function editDevice(id){
   box.innerHTML=`<div class="card" style="margin-top:14px">Wczytywanie ustawień…</div>`;
   let d; try{ d=await api(`/api/node/${id}/local/config`); }catch(e){ box.innerHTML=`<div class="card" style="margin-top:14px;color:var(--err)">Nie można pobrać ustawień: ${esc(e.message)}</div>`; return; }
   const c=d.config, L=c.limits, Lm=c.llama, r=d.report;
+  const isLeader=id===S.info.leaderId;
   box.innerHTML = `<div class="card" style="margin-top:14px">
-   <div class="row"><h3 style="flex:3;margin:0">Ustawienia: ${esc(c.name)}</h3><div style="flex:0 0 auto"><button class="b2" onclick="DEV_OPEN=null;$('#devEdit').innerHTML=''">Zamknij</button></div></div>
+   <div class="row"><h3 style="flex:3;margin:0">Zarządzanie: ${esc(c.name)}</h3><div style="flex:0 0 auto"><button class="b2" onclick="DEV_OPEN=null;$('#devEdit').innerHTML=''">Zamknij</button></div></div>
+   <div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0">
+    <button class="b2" onclick="manage('${id}','restart')">↻ Uruchom ponownie aplikację</button>
+    ${c.paused?`<button class="b2" onclick="manage('${id}','resume')">▶ Wznów pracę</button>`:`<button class="b2" onclick="manage('${id}','pause')">⏸ Wstrzymaj pracę</button>`}
+    <button class="b2" onclick="manage('${id}','quit')">⏹ Zamknij aplikację</button>
+    <button class="b2" onclick="showDevLog('${id}')">📜 Dziennik</button>
+    ${isLeader?"":`<button class="b2" onclick="nodeAct('${id}','lead')">👑 Uczyń koordynatorem</button>`}
+   </div>
    <div class="grid" style="margin-top:10px">
     <div><h3>Ogólne i foldery</h3>
       <label>Nazwa urządzenia</label><input id="e_name" value="${esc(c.name)}">
@@ -716,7 +791,8 @@ async function editDevice(id){
 // ---------- Ustawienia klastra ----------
 function vUstawienia(){
   const st=S.state.settings;
-  $("#main").innerHTML = bannerHTML()+`<div class="grid">
+  if(!can("admin")){ $("#main").innerHTML=bannerHTML()+`<div class="grid">${accountCard()}</div>`; return; }
+  $("#main").innerHTML = bannerHTML()+`<div class="grid">${accountCard()}${usersCard()}${securityCard(st)}
   <div class="card"><h3>Rój</h3>
    <label>Nazwa roju</label><input id="s_name" value="${esc(st.clusterName)}">
    <label>Gdzie zapisywać pliki wynikowe (domyślnie)</label>

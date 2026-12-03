@@ -69,7 +69,11 @@ func main() {
 	go app.watchIP()
 	go ensureLinger()
 
-	srv := &http.Server{Addr: fmt.Sprintf(":%d", snap.HTTPPort), Handler: app.routes(), ReadHeaderTimeout: 15 * time.Second}
+	app.applySecurity()
+	go app.securityLoop()
+	handler := app.routes()
+	go app.serveTLS(handler) // szyfrowany port: urządzenia roju (mTLS) i panel przez HTTPS
+	srv := &http.Server{Addr: fmt.Sprintf(":%d", snap.HTTPPort), Handler: handler, ReadHeaderTimeout: 15 * time.Second}
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Nie można otworzyć portu %d: %v", snap.HTTPPort, err)
@@ -83,7 +87,7 @@ func main() {
 	fmt.Printf("  Panel z innych urządzeń: http://%s\n", self.HTTP)
 	if snap.SetupDone {
 		fmt.Printf("  Koordynator (gdy działa mDNS): http://%s:%d\n", mdnsName, snap.HTTPPort)
-		if *autostart && snap.AutoJoin != "auto" {
+		if *autostart && snap.AutoJoin != "auto" && !skipGate(*dataDir) {
 			fmt.Println("  Uruchomienie automatyczne – czekam na zgodę na dołączenie do roju")
 			go app.runGate()
 		} else {
@@ -100,8 +104,7 @@ func main() {
 	<-sig
 	fmt.Println("Zamykanie…")
 	cancel()
-	app.ag.be.Stop()
-	app.ag.be.EnsureRPC(false)
+	app.shutdown()
 	sctx, c2 := context.WithTimeout(context.Background(), 3*time.Second)
 	defer c2()
 	srv.Shutdown(sctx)
@@ -140,7 +143,7 @@ func (a *App) rejoinLoop() {
 				continue
 			}
 			var resp joinResp
-			if callJSON(context.Background(), "POST", "http://"+addr+"/internal/join", cfg.ClusterKey, info, &resp, 5*time.Second) == nil {
+			if tlsCall(addr, "/internal/join", cfg.ClusterKey, info, &resp, 5*time.Second, !encOn.Load()) == nil {
 				a.cl.learnLeader(resp.LeaderID, resp.LeaderHTTP)
 				break
 			}
@@ -167,4 +170,11 @@ func (a *App) watchIP() {
 			setSelfHTTP(addr)
 		}
 	}
+}
+
+// shutdown – zatrzymanie silników przed wyjściem (zamknięcie, zdalny restart).
+func (a *App) shutdown() {
+	a.ag.be.Stop()
+	a.ag.be.EnsureRPC(false)
+	ensureRPCTunnelServer(false, 0)
 }

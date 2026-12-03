@@ -32,8 +32,16 @@ func (a *App) aiAuth(h http.HandlerFunc) http.HandlerFunc {
 			httpErr(w, 503, "urządzenie nie jest jeszcze w roju")
 			return
 		}
+		r.Header.Del("X-Swarm-User")
 		k := keyFromRequest(r)
 		ok := keyOK(r, cfg.ClusterKey)
+		if !ok && strings.HasPrefix(k, "sess-") { // panel zalogowanego użytkownika
+			if id := a.identity(r); id.Level >= lvlUser {
+				ok = true
+				r.Header.Set("X-Swarm-User", id.Name)
+				r.Header.Set("X-Swarm-Role", id.Role)
+			}
+		}
 		open := false
 		a.cl.View(func(s *State) {
 			open = s.Settings.APIOpenLAN
@@ -67,7 +75,7 @@ func (a *App) filesAuth(h http.HandlerFunc) http.HandlerFunc {
 			a.aiAuth(h)(w, r)
 			return
 		}
-		a.auth(h)(w, r)
+		a.need(lvlUser, h)(w, r)
 	}
 }
 
@@ -140,7 +148,7 @@ func (a *App) ollamaServerLoop() {
 
 type chatResult struct {
 	Text, Finish, Model, Node, Job string
-	History                         []string
+	History                        []string
 }
 
 // swarmChat – zleca czat rojowi i przekazuje kolejne fragmenty odpowiedzi.

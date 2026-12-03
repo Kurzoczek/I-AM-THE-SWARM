@@ -50,19 +50,28 @@ func (a *App) routes() http.Handler {
 	// ustawienia i narzędzia tego urządzenia
 	mux.HandleFunc("/api/local/", a.localOrKey(a.handleLocal))
 	// to samo dla innego urządzenia: /api/node/<id>/local/...
-	mux.HandleFunc("/api/node/", a.auth(a.handleNodeProxy))
+	mux.HandleFunc("/api/node/", a.need(lvlOperator, a.handleNodeProxy))
+
+	// konta i logowanie
+	mux.HandleFunc("/api/login", a.leaderOnly(a.handleLogin))
+	mux.HandleFunc("/api/logout", a.leaderOnly(a.handleLogout))
+	mux.HandleFunc("/api/me", a.handleMe)
+	mux.HandleFunc("/api/password", a.need(lvlViewer, a.leaderOnly(a.handlePassword)))
+	mux.HandleFunc("/api/users", a.need(lvlAdmin, a.leaderOnly(a.handleUsers)))
+	mux.HandleFunc("/api/users/", a.need(lvlAdmin, a.leaderOnly(a.handleUsers)))
+	mux.HandleFunc("/api/ca.crt", a.handleCACert)
 
 	// klaster
-	mux.HandleFunc("/api/state", a.auth(a.handleState))
-	mux.HandleFunc("/api/join-info", a.auth(a.handleJoinInfo))
-	mux.HandleFunc("/api/join-qr.svg", a.auth(a.handleJoinQR))
-	mux.HandleFunc("/api/cluster/plan", a.auth(a.handleClusterPlan))
-	mux.HandleFunc("/api/jobs", a.auth(a.leaderOnly(a.handleCreateJob)))
-	mux.HandleFunc("/api/jobs/", a.auth(a.leaderOnly(a.handleJobAction)))
-	mux.HandleFunc("/api/settings", a.auth(a.leaderOnly(a.handleSettings)))
-	mux.HandleFunc("/api/nodes/", a.auth(a.leaderOnly(a.handleNodeAction)))
+	mux.HandleFunc("/api/state", a.need(lvlViewer, a.handleState))
+	mux.HandleFunc("/api/join-info", a.need(lvlAdmin, a.handleJoinInfo))
+	mux.HandleFunc("/api/join-qr.svg", a.need(lvlAdmin, a.handleJoinQR))
+	mux.HandleFunc("/api/cluster/plan", a.need(lvlViewer, a.handleClusterPlan))
+	mux.HandleFunc("/api/jobs", a.need(lvlUser, a.leaderOnly(a.handleCreateJob)))
+	mux.HandleFunc("/api/jobs/", a.need(lvlUser, a.leaderOnly(a.handleJobAction)))
+	mux.HandleFunc("/api/settings", a.need(lvlAdmin, a.leaderOnly(a.handleSettings)))
+	mux.HandleFunc("/api/nodes/", a.need(lvlOperator, a.leaderOnly(a.handleNodeAction2)))
 	mux.HandleFunc("/api/files/", a.filesAuth(a.handleFiles))
-	mux.HandleFunc("/api/upload", a.auth(a.handleUpload))
+	mux.HandleFunc("/api/upload", a.need(lvlUser, a.handleUpload))
 
 	// API zgodne z OpenAI – dowolna aplikacja może korzystać z klastra
 	mux.HandleFunc("/v1/chat/completions", a.aiAuth(a.handleChatCompletions))
@@ -88,7 +97,7 @@ func (a *App) routes() http.Handler {
 	a.testRoutes(mux)
 	mux.HandleFunc("/internal/wake-request", a.auth(a.leaderOnly(a.handleWakeRequest)))
 	mux.HandleFunc("/internal/wake-status", a.auth(a.handleWakeStatus))
-	mux.HandleFunc("/api/wake", a.auth(a.leaderOnly(a.handleWakeDecision)))
+	mux.HandleFunc("/api/wake", a.need(lvlOperator, a.leaderOnly(a.handleWakeDecision)))
 	mux.HandleFunc("/api/local/gate", a.localOnly(a.handleGate))
 	mux.HandleFunc("/internal/merge", a.auth(a.leaderOnly(a.handleMerge)))
 	mux.HandleFunc("/internal/file-adopt", a.auth(a.leaderOnly(a.handleFileAdopt)))
@@ -114,7 +123,11 @@ func (a *App) auth(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cfg := a.cfg.Snapshot()
 		if testBlocked(r) || (gate.active.Load() && strings.HasPrefix(r.URL.Path, "/internal/")) {
-			httpErr(w, 503, "test: brak sieci")
+			httpErr(w, 503, "niedostępne")
+			return
+		}
+		if encOn.Load() && !peerVerified(r) && !fromThisDevice(r) {
+			httpErr(w, 403, "Rój wymaga szyfrowania – zaktualizuj aplikację na tym urządzeniu")
 			return
 		}
 		if !cfg.SetupDone || !keyOK(r, cfg.ClusterKey) {
@@ -138,8 +151,12 @@ func (a *App) localOnly(h http.HandlerFunc) http.HandlerFunc {
 func (a *App) localOrKey(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cfg := a.cfg.Snapshot()
-		if (!cfg.SetupDone && isLocalRequest(r)) || (cfg.SetupDone && keyOK(r, cfg.ClusterKey)) {
+		if !cfg.SetupDone && isLocalRequest(r) {
 			h(w, r)
+			return
+		}
+		if cfg.SetupDone {
+			a.need(lvlOperator, h)(w, r)
 			return
 		}
 		httpErr(w, 401, "Brak lub zły klucz klastra")
@@ -176,9 +193,13 @@ func (a *App) handleHello(w http.ResponseWriter, r *http.Request) {
 		"clusterName": cfg.ClusterName, "platform": platformName(), "arch": runtime.GOARCH,
 		"local": isLocalRequest(r), "self": a.self.ID, "http": selfHTTP(),
 	}
-	if isLocalRequest(r) && cfg.SetupDone {
+	localFree := true
+	a.cl.View(func(s *State) { localFree = s.Settings.LocalAccess != "login" })
+	if isLocalRequest(r) && cfg.SetupDone && localFree {
 		out["key"] = cfg.ClusterKey // na własnym urządzeniu logujemy automatycznie
 	}
+	out["tlsPort"] = tlsPortFor(cfg.HTTPPort)
+	out["https"] = r.TLS != nil
 	writeJSON(w, 200, out)
 }
 
@@ -394,7 +415,7 @@ func (a *App) handleJoinSetup(w http.ResponseWriter, r *http.Request) {
 	var lastErr error
 	q.Address = ""
 	for _, ad := range cands {
-		lastErr = callJSON(context.Background(), "POST", "http://"+ad+"/internal/join", strings.TrimSpace(q.Key), info, &resp, 10*time.Second)
+		lastErr = tlsCall(ad, "/internal/join", strings.TrimSpace(q.Key), info, &resp, 10*time.Second, true)
 		if lastErr == nil {
 			q.Address = ad
 			break
@@ -440,6 +461,10 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 	sub := strings.TrimPrefix(r.URL.Path, "/api/local/")
 	if strings.HasPrefix(sub, "fs/") {
 		a.handleFS(w, r, sub)
+		return
+	}
+	if sub == "manage" {
+		a.handleManage(w, r)
 		return
 	}
 	if strings.HasPrefix(sub, "tools/") {
@@ -562,10 +587,14 @@ func (a *App) handleNodeProxy(w http.ResponseWriter, r *http.Request) {
 	}
 	target, _ := url.Parse("http://" + addr)
 	p := httputil.NewSingleHostReverseProxy(target)
+	p.Transport = httpClient.Transport
+	key := a.cfg.Snapshot().ClusterKey
 	p.Director = func(req *http.Request) {
 		req.URL.Scheme, req.URL.Host = "http", addr
 		req.URL.Path = "/api" + sub
 		req.Host = addr
+		req.Header.Set("Authorization", "Bearer "+key) // urządzenie → urządzenie
+		req.Header.Set("X-Swarm-Node", "1")            // X-Swarm-User / X-Swarm-Role ustawił need()
 	}
 	p.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		httpErr(w, 502, "Urządzenie nie odpowiada: "+err.Error())
@@ -584,7 +613,9 @@ func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
 			j.Request = nil
 		}
 	}
-	writeJSON(w, 200, map[string]any{"info": a.cl.Info(), "state": st, "reports": a.cl.Reports(), "self": a.self.ID, "now": time.Now()})
+	sanitizeState(st, roleLevel[r.Header.Get("X-Swarm-Role")])
+	writeJSON(w, 200, map[string]any{"info": a.cl.Info(), "state": st, "reports": a.cl.Reports(), "self": a.self.ID, "now": time.Now(),
+		"me": map[string]any{"name": r.Header.Get("X-Swarm-User"), "role": r.Header.Get("X-Swarm-Role")}})
 }
 
 func (a *App) handleJoinInfo(w http.ResponseWriter, r *http.Request) {
@@ -990,7 +1021,7 @@ func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	chunk := func(delta map[string]any, finish any, runModel, node string) {
 		b, _ := json.Marshal(map[string]any{"id": cid, "object": "chat.completion.chunk", "created": created, "model": runModel,
 			"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}},
-			"swarm": map[string]any{"job": job.ID, "node": node}})
+			"swarm":   map[string]any{"job": job.ID, "node": node}})
 		fmt.Fprintf(w, "data: %s\n\n", b)
 		if flusher != nil {
 			flusher.Flush()
@@ -1034,7 +1065,7 @@ func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 				}
 				writeJSON(w, 200, map[string]any{"id": cid, "object": "chat.completion", "created": created, "model": j.RunModel,
 					"choices": []any{map[string]any{"index": 0, "message": map[string]any{"role": "assistant", "content": j.Result}, "finish_reason": j.Finish}},
-					"swarm": map[string]any{"job": job.ID, "node": nodeName, "history": j.History}})
+					"swarm":   map[string]any{"job": job.ID, "node": nodeName, "history": j.History}})
 				return
 			case "failed", "cancelled":
 				msg := j.Error

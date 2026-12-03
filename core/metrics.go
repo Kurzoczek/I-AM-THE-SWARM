@@ -13,21 +13,21 @@ import (
 
 // Metrics – bieżący stan urządzenia.
 type Metrics struct {
-	Platform     string  `json:"platform"`
-	Arch         string  `json:"arch"`
-	Cores        int     `json:"cores"`
-	RAMTotal     uint64  `json:"ramTotal"`
-	RAMAvail     uint64  `json:"ramAvail"`
-	CPUPercent   float64 `json:"cpuPercent"` // -1 = nieznane
-	Battery      int     `json:"battery"`    // -1 = brak baterii
-	Charging     bool    `json:"charging"`
-	OnAC         bool    `json:"onAC"`
-	TempC        float64 `json:"tempC"` // -1 = nieznane
-	WifiSignal   int     `json:"wifiSignal"` // 0..100, -1 = nieznane
-	WifiLinkMbps int     `json:"wifiLinkMbps"`
+	Platform     string            `json:"platform"`
+	Arch         string            `json:"arch"`
+	Cores        int               `json:"cores"`
+	RAMTotal     uint64            `json:"ramTotal"`
+	RAMAvail     uint64            `json:"ramAvail"`
+	CPUPercent   float64           `json:"cpuPercent"` // -1 = nieznane
+	Battery      int               `json:"battery"`    // -1 = brak baterii
+	Charging     bool              `json:"charging"`
+	OnAC         bool              `json:"onAC"`
+	TempC        float64           `json:"tempC"`      // -1 = nieznane
+	WifiSignal   int               `json:"wifiSignal"` // 0..100, -1 = nieznane
+	WifiLinkMbps int               `json:"wifiLinkMbps"`
 	DiskFree     map[string]uint64 `json:"diskFree"`
-	Uptime       float64 `json:"uptime"` // sekundy działania aplikacji
-	Thermal      int     `json:"thermal"` // Android: 0 brak … 3 poważny … 6 wyłączenie
+	Uptime       float64           `json:"uptime"`  // sekundy działania aplikacji
+	Thermal      int               `json:"thermal"` // Android: 0 brak … 3 poważny … 6 wyłączenie
 }
 
 type metricsCollector struct {

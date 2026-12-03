@@ -33,6 +33,7 @@ type Report struct {
 	ID          string               `json:"id"`
 	Name        string               `json:"name"`
 	HTTP        string               `json:"http"`
+	MAC         string               `json:"mac,omitempty"`
 	AppVersion  string               `json:"appVersion"`
 	Metrics     Metrics              `json:"metrics"`
 	Accepting   bool                 `json:"accepting"`
@@ -178,6 +179,8 @@ func (a *Agent) adapt() {
 		accepting, reason = false, fmt.Sprintf("za gorąco (%.0f°C)", m.TempC)
 	case m.Thermal >= 3:
 		accepting, reason = false, "system zgłasza przegrzanie"
+	case cfg.Paused:
+		accepting, reason = false, "praca wstrzymana zdalnie"
 	}
 	if L.Mode != "manual" && accepting {
 		if onBattery && m.Battery < L.MinBattery+20 {
@@ -253,7 +256,7 @@ func (a *Agent) electionPenalty() time.Duration {
 func (a *Agent) buildReport() *Report {
 	cfg := a.cfg.Snapshot()
 	a.mu.Lock()
-	r := &Report{ID: a.self.ID, Name: cfg.Name, HTTP: selfHTTP(), AppVersion: appVersion, Metrics: a.lastM,
+	r := &Report{ID: a.self.ID, Name: cfg.Name, HTTP: selfHTTP(), MAC: localMAC(), AppVersion: appVersion, Metrics: a.lastM,
 		Accepting: a.accepting, Reason: a.reason, Threads: a.threads, RAMBudget: a.ramBudget,
 		Slots: maxInt(1, cfg.Limits.Slots), RTT: map[string]float64{}, Limits: cfg.Limits, Dirs: cfg.Dirs, Bench: cfg.Bench}
 	for id := range a.active {
