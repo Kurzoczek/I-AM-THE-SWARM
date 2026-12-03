@@ -925,7 +925,7 @@ func modelPurposes(name string, overrides map[string][]string) []string {
 		return []string{"embedding"}
 	case has("coder", "codestral", "devstral", "starcoder", "codegemma", "codellama", "code-"):
 		return []string{"code", "chat"}
-	case has("-vl", "vl-", "vision", "llava", "minicpm-v", "moondream", "pixtral"):
+	case has("-vl", "vl-", "vision", "llava", "minicpm-v", "moondream", "pixtral", "gemma-3", "gemma3", "smolvlm", "internvl", "mistral-small-3.1", "qwen2.5-omni", "omni"):
 		return []string{"vision", "chat"}
 	}
 	return []string{"chat", "code"}

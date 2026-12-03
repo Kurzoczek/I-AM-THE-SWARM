@@ -29,7 +29,9 @@ type ModelInfo struct {
 	Size   int64  `json:"size"`
 	Source string `json:"source"` // local | nazwa zewnętrznego serwera
 	Loaded bool   `json:"loaded"`
+	Vision bool   `json:"vision,omitempty"` // ma projektor obrazu (mmproj) – model multimodalny
 	path   string
+	mmproj string
 	extURL string
 	extKey string
 }
@@ -90,12 +92,19 @@ func scanModels(dir string) []ModelInfo {
 	var out []ModelInfo
 	sizes := map[string]int64{}
 	firsts := map[string]string{}
+	mmproj := map[string]string{} // folder → projektor obrazu (modele multimodalne z Hugging Face)
 	filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() {
 			return nil
 		}
 		n := info.Name()
-		if !strings.HasSuffix(strings.ToLower(n), ".gguf") || strings.Contains(strings.ToLower(n), "mmproj") {
+		if strings.HasSuffix(strings.ToLower(n), ".gguf") && strings.Contains(strings.ToLower(n), "mmproj") {
+			if cur := mmproj[filepath.Dir(p)]; cur == "" || strings.Contains(strings.ToLower(n), "f16") {
+				mmproj[filepath.Dir(p)] = p
+			}
+			return nil
+		}
+		if !strings.HasSuffix(strings.ToLower(n), ".gguf") {
 			return nil
 		}
 		base := strings.TrimSuffix(n, filepath.Ext(n))
@@ -112,6 +121,14 @@ func scanModels(dir string) []ModelInfo {
 	})
 	for root, p := range firsts {
 		out = append(out, ModelInfo{Name: root, Size: sizes[root], Source: "local", path: p})
+	}
+	for i := range out {
+		// projektor tylko dla modeli we własnym folderze (pobrane całe repozytorium), nie w głównym folderze
+		if d := filepath.Dir(out[i].path); filepath.Clean(d) != filepath.Clean(dir) {
+			if mp := mmproj[d]; mp != "" {
+				out[i].mmproj, out[i].Vision = mp, true
+			}
+		}
 	}
 	sort.Slice(out, func(a, b int) bool { return out[a].Name < out[b].Name })
 	return out
@@ -228,6 +245,9 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 	port := freePort()
 	args := []string{"-m", m.path, "--host", "127.0.0.1", "--port", fmt.Sprint(port),
 		"-t", fmt.Sprint(maxInt(1, threads)), "-c", fmt.Sprint(cfg.Llama.CtxSize)}
+	if m.mmproj != "" {
+		args = append(args, "--mmproj", m.mmproj) // obrazy w czacie (model multimodalny)
+	}
 	if len(rpc) > 0 {
 		args = append(args, "--rpc", strings.Join(mapRPC(rpc), ","), "-ngl", "999") // przez szyfrowane tunele, gdy włączone
 	}

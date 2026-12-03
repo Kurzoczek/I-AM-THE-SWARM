@@ -24,6 +24,40 @@ public sealed class MainForm : Form
         Font = new Font("Segoe UI", 16f),
     };
     private readonly NotifyIcon _tray = new();
+    private readonly System.Windows.Forms.Timer _statusTimer = new() { Interval = 5000 };
+    private static readonly System.Net.Http.HttpClient StatusHttp = new() { Timeout = TimeSpan.FromSeconds(3) };
+    private string _statusSince = "";
+
+    /// <summary>
+    /// Stan roju na ikonie w zasobniku: podpowiedź po najechaniu kursorem i dymki o ważnych
+    /// zdarzeniach (nowe urządzenie, prośba o dołączenie, aktualizacja, gotowe zadanie…).
+    /// </summary>
+    private async Task PollStatus()
+    {
+        try
+        {
+            var url = $"http://127.0.0.1:{CoreHost.Port}/api/local/status" + (_statusSince.Length > 0 ? "?since=" + Uri.EscapeDataString(_statusSince) : "");
+            using var doc = System.Text.Json.JsonDocument.Parse(await StatusHttp.GetStringAsync(url));
+            var r = doc.RootElement;
+            var tip = r.TryGetProperty("tooltip", out var t) ? t.GetString() ?? "" : r.GetProperty("line").GetString() ?? "";
+            _tray.Text = tip.Length > 127 ? tip[..126] + "…" : tip; // limit Windows
+            var first = _statusSince.Length == 0;
+            if (r.TryGetProperty("now", out var now)) _statusSince = now.GetString() ?? "";
+            if (first || !r.TryGetProperty("events", out var evs) || evs.ValueKind != System.Text.Json.JsonValueKind.Array) return;
+            var list = evs.EnumerateArray().ToList();
+            if (list.Count == 0) return;
+            var last = list[^1];
+            var title = last.GetProperty("title").GetString() ?? "I am THE SWARM";
+            var text = last.GetProperty("text").GetString() ?? "";
+            if (list.Count > 1) text += $"\n(+{list.Count - 1} innych zdarzeń)";
+            var icon = (last.GetProperty("level").GetString() ?? "") switch { "error" => ToolTipIcon.Error, "warn" => ToolTipIcon.Warning, _ => ToolTipIcon.Info };
+            _tray.ShowBalloonTip(6000, title, text, icon);
+        }
+        catch
+        {
+            _tray.Text = "I am THE SWARM – uruchamianie…";
+        }
+    }
     private bool _exiting;
     private bool _hintShown;
     private readonly bool _startHidden;
@@ -71,11 +105,18 @@ public sealed class MainForm : Form
         });
         menu.Items.Add("Folder aplikacji", null, (_, _) => OpenExternal(CoreHost.AppDir));
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("⬆ Aktualizuj ten komputer", null, (_, _) => PanelAction("update=self"));
+        menu.Items.Add("⬆ Aktualizuj cały rój (po kolei)", null, (_, _) => PanelAction("update=all"));
+        menu.Items.Add("Odłącz od roju…", null, (_, _) => PanelAction("leave"));
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Zakończ (zapyta ponownie po połączeniu z siecią)", null, (_, _) => ExitApp());
         menu.Items.Add("Wyłącz udział w roju (do ręcznego uruchomienia)", null, (_, _) => { SetAutostart(false); ExitApp(); });
         _tray.ContextMenuStrip = menu;
         _tray.DoubleClick += (_, _) => ShowWindow();
+        _tray.BalloonTipClicked += (_, _) => ShowWindow();
         _tray.Visible = true;
+        _statusTimer.Tick += async (_, _) => await PollStatus();
+        _statusTimer.Start();
     }
 
     private void ListenForShowRequests()
@@ -132,6 +173,13 @@ public sealed class MainForm : Form
         _web.Source = new Uri(_panel);
         _splash.Visible = false;
         TryPendingJoin();
+    }
+
+    /// <summary>Działanie wykonywane przez panel (po zalogowaniu): aktualizacja, odłączenie od roju.</summary>
+    private void PanelAction(string action)
+    {
+        ShowWindow();
+        try { _web.Source = new Uri(_panel + "#" + action + "&t=" + DateTime.Now.Ticks); } catch { }
     }
 
     /// <summary>Kod roju przekazany z linku – kreator dołączy automatycznie.</summary>

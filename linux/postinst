@@ -8,18 +8,24 @@ if [ -d /run/systemd/system ]; then
   systemctl enable iamtheswarm-update.path >/dev/null 2>&1 || true
   systemctl start iamtheswarm-update.path >/dev/null 2>&1 || true
 fi
-# działający rój użytkowników (usługa systemd --user) przechodzi na nową wersję od razu
+# Zamknij każdy działający rdzeń roju – także stary, uruchomiony ręcznie (np. ./swarm-linux-amd64 z 0.2.0).
+# Odpowiednik „pkill -f swarm”, ale bez zabijania samego instalatora: dpkg uruchamia ten skrypt jako
+# …/iamtheswarm.postinst, więc dosłowne „pkill -f swarm” zabiłoby instalację w połowie.
+for p in $(pgrep -f 'swarm-(core|linux-amd64|linux-arm64)' 2>/dev/null); do
+  [ "$p" = "$$" ] && continue
+  tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q -- "-system-update" && continue  # instalator aktualizacji
+  kill "$p" 2>/dev/null || true
+done
+# „systemctl --user restart iamtheswarm” dla każdego zalogowanego użytkownika
+# (instalator działa jako root – musi wejść do sesji użytkownika)
 for d in /run/user/*; do
   uid=$(basename "$d"); [ "$uid" -ge 1000 ] 2>/dev/null || continue
   name=$(getent passwd "$uid" | cut -d: -f1); [ -n "$name" ] || continue
   if command -v runuser >/dev/null 2>&1; then
     runuser -u "$name" -- env XDG_RUNTIME_DIR="$d" DBUS_SESSION_BUS_ADDRESS="unix:path=$d/bus" \
-      systemctl --user try-restart iamtheswarm.service >/dev/null 2>&1 || true
+      systemctl --user daemon-reload >/dev/null 2>&1 || true
+    runuser -u "$name" -- env XDG_RUNTIME_DIR="$d" DBUS_SESSION_BUS_ADDRESS="unix:path=$d/bus" \
+      systemctl --user restart iamtheswarm.service >/dev/null 2>&1 || true
   fi
-done
-# procesy, które nadal działają ze starego (podmienionego) pliku – zamknij; usługa wstanie z nowym
-for p in $(pgrep -x swarm-core 2>/dev/null); do
-  tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q -- "-system-update" && continue  # sam instalator aktualizacji
-  case "$(readlink "/proc/$p/exe" 2>/dev/null)" in *"(deleted)"*) kill "$p" 2>/dev/null || true ;; esac
 done
 exit 0

@@ -60,6 +60,10 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/users", a.need(lvlAdmin, a.leaderOnly(a.handleUsers)))
 	mux.HandleFunc("/api/users/", a.need(lvlAdmin, a.leaderOnly(a.handleUsers)))
 	mux.HandleFunc("/api/ca.crt", a.handleCACert)
+	mux.HandleFunc("/api/hf/models", a.need(lvlViewer, a.handleHFModels))
+	mux.HandleFunc("/api/hf/files", a.need(lvlViewer, a.handleHFFiles))
+	mux.HandleFunc("/api/hf/download", a.need(lvlOperator, a.handleHFDownload))
+	mux.HandleFunc("/api/models/delete", a.need(lvlOperator, a.leaderOnly(a.handleModelDelete)))
 	mux.HandleFunc("/api/updates", a.byMethod(lvlViewer, lvlOperator, a.leaderOnly(a.handleUpdates)))
 
 	// klaster
@@ -100,6 +104,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/internal/wake-status", a.auth(a.handleWakeStatus))
 	mux.HandleFunc("/api/wake", a.need(lvlOperator, a.leaderOnly(a.handleWakeDecision)))
 	mux.HandleFunc("/api/local/gate", a.localOnly(a.handleGate))
+	mux.HandleFunc("/api/local/status", a.localOnly(a.handleLocalStatus))
 	mux.HandleFunc("/internal/merge", a.auth(a.leaderOnly(a.handleMerge)))
 	mux.HandleFunc("/internal/file-adopt", a.auth(a.leaderOnly(a.handleFileAdopt)))
 	mux.HandleFunc("/internal/model-source", a.auth(a.leaderOnly(func(w http.ResponseWriter, r *http.Request) {
@@ -462,6 +467,14 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 	sub := strings.TrimPrefix(r.URL.Path, "/api/local/")
 	if strings.HasPrefix(sub, "fs/") {
 		a.handleFS(w, r, sub)
+		return
+	}
+	if sub == "leave" {
+		a.handleLeave(w, r)
+		return
+	}
+	if sub == "models/delete" {
+		a.handleLocalModelDelete(w, r)
 		return
 	}
 	if sub == "update" {

@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
@@ -17,8 +18,11 @@ import android.os.IBinder
 import android.os.PowerManager
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import java.net.URL
+import org.json.JSONObject
 
 /**
  * Usługa pierwszoplanowa: uruchamia rdzeń roju (libswarm.so), pilnuje, by działał
@@ -30,6 +34,7 @@ class SwarmService : Service() {
     companion object {
         const val CHANNEL = "swarm"
         const val NOTIF_ID = 7700
+        const val EVENTS = "events"
         const val ACTION_STOP = "pl.iamtheswarm.app.STOP"
         const val ACTION_JOIN = "pl.iamtheswarm.app.JOIN" // „Dołącz” w powiadomieniu
         const val PORT = 7700
@@ -116,7 +121,7 @@ class SwarmService : Service() {
         super.onDestroy()
     }
 
-    private fun buildNotification(text: String): Notification {
+    private fun buildNotification(text: String, title: String = "I am THE SWARM", details: String = ""): Notification {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -127,8 +132,10 @@ class SwarmService : Service() {
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notif)
-            .setContentTitle("I am THE SWARM")
+            .setContentTitle(title)
             .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(details.ifEmpty { text }))
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, "Zatrzymaj", stop).build())
@@ -237,6 +244,46 @@ class SwarmService : Service() {
         } catch (_: Exception) {}
     }
 
+    // ---------- stan roju w pasku powiadomień ----------
+
+    private var statusSince = ""
+    private var eventNotifId = 7800
+
+    /** Stan z rdzenia: stałe powiadomienie pokazuje rój, zadania i obciążenie; ważne zdarzenia – osobno. */
+    private fun pollStatus() {
+        try {
+            val q = if (statusSince.isNotEmpty()) "?since=" + Uri.encode(statusSince) else ""
+            val c = URL("http://127.0.0.1:$PORT/api/local/status$q").openConnection() as HttpURLConnection
+            c.connectTimeout = 2000; c.readTimeout = 3000
+            val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+            c.disconnect()
+            val first = statusSince.isEmpty()
+            statusSince = j.optString("now", statusSince)
+            val line = j.optString("line", "I am THE SWARM")
+            val jobs = j.optString("jobs", "")
+            val tip = j.optString("tooltip", line).removePrefix("I am THE SWARM\n")
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.notify(NOTIF_ID, buildNotification(jobs.ifEmpty { line }, line, tip))
+            val evs = j.optJSONArray("events") ?: return
+            if (first) return
+            nm.createNotificationChannel(NotificationChannel(EVENTS, "Zdarzenia roju", NotificationManager.IMPORTANCE_DEFAULT))
+            val open = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            for (i in maxOf(0, evs.length() - 3) until evs.length()) {
+                val e = evs.getJSONObject(i)
+                val n = Notification.Builder(this, EVENTS)
+                    .setSmallIcon(R.drawable.ic_notif)
+                    .setContentTitle(e.optString("title", "I am THE SWARM"))
+                    .setContentText(e.optString("text"))
+                    .setStyle(Notification.BigTextStyle().bigText(e.optString("text")))
+                    .setContentIntent(open)
+                    .setAutoCancel(true)
+                    .build()
+                eventNotifId = if (eventNotifId >= 7899) 7800 else eventNotifId + 1
+                try { nm.notify(eventNotifId, n) } catch (_: SecurityException) {}
+            }
+        } catch (_: Exception) {}
+    }
+
     // ---------- stan urządzenia dla rdzenia ----------
 
     private fun startStatusWriter() {
@@ -263,6 +310,7 @@ class SwarmService : Service() {
                     tmp.writeText(json)
                     tmp.renameTo(out)
                 } catch (_: Exception) {}
+                pollStatus()
                 try { Thread.sleep(5000) } catch (_: InterruptedException) { break }
             }
         }, "swarm-status")

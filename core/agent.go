@@ -15,7 +15,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -90,6 +89,11 @@ func newAgent(cfg *Config, cl *Cluster, self NodeInfo) *Agent {
 		active: map[string]context.CancelFunc{}, rtt: map[string]float64{}, pulling: map[string]bool{}, accepting: true}
 	a.dl = newDownloader(cfg, a.be)
 	a.svc = newServiceRunner(a)
+	a.dl.hfToken = func() string {
+		var t string
+		a.cl.View(func(s *State) { t = s.Settings.HFToken })
+		return t
+	}
 	a.dl.onModel = func(name, u string) {
 		a.cl.forwardJSON("/internal/model-source", map[string]string{"name": name, "url": u}, nil)
 	}
@@ -860,8 +864,6 @@ func uniquePath(p string) string {
 	}
 	return p
 }
-
-var _ = runtime.GOOS
 
 // poolEndpoints – urządzenia z puli mocy (rpc-server ggml), z których mogą korzystać
 // silniki oparte na ggml (llama.cpp, stable-diffusion.cpp, acestep.cpp…).

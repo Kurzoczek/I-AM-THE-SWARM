@@ -94,6 +94,7 @@ func main() {
 	fmt.Printf("  Panel z innych urządzeń: http://%s\n", self.HTTP)
 	if snap.SetupDone {
 		fmt.Printf("  Koordynator (gdy działa mDNS): http://%s:%d\n", mdnsName, snap.HTTPPort)
+		app.maybeBootstrapNew()
 		if *autostart && snap.AutoJoin != "auto" && !skipGate(*dataDir) {
 			fmt.Println("  Uruchomienie automatyczne – czekam na zgodę na dołączenie do roju")
 			go app.runGate()

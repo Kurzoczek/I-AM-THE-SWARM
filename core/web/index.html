@@ -125,7 +125,6 @@ let KEY = store.get("swarmKey", "");
 let HELLO = null, S = null, TAB = store.get("tab", "pulpit");
 const fmtB = b => { if(!b && b!==0) return "—"; const u=["B","KB","MB","GB","TB"]; let i=0; b=Number(b); while(b>=1024&&i<4){b/=1024;i++} return b.toFixed(i?1:0)+" "+u[i]; };
 const fmtT = t => { const d=new Date(t); return isNaN(d)||d.getFullYear()<2000 ? "—" : d.toLocaleString("pl-PL",{hour:"2-digit",minute:"2-digit",second:"2-digit",day:"2-digit",month:"2-digit"}); };
-const ago = t => { const s=(Date.now()-new Date(t))/1000; if(s<60) return Math.round(s)+" s temu"; if(s<3600) return Math.round(s/60)+" min temu"; return Math.round(s/3600)+" h temu"; };
 function toast(msg, ms=3500){ const d=document.createElement("div"); d.className="toast"; d.textContent=msg; document.body.appendChild(d); setTimeout(()=>d.remove(), ms); }
 
 async function api(path, opt={}){
@@ -225,7 +224,7 @@ function buildNav(){
 let refreshing=false;
 async function refresh(){
   if(refreshing) return; refreshing=true;
-  try{ const first=!S; S = await api("/api/state"); if(first) buildNav(); render(false); drawWakeBar(); if(TAB==="urzadzenia") drawUpdates(); }catch(e){ if(S){ S._stale=true; } renderBannerOnly(e.message); }
+  try{ const first=!S; S = await api("/api/state"); if(first) buildNav(); render(false); drawWakeBar(); if(TAB==="urzadzenia") drawUpdates(); if(first) hashAction(); }catch(e){ if(S){ S._stale=true; } renderBannerOnly(e.message); }
   refreshing=false;
 }
 
@@ -354,19 +353,20 @@ let CHAT = store.get("chat", []);
 let CHAT_FILES = [];
 let chatBusy = false, chatAbort = null;
 let chatDragDepth = 0;
-const CHAT_FILE_MAX = 8 * 1024 * 1024;
-const CHAT_FILES_TOTAL_MAX = 16 * 1024 * 1024;
+const CHAT_FILE_MAX = 64 * 1024 * 1024;        // audio/wideo dla trybów twórczych bywa większe
+const CHAT_FILES_TOTAL_MAX = 128 * 1024 * 1024;
 const CHAT_TEXT_EXTS = new Set(["txt","md","csv","json","xml","yaml","yml","log","py","js","ts","tsx","jsx","html","css","go","java","kt","rs","c","h","cpp","sh","sql","toml","ini","cfg","conf","diff","patch"]);
 function saveChat(){ store.set("chat", CHAT.slice(-80)); }
 function chatFileKind(file){
   const ext=file.name.split(".").pop().toLowerCase();
   if(["image/png","image/jpeg","image/webp","image/gif"].includes(file.type)) return "image";
   if(file.type.startsWith("text/")||["application/json","application/xml","application/yaml"].includes(file.type)||CHAT_TEXT_EXTS.has(ext)) return "text";
+  if(file.type.startsWith("audio/")||file.type.startsWith("video/")) return "media"; // dla trybów muzyka / wideo
   return "";
 }
 function vCzat(){
   $("#main").innerHTML = bannerHTML()+`<div class="card" id="chatCard" style="position:relative">
-  <div id="chatDropOverlay" class="chat-drop-overlay hidden" aria-live="polite"><div><strong>Upuść pliki, aby dodać je do wiadomości</strong><span>Obrazy oraz pliki tekstowe i kodu</span></div></div>
+  <div id="chatDropOverlay" class="chat-drop-overlay hidden" aria-live="polite"><div><strong>Upuść pliki, aby dodać je do wiadomości</strong><span>Obrazy, pliki tekstowe i kodu, audio i wideo · możesz też wkleić ze schowka (Ctrl+V)</span></div></div>
   <div class="row" style="margin-bottom:8px">
     <div style="flex:2"><label>Model</label><select id="chatModel"></select></div>
     <div style="flex:2"><label>Pliki z narzędzi zapisuj na</label><select id="chatSave"></select></div>
@@ -374,8 +374,10 @@ function vCzat(){
   </div>
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatStrict" ${store.get("chatStrict",false)?"checked":""}> Tylko pełny model (nie schodź do mniejszego, czekaj na mocniejsze urządzenia)</label>
   <div id="chatlog"></div>
+  <div id="chatModes" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"></div>
+  <div id="chatModeHint" class="small muted" style="margin-top:4px"></div>
   <div id="chatAttachments" class="small" style="margin:8px 0"></div>
-  <input type="file" id="chatFileInput" class="hidden" multiple accept="image/png,image/jpeg,image/webp,image/gif,text/*,.txt,.md,.csv,.json,.xml,.yaml,.yml,.log,.py,.js,.ts,.tsx,.jsx,.html,.css,.go,.java,.kt,.rs,.c,.h,.cpp,.sh,.sql,.toml,.ini,.cfg,.conf,.diff,.patch">
+  <input type="file" id="chatFileInput" class="hidden" multiple accept="image/png,image/jpeg,image/webp,image/gif,audio/*,video/*,text/*,.txt,.md,.csv,.json,.xml,.yaml,.yml,.log,.py,.js,.ts,.tsx,.jsx,.html,.css,.go,.java,.kt,.rs,.c,.h,.cpp,.sh,.sql,.toml,.ini,.cfg,.conf,.diff,.patch">
   <div class="row" style="margin-top:8px;align-items:flex-end">
     <textarea id="chatIn" style="flex:6;min-height:56px" placeholder="Napisz wiadomość… (Enter – wyślij, Shift+Enter – nowa linia)"></textarea>
     <div style="flex:1;display:flex;flex-direction:column;gap:6px"><button class="b2" id="chatAttachBtn" aria-label="Załącz pliki">📎 Załącz</button><button class="b" id="sendBtn">Wyślij</button><button class="b2 hidden" id="stopBtn">Zatrzymaj</button></div>
@@ -418,15 +420,45 @@ function vCzat(){
   $("#chatIn").onkeydown = e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); sendChat(); } };
   drawChat();
   drawChatAttachments();
+  drawChatModes();
+  // wklejanie ze schowka: obrazy i pliki trafiają do załączników, tekst wkleja się normalnie
+  $("#chatIn").addEventListener("paste",e=>{
+    const cd=e.clipboardData; if(!cd) return;
+    const files=[...(cd.files||[])];
+    if(!files.length) for(const it of cd.items||[]) if(it.kind==="file"){ const f=it.getAsFile(); if(f) files.push(f); }
+    if(!files.length) return;
+    const named=files.map((f,i)=>f.name&&f.name!=="image.png"?f:new File([f],`schowek-${new Date().toISOString().slice(11,19).replace(/:/g,"")}-${i+1}.${(f.type.split("/")[1]||"png").replace("jpeg","jpg")}`,{type:f.type}));
+    if(!cd.getData("text/plain")) e.preventDefault();
+    addChatFiles(named); toast(named.length===1?"Wklejono plik ze schowka":"Wklejono pliki ze schowka: "+named.length);
+  });
+}
+const CHAT_MODES=[
+ {id:"chat",icon:"💬",name:"Czat",hint:"Rozmowa i analiza – model językowy"},
+ {id:"text",icon:"✍️",name:"Teksty",hint:"Pisanie, redakcja, tłumaczenie, streszczanie"},
+ {id:"multimodal",icon:"🧩",name:"Multimodalny",hint:"Tekst + obrazy (i inne media) – model multimodalny"},
+ {id:"image",icon:"🖼",name:"Obraz",hint:"Tworzenie i edycja obrazów – opis w polu, opcjonalnie obraz w załączniku"},
+ {id:"video",icon:"🎬",name:"Wideo",hint:"Tworzenie i edycja wideo – opis w polu, opcjonalnie obraz/klip w załączniku"},
+ {id:"music",icon:"🎵",name:"Muzyka",hint:"Tworzenie i edycja muzyki (ACE-Step, YuE2 Studio…) – opis/tekst w polu"}
+];
+function drawChatModes(){
+  const box=$("#chatModes"); if(!box) return;
+  const cur=store.get("chatMode","chat");
+  const tools=allTools();
+  box.innerHTML=CHAT_MODES.map(m=>{ const needTool=["image","video","music"].includes(m.id); const ok=!needTool||tools.some(t=>t.purpose===m.id);
+    return `<button class="${m.id===cur?"b":"b2"}" style="padding:5px 11px" title="${esc(m.hint)}${ok?"":" – brak narzędzia w roju"}" onclick="store.set('chatMode','${m.id}');drawChatModes()">${m.icon} ${esc(m.name)}${ok?"":" ⚠"}</button>`; }).join("");
+  const m=CHAT_MODES.find(x=>x.id===cur)||CHAT_MODES[0];
+  const needTool=["image","video","music"].includes(m.id), ok=!needTool||tools.some(t=>t.purpose===m.id);
+  $("#chatModeHint").innerHTML=esc(m.hint)+(ok?"":` · <span style="color:var(--warn)">żadne urządzenie nie ma narzędzia do tego trybu – dodaj je w Urządzenia → narzędzia</span>`);
+  const ta=$("#chatIn"); if(ta) ta.placeholder={image:"Opisz obraz do stworzenia albo zmianę w załączonym obrazie…",video:"Opisz film do stworzenia…",music:"Opisz utwór (styl, nastrój) albo wpisz tekst piosenki…",text:"Co napisać, poprawić albo przetłumaczyć?"}[m.id]||"Napisz wiadomość… (Enter – wyślij, Shift+Enter – nowa linia)";
 }
 function addChatFiles(files){
   if(chatBusy){toast("Poczekaj na zakończenie wysyłania bieżącej wiadomości");return;}
   for(const file of files){
     const kind=chatFileKind(file);
     if(!kind){toast(`Nieobsługiwany typ pliku: ${file.name}`);continue;}
-    if(file.size>CHAT_FILE_MAX){toast(`${file.name}: maksymalny rozmiar to 8 MB`);continue;}
+    if(file.size>(kind==="media"?CHAT_FILE_MAX:8*1024*1024)){toast(`${file.name}: maksymalny rozmiar to ${kind==="media"?"64":"8"} MB`);continue;}
     const total=CHAT_FILES.reduce((n,x)=>n+x.file.size,0);
-    if(total+file.size>CHAT_FILES_TOTAL_MAX){toast("Łączny rozmiar załączników może wynosić maksymalnie 16 MB");break;}
+    if(total+file.size>CHAT_FILES_TOTAL_MAX){toast("Łączny rozmiar załączników może wynosić maksymalnie 128 MB");break;}
     CHAT_FILES.push({file,kind});
   }
   drawChatAttachments();
@@ -434,7 +466,7 @@ function addChatFiles(files){
 function drawChatAttachments(){
   const box=$("#chatAttachments"); if(!box)return;
   box.innerHTML=CHAT_FILES.length?`<div class="muted" style="margin-bottom:4px">Załączniki · obrazy oraz pliki tekstowe/kodu</div>`+
-    CHAT_FILES.map((x,i)=>`<span class="badge" style="display:inline-flex;align-items:center;gap:6px;margin:2px">${x.kind==="image"?"🖼":"📄"} ${esc(x.file.name)} · ${fmtB(x.file.size)} <button class="b2" style="padding:0 5px" aria-label="Usuń ${esc(x.file.name)}" onclick="removeChatFile(${i})">×</button></span>`).join(""):"";
+    CHAT_FILES.map((x,i)=>`<span class="badge" style="display:inline-flex;align-items:center;gap:6px;margin:2px">${x.kind==="image"?"🖼":x.kind==="media"?"🎞":"📄"} ${esc(x.file.name)} · ${fmtB(x.file.size)} <button class="b2" style="padding:0 5px" aria-label="Usuń ${esc(x.file.name)}" onclick="removeChatFile(${i})">×</button></span>`).join(""):"";
 }
 function removeChatFile(index){ CHAT_FILES.splice(index,1); drawChatAttachments(); }
 function saveOptions(sel){
@@ -507,6 +539,7 @@ async function chatRequestMessages(signal){
     let text=m.content||""; const images=[];
     for(const f of m.files||[]){
       const blob=await chatFileBlob(f.id,signal);
+      if(f.kind==="media"){ text+=`\n\n[Załącznik: ${f.name} – plik audio/wideo, ${fmtB(f.size)}]`; continue; }
       if(f.kind==="image"){
         images.push({type:"image_url",image_url:{url:`data:${f.mime||blob.type||"image/png"};base64,${base64Of(await blob.arrayBuffer())}`}});
       }else{
@@ -531,10 +564,20 @@ async function sendChat(){
     userMessage={role:"user",content:txt||"Przeanalizuj załączone pliki.",files:attachments};
     CHAT_FILES=[]; input.value=""; drawChatAttachments();
     CHAT.push(userMessage);
+    const mode=store.get("chatMode","chat");
+    if(["image","video","music"].includes(mode)){
+      // tryby twórcze: zadanie dla narzędzia roju o tym przeznaczeniu
+      const params={prompt:txt};
+      const img=attachments.find(a=>a.kind==="image")||attachments[0];
+      if(img){ params.file=img.id; params.image=img.id; }
+      const job=await api("/v1/swarm/tasks",{json:{purpose:mode,params,save_to:$("#chatSave").value||"",swarm:{strict:!!($("#chatStrict")&&$("#chatStrict").checked)}}});
+      CHAT.push({role:"assistant",toolJob:job.id}); drawChat();
+    } else {
     const msgs=await chatRequestMessages(chatAbort.signal);
+    if(mode==="text") msgs.unshift({role:"system",content:"Jesteś redaktorem i autorem tekstów. Piszesz, poprawiasz, skracasz, tłumaczysz i streszczasz teksty. Zachowuj język użytkownika (domyślnie polski), dbaj o poprawność i styl. Zwracaj gotowy tekst, bez zbędnych komentarzy."});
     const hasImage=CHAT.some(m=>m.role==="user"&&(m.files||[]).some(f=>f.kind==="image"));
     let model=$("#chatModel").value||"auto";
-    if(model==="auto"&&hasImage) model="swarm-vision";
+    if(model==="auto"&&(hasImage||mode==="multimodal")) model="swarm-vision";
     const t0=Date.now();
     let nodesSeen=new Set(), runModel="";
     const payload={model,messages:msgs,stream:true,swarm:{strict:!!($("#chatStrict")&&$("#chatStrict").checked)}};
@@ -561,6 +604,7 @@ async function sendChat(){
       }
     }
     ans.meta=`${[...nodesSeen].join(" → ")||"rój"} · ${runModel||model} · ${((Date.now()-t0)/1000).toFixed(1)} s${nodesSeen.size>1?" · przeniesione w trakcie, dokończone":""}`;
+    }
   }catch(e){
     if(ans){ ans.meta="⚠ "+(e.name==="AbortError"?"zatrzymano":e.message); if(!ans.content) ans.err=true; }
     else if(userMessage){ CHAT.push({role:"assistant",content:"",meta:"⚠ "+e.message,err:true}); }
@@ -687,6 +731,7 @@ function vModele(){
   $("#main").innerHTML = bannerHTML()+`
   <div class="card" id="mcBox" style="margin-bottom:14px;border-color:var(--acc)"></div>
   <div class="card" id="mfBox" style="margin-bottom:14px"></div>
+  <div class="card" style="margin-bottom:14px" id="hfBox"></div>
   <div class="card" style="margin-bottom:14px">
    <h3>Kategorie modeli</h3>
    <div id="modelCategories" class="tabs" style="flex-wrap:wrap"></div>
@@ -723,10 +768,26 @@ function drawModelFiles(){
   const holders=name=>nodes().filter(n=>{ const r=rep(n.id); return r&&alive(n.id)&&(r.modelFiles||[]).some(f=>f.name===name); });
   box.innerHTML=`<h3>Wszystkie modele w roju – także do obrazów, muzyki, wideo, YuE2 Studio</h3>
    <p class="muted small">Pliki i foldery z folderu „Modele” każdego urządzenia (GGUF, safetensors, ONNX, foldery modeli). Rój trzyma kopie na kilku urządzeniach i sam dociąga brakujący model – od innego urządzenia albo z internetu.</p>
-   <table><tr><th>Model</th><th>Rodzaj</th><th>Rozmiar</th><th>Jest na</th><th>Kopie</th></tr>${files.map(f=>{ const hs=holders(f.name); const want=f.name===em.name&&em.enabled?"wszystkie":f.name===mc.model&&mc.enabled?(st.modelCopies||2)+" (klaster)":(reps[f.name]||"—");
+   <table><tr><th>Model</th><th>Rodzaj</th><th>Rozmiar</th><th>Jest na</th><th>Kopie</th><th></th></tr>${files.map(f=>{ const hs=holders(f.name); const want=f.name===em.name&&em.enabled?"wszystkie":f.name===mc.model&&mc.enabled?(st.modelCopies||2)+" (klaster)":(reps[f.name]||"—");
      return `<tr><td>${esc(f.name)}${st.modelSources&&st.modelSources[f.name]?' <span class="small muted" title="znane źródło – można dociągnąć z internetu">🌐</span>':""}</td><td class="small">${{gguf:"GGUF",dir:"folder",file:"plik"}[f.kind]||f.kind}</td><td class="small">${fmtB(f.size)}</td>
      <td>${hs.map(n=>`<span class="badge ok">${esc(n.name)}</span>`).join(" ")}</td>
-     <td><select onchange="setReplicas('${esc(f.name)}',+this.value)" style="width:auto">${[0,1,2,3,5].map(v=>`<option value="${v}" ${(reps[f.name]||0)===v?"selected":""}>${v?v+" kop.":"auto"}</option>`).join("")}</select> <span class="small muted">${esc(String(want))}</span></td></tr>`; }).join("")||'<tr><td class="muted">Brak modeli</td></tr>'}</table>`;
+     <td><select onchange="setReplicas('${esc(f.name)}',+this.value)" style="width:auto">${[0,1,2,3,5].map(v=>`<option value="${v}" ${(reps[f.name]||0)===v?"selected":""}>${v?v+" kop.":"auto"}</option>`).join("")}</select> <span class="small muted">${esc(String(want))}</span></td>
+     <td>${can("operator")?`<button class="b2" style="padding:3px 9px" title="Usuń model" onclick="modelDelDialog('${esc(f.name)}')">🗑</button>`:""}</td></tr>`; }).join("")||'<tr><td class="muted">Brak modeli</td></tr>'}</table>`;
+}
+function modelDelDialog(name){
+  const st=S.state.settings, hs=nodes().filter(n=>{ const r=rep(n.id); return r&&alive(n.id)&&(r.modelFiles||[]).some(f=>f.name===name); });
+  const f=allModelFiles().find(x=>x.name===name)||{};
+  const warn=[]; if(st.modelCluster&&st.modelCluster.enabled&&st.modelCluster.model===name) warn.push("to model klastra – klaster modelu zostanie wyłączony");
+  if(st.emergencyModel&&st.emergencyModel.enabled&&st.emergencyModel.name===name) warn.push("to model awaryjny – zostanie wyłączony");
+  if((st.modelReplicas||{})[name]) warn.push("rój trzyma kopie tego modelu – usunięcie z jednego urządzenia może zostać uzupełnione");
+  modal(`<h3>Usuń model „${esc(name)}”</h3><p class="small muted">${fmtB(f.size||0)} na każdym urządzeniu · jest na: ${hs.map(n=>esc(n.name)).join(", ")||"—"}</p>
+   ${warn.map(w=>`<div class="banner warn" style="margin:6px 0"><div class="dot"></div><div class="small">${esc(w)}</div></div>`).join("")}
+   <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${hs.map(n=>`<button class="b2" onclick="modelDel('${esc(name)}','${n.id}')">Usuń z: ${esc(n.name)}</button>`).join("")}</div>
+   <div style="display:flex;gap:8px;margin-top:12px"><button class="b" style="background:var(--err)" onclick="modelDel('${esc(name)}','')">Usuń ze wszystkich urządzeń</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
+}
+async function modelDel(name,node){
+  if(!node && !confirm("Usunąć „"+name+"” ze wszystkich urządzeń roju? Pliki zostaną skasowane z dysków.")) return;
+  try{ const r=await api("/api/models/delete",{json:{name,node}}); closeModal(); toast(r.failed&&r.failed.length?"Częściowo: "+r.failed.join("; "):"Usunięto ("+fmtB(r.freed||0)+" zwolnione)"); refresh(); }catch(e){ toast(e.message); }
 }
 async function setReplicas(name,v){ await saveSettings(st=>{ st.modelReplicas=st.modelReplicas||{}; if(v>0) st.modelReplicas[name]=v; else delete st.modelReplicas[name]; }); toast(v?"Rój zrobi "+v+" kopie modelu":"Kopie automatyczne"); }
 const MODEL_CATEGORIES=[
@@ -734,8 +795,20 @@ const MODEL_CATEGORIES=[
  {id:"image",name:"Tworzenie i edycja obrazów",hint:"Generowanie i edycja obrazów"},
  {id:"text",name:"Tworzenie i edycja tekstów",hint:"Pisanie, tłumaczenie i redakcja"},
  {id:"video",name:"Tworzenie i edycja wideo",hint:"Generowanie i przetwarzanie filmów"},
- {id:"music",name:"Tworzenie i edycja muzyki",hint:"Generowanie i edycja utworów"}
+ {id:"music",name:"Tworzenie i edycja muzyki",hint:"Generowanie i edycja utworów"},
+ {id:"multimodal",name:"Modele multimodalne",hint:"Rozumieją naraz kilka rodzajów danych – tekst, obraz, dźwięk, wideo, dokumenty"}
 ];
+const MM_KINDS=[
+ {id:"image-text-to-text",name:"Obraz + tekst → tekst",re:/(-vl|vl-|vision|llava|gemma-?3|smolvlm|internvl|pixtral|minicpm-v|moondream|mistral-small-3\.1)/},
+ {id:"video-text-to-text",name:"Wideo + tekst → tekst",re:/(video-?llava|smolvlm2|llava-?video|videochat)/},
+ {id:"audio-text-to-text",name:"Dźwięk + tekst → tekst",re:/(audio|whisper.*chat|qwen2-?audio|ultravox|voxtral)/},
+ {id:"any-to-any",name:"Dowolne → dowolne (omni)",re:/(omni|any-?to-?any|janus)/},
+ {id:"visual-question-answering",name:"Pytania o obraz",re:/(vqa|blip)/},
+ {id:"document-question-answering",name:"Pytania o dokument",re:/(docvqa|layoutlm|donut|docowl)/},
+ {id:"visual-document-retrieval",name:"Wyszukiwanie w dokumentach (obrazy stron)",re:/(colpali|colqwen|visrag)/}
+];
+let mmKind="";
+function mmKindOf(n){ n=n.toLowerCase(); for(const k of MM_KINDS.slice(1)) if(k.re.test(n)) return k.id; return MM_KINDS[0].re.test(n)?"image-text-to-text":""; }
 const MODEL_CATALOG=[
  {category:"chat",name:"Llama 3.2 3B Instruct",size:2.1*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_K_M.gguf"},
  {category:"chat",name:"Qwen2.5 7B Instruct",size:4.7*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf"},
@@ -747,11 +820,16 @@ const MODEL_CATALOG=[
  {category:"text",name:"Llama 3.1 8B Instruct",size:5.1*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf"},
  {category:"video",name:"Wan2.1 I2V 14B",size:29*1024*1024*1024,provider:"Hugging Face",downloadable:false,url:"https://huggingface.co/Wan-AI/Wan2.1-I2V-14B-720P"},
  {category:"video",name:"Wan2.1 T2V 1.3B",size:6*1024*1024*1024,provider:"Hugging Face",downloadable:false,url:"https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B"},
+ {category:"multimodal",kind:"image-text-to-text",name:"Gemma 3 4B (obraz + tekst)",size:3.2*1024*1024*1024,provider:"Hugging Face · ggml-org",downloadable:false,url:"https://huggingface.co/ggml-org/gemma-3-4b-it-GGUF"},
+ {category:"multimodal",kind:"image-text-to-text",name:"Qwen2.5-VL 7B",size:5.5*1024*1024*1024,provider:"Hugging Face · ggml-org",downloadable:false,url:"https://huggingface.co/ggml-org/Qwen2.5-VL-7B-Instruct-GGUF"},
+ {category:"multimodal",kind:"video-text-to-text",name:"SmolVLM2 2.2B (obraz, wideo)",size:1.9*1024*1024*1024,provider:"Hugging Face · ggml-org",downloadable:false,url:"https://huggingface.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF"},
+ {category:"multimodal",kind:"any-to-any",name:"Qwen2.5-Omni 3B (tekst, obraz, dźwięk)",size:3.0*1024*1024*1024,provider:"Hugging Face · ggml-org",downloadable:false,url:"https://huggingface.co/ggml-org/Qwen2.5-Omni-3B-GGUF"},
  {category:"music",name:"ACE-Step v1 3.5B",size:7*1024*1024*1024,provider:"Hugging Face",downloadable:false,url:"https://huggingface.co/ACE-Step/ACE-Step-v1-3.5B"}
 ];
 let modelCategory="chat";
 function modelCategoryOf(f){
  const n=(f.name||"").toLowerCase();
+ if(mmKindOf(n) || nodes().some(x=>{ const r=rep(x.id); return r&&(r.models||[]).some(m=>m.vision&&m.name===f.name); })) return "multimodal";
  if(/(ace.?step|music|audio.?gen|stable.?audio|yue)/.test(n)) return "music";
  if(/(wan2|\bwan\b|video|sora|hunyuan.*video)/.test(n)) return "video";
  if(/\b(sd|sdxl|stable.?diffusion|flux|diffusion|controlnet|image|upscale)\b/.test(n)||/\.(safetensors|ckpt|pth)$/i.test(n)) return "image";
@@ -776,6 +854,7 @@ function drawModelCategories(){
  const cat=MODEL_CATEGORIES.find(c=>c.id===modelCategory)||MODEL_CATEGORIES[0];
  const local=allModelFiles().filter(f=>{
    const category=modelCategoryOf(f);
+   if(modelCategory==="multimodal" && mmKind) return category==="multimodal" && (mmKindOf(f.name)||"image-text-to-text")===mmKind;
    return category===modelCategory || (modelCategory==="text" && category==="chat");
  });
  const capacity=clusterCapacity();
@@ -785,7 +864,8 @@ function drawModelCategories(){
       const hs=nodes().filter(n=>{const r=rep(n.id);return r&&alive(n.id)&&(r.modelFiles||[]).some(x=>x.name===f.name)});
       return `<tr><td>${esc(f.name)}</td><td>${fmtB(f.size)}</td><td>${hs.map(n=>`<span class="badge ok">${esc(n.name)}</span>`).join(" ")||"—"}</td></tr>`;
     }).join("")}</table>`:`<div class="muted small">Brak modeli lokalnych w tej kategorii.</div>`}</div>
-    <div><h3>Proponowane ze źródeł AI</h3>${MODEL_CATALOG.filter(m=>m.category===modelCategory).map(m=>{
+    <div>${modelCategory==="multimodal"?`<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px"><button class="${mmKind?"b2":"b"}" style="padding:3px 9px" onclick="mmKind='';drawModelCategories()">wszystkie</button>${MM_KINDS.map(k=>`<button class="${mmKind===k.id?"b":"b2"}" style="padding:3px 9px" onclick="mmKind='${k.id}';drawModelCategories()">${esc(k.name)}</button>`).join("")}</div>`:""}
+     <h3>Proponowane ze źródeł AI</h3>${MODEL_CATALOG.filter(m=>m.category===modelCategory&&(!mmKind||modelCategory!=="multimodal"||m.kind===mmKind)).map(m=>{
       const rs=recommendationStatus(m,capacity);
       const downloadLabel=rs.ok?"Pobierz":"Pobierz mimo to";
       const downloadName=m.name+(m.category==="chat"||m.category==="text"?".gguf":".safetensors");
@@ -794,7 +874,7 @@ function drawModelCategories(){
        <div class="small muted" style="margin-top:4px">Wielkość: ${fmtB(m.size)} · <span style="color:${rs.style==="ok"?"var(--ok)":"var(--warn)"}">${esc(rs.label)}</span></div>
        ${m.downloadable
          ? `<button class="b2" style="margin-top:8px" onclick="proposeModelDownload('${encodeURIComponent(m.url)}','${encodeURIComponent(downloadName)}')">${downloadLabel}</button>`
-         : `<a class="b2" style="display:inline-block;text-decoration:none;margin-top:8px" href="${esc(m.url)}" target="_blank" rel="noopener" title="Model składa się z wielu plików; otwieram repozytorium źródłowe.">${downloadLabel}</a> <span class="small muted">Repozytorium wieloplikowe</span>`}
+         : `<button class="b2" style="margin-top:8px" onclick="hfFiles('${esc(m.url.replace("https://huggingface.co/",""))}')">Wybierz pliki…</button> <span class="small muted">${m.kind?esc((MM_KINDS.find(k=>k.id===m.kind)||{}).name||""):"repozytorium wieloplikowe"}</span>`}
        <a class="small" style="margin-left:8px;color:var(--acc2)" href="${esc(m.url)}" target="_blank" rel="noopener">Strona modelu ↗</a>
       </div>`;
     }).join("")}</div>
@@ -809,8 +889,82 @@ async function proposeModelDownload(url,name){
     $("#dlList")?.scrollIntoView({behavior:"smooth",block:"center"});
   }catch(e){ toast(e.message); }
 }
+// ---------- Hugging Face: wszystkie modele, kategorie, wyszukiwanie ----------
+const HF_GROUPS=[
+ {name:"Modele multimodalne",tags:[["image-text-to-text","Obraz + tekst → tekst"],["video-text-to-text","Wideo + tekst → tekst"],["audio-text-to-text","Dźwięk + tekst → tekst"],["any-to-any","Dowolne → dowolne"],["visual-question-answering","Pytania o obraz"],["document-question-answering","Pytania o dokument"],["visual-document-retrieval","Wyszukiwanie w dokumentach"]]},
+ {name:"Przetwarzanie języka",tags:[["text-generation","Generowanie tekstu (czat)"],["translation","Tłumaczenie"],["summarization","Streszczanie"],["question-answering","Odpowiadanie na pytania"],["text-classification","Klasyfikacja tekstu"],["token-classification","Rozpoznawanie słów (NER)"],["zero-shot-classification","Klasyfikacja bez przykładów"],["fill-mask","Uzupełnianie luk"],["sentence-similarity","Podobieństwo zdań"],["feature-extraction","Embeddingi (wektory)"],["text-ranking","Ranking tekstów"],["table-question-answering","Pytania o tabele"]]},
+ {name:"Obraz i wideo",tags:[["text-to-image","Tekst → obraz"],["image-to-image","Obraz → obraz (edycja)"],["text-to-video","Tekst → wideo"],["image-to-video","Obraz → wideo"],["video-to-video","Wideo → wideo"],["image-to-text","Obraz → tekst (opis)"],["unconditional-image-generation","Generowanie obrazów bez opisu"],["image-classification","Klasyfikacja obrazów"],["object-detection","Wykrywanie obiektów"],["image-segmentation","Segmentacja obrazu"],["depth-estimation","Szacowanie głębi"],["mask-generation","Generowanie masek"],["zero-shot-image-classification","Klasyfikacja obrazów bez przykładów"],["zero-shot-object-detection","Wykrywanie obiektów bez przykładów"],["image-feature-extraction","Cechy obrazu"],["keypoint-detection","Punkty charakterystyczne"],["video-classification","Klasyfikacja wideo"],["text-to-3d","Tekst → 3D"],["image-to-3d","Obraz → 3D"]]},
+ {name:"Dźwięk i muzyka",tags:[["text-to-audio","Tekst → dźwięk / muzyka"],["text-to-speech","Tekst → mowa"],["automatic-speech-recognition","Rozpoznawanie mowy"],["audio-to-audio","Dźwięk → dźwięk"],["audio-classification","Klasyfikacja dźwięku"],["voice-activity-detection","Wykrywanie mowy"]]},
+ {name:"Dane tabelaryczne",tags:[["tabular-classification","Klasyfikacja tabel"],["tabular-regression","Regresja"],["time-series-forecasting","Prognozowanie szeregów czasowych"]]},
+ {name:"Inne",tags:[["reinforcement-learning","Uczenie ze wzmocnieniem"],["robotics","Robotyka"],["graph-ml","Grafy"]]}
+];
+const HF_TAG_PL=Object.fromEntries(HF_GROUPS.flatMap(g=>g.tags));
+let HF={tag:"text-generation",results:null,busy:false};
+function drawHF(){
+  const box=$("#hfBox"); if(!box) return;
+  const f=HF.f||{search:"",sort:"trending",library:"gguf",language:"",license:"",author:"",uncensored:false};
+  HF.f=f;
+  box.innerHTML=`<h3>Hugging Face – wszystkie modele</h3>
+   <p class="muted small">Przeglądaj i wyszukuj modele z Hugging Face według kategorii. Pobrane trafiają do folderu „Modele” wybranego urządzenia (całe repozytorium – do własnego podfolderu).</p>
+   ${HF_GROUPS.map(g=>`<div class="small muted" style="margin-top:8px">${esc(g.name)}</div><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:3px">${g.tags.map(([t,n])=>`<button class="${HF.tag===t?"b":"b2"}" style="padding:3px 9px;font-size:12px" onclick="HF.tag='${t}';hfSearch()">${esc(n)}</button>`).join("")}</div>`).join("")}
+   <div class="row" style="margin-top:12px">
+    <div style="flex:3"><label>Szukaj (nazwa modelu lub autora)</label><input id="hf_q" value="${esc(f.search)}" placeholder="np. qwen, llama 3, bielik…" onkeydown="if(event.key==='Enter')hfSearch()"></div>
+    <div><label>Sortuj</label><select id="hf_sort">${[["trending","Popularne teraz"],["downloads","Najczęściej pobierane"],["likes","Najbardziej lubiane"],["lastModified","Ostatnio zmienione"],["createdAt","Najnowsze"]].map(([v,n])=>`<option value="${v}" ${f.sort===v?"selected":""}>${n}</option>`).join("")}</select></div>
+    <div><label>Format / biblioteka</label><select id="hf_lib">${[["","dowolny"],["gguf","GGUF (llama.cpp – działa w roju)"],["transformers","Transformers"],["diffusers","Diffusers"],["safetensors","Safetensors"],["onnx","ONNX"],["mlx","MLX (Apple)"],["sentence-transformers","Sentence Transformers"],["pytorch","PyTorch"]].map(([v,n])=>`<option value="${v}" ${f.library===v?"selected":""}>${n}</option>`).join("")}</select></div>
+   </div>
+   <div class="row">
+    <div><label>Język</label><select id="hf_lang">${[["","dowolny"],["pl","polski"],["en","angielski"],["de","niemiecki"],["uk","ukraiński"],["multilingual","wielojęzyczne"]].map(([v,n])=>`<option value="${v}" ${f.language===v?"selected":""}>${n}</option>`).join("")}</select></div>
+    <div><label>Licencja</label><select id="hf_lic">${[["","dowolna"],["apache-2.0","Apache 2.0"],["mit","MIT"],["llama3.1","Llama 3.1"],["llama3.2","Llama 3.2"],["gemma","Gemma"],["cc-by-4.0","CC BY 4.0"],["cc-by-nc-4.0","CC BY-NC 4.0 (niekomercyjna)"],["openrail","OpenRAIL"],["other","inna"]].map(([v,n])=>`<option value="${v}" ${f.license===v?"selected":""}>${n}</option>`).join("")}</select></div>
+    <div><label>Autor / organizacja</label><input id="hf_author" value="${esc(f.author)}" placeholder="np. bartowski, ggml-org, speakleash"></div>
+   </div>
+   <label class="check"><input type="checkbox" id="hf_unc" ${f.uncensored?"checked":""}> Tylko modele nieocenzurowane (uncensored / abliterated)</label>
+   <div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button class="b" onclick="hfSearch()">🔎 Szukaj w kategorii: ${esc(HF_TAG_PL[HF.tag]||HF.tag)}</button>
+    ${can("admin")?`<button class="b2" onclick="hfTokenDialog()">Token Hugging Face…</button>`:""}<span class="small muted" id="hfInfo"></span></div>
+   <div id="hfRes" style="margin-top:10px"></div>`;
+  drawHFResults();
+}
+function drawHFResults(){
+  const box=$("#hfRes"); if(!box) return;
+  if(HF.busy){ box.innerHTML=`<div class="muted small">Szukam na Hugging Face…</div>`; return; }
+  if(!HF.results){ box.innerHTML=`<div class="muted small">Wybierz kategorię albo wpisz nazwę i naciśnij „Szukaj”.</div>`; return; }
+  if(!HF.results.length){ box.innerHTML=`<div class="muted small">Nic nie znaleziono – zmień filtry (np. format „dowolny”).</div>`; return; }
+  box.innerHTML=`<table><tr><th>Model</th><th>Kategoria</th><th>Pobrania</th><th>❤</th><th></th></tr>${HF.results.map(m=>`<tr>
+   <td><b>${esc(m.id)}</b> ${m.gguf?'<span class="badge ok">GGUF</span>':""}${m.uncensored?' <span class="badge warn">nieocenzurowany</span>':""}${m.gated?' <span class="badge err" title="trzeba zaakceptować licencję na stronie modelu i dodać token">licencja</span>':""}<div class="small muted">${esc(m.library||"")} · zmieniony ${fmtT(m.updated)}</div></td>
+   <td class="small">${esc(HF_TAG_PL[m.pipeline]||m.pipeline||"—")}</td><td class="small">${Number(m.downloads||0).toLocaleString("pl-PL")}</td><td class="small">${m.likes||0}</td>
+   <td style="white-space:nowrap">${can("operator")?`<button class="b2" onclick="hfFiles('${esc(m.id)}')">Pliki / pobierz</button>`:""} <a class="small" href="https://huggingface.co/${esc(m.id)}" target="_blank" rel="noopener">strona ↗</a></td></tr>`).join("")}</table>`;
+}
+async function hfSearch(){
+  const f=HF.f; f.search=$("#hf_q").value.trim(); f.sort=$("#hf_sort").value; f.library=$("#hf_lib").value; f.language=$("#hf_lang").value; f.license=$("#hf_lic").value; f.author=$("#hf_author").value.trim(); f.uncensored=$("#hf_unc").checked;
+  const p=new URLSearchParams({pipeline_tag:HF.tag,sort:f.sort,limit:"50"});
+  if(f.search) p.set("search",f.search); if(f.library) p.set("library",f.library); if(f.language) p.set("language",f.language);
+  if(f.license) p.set("license",f.license); if(f.author) p.set("author",f.author); if(f.uncensored) p.set("uncensored","1");
+  HF.busy=true; drawHF();
+  try{ HF.results=await api("/api/hf/models?"+p.toString()); }catch(e){ HF.results=null; toast(e.message); }
+  HF.busy=false; drawHF();
+}
+async function hfFiles(repo){
+  modal(`<h3>${esc(repo)}</h3><div class="muted small">Wczytywanie listy plików…</div>`);
+  let d; try{ d=await api("/api/hf/files?repo="+encodeURIComponent(repo)); }catch(e){ modal(`<h3>${esc(repo)}</h3><p style="color:var(--err)">${esc(e.message)}</p><button class="b2" onclick="closeModal()">Zamknij</button>`); return; }
+  const files=d.files||[], gg=files.filter(f=>/\.gguf$/i.test(f.path)), mm=gg.filter(f=>/mmproj/i.test(f.path));
+  const devs=nodes().filter(n=>alive(n.id));
+  modal(`<h3>${esc(repo)}</h3><p class="small muted">${files.length} plików · razem ${fmtB(d.total||0)}${gg.length?" · dla roju wybierz jeden wariant GGUF (np. Q4_K_M)":""}${mm.length?" · model multimodalny: zaznacz też plik mmproj":""}</p>
+   <div style="max-height:45vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px">${files.map((f,i)=>`<label class="check small" style="margin:2px 0"><input type="checkbox" class="hfsel" value="${esc(f.path)}" ${gg.length&&(/q4_k_m/i.test(f.path)||/mmproj.*f16/i.test(f.path))&&!/0000[2-9]-of/.test(f.path)?"checked":""}> ${esc(f.path)} <span class="muted">· ${fmtB(f.size)}</span></label>`).join("")}</div>
+   <div class="row" style="margin-top:10px"><div><label>Pobierz na urządzenie</label><select id="hfNode">${devs.map(n=>`<option value="${n.id}" ${n.id===S.self?"selected":""}>${esc(n.name)} (wolne RAM: ${fmtB((rep(n.id)||{}).ramBudget||0)})</option>`).join("")}</select></div></div>
+   <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button class="b" onclick="hfDownload('${esc(repo)}',false)">Pobierz zaznaczone</button><button class="b2" onclick="hfDownload('${esc(repo)}',true)">Pobierz całe repozytorium (${fmtB(d.total||0)})</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
+}
+async function hfDownload(repo,all){
+  const files=all?[]:[...document.querySelectorAll(".hfsel:checked")].map(x=>x.value);
+  if(!all&&!files.length){ toast("Zaznacz pliki"); return; }
+  try{ const r=await api("/api/hf/download",{json:{repo,files,node:$("#hfNode").value}}); closeModal();
+    toast(r.errors&&r.errors.length?"Część plików nie ruszyła: "+r.errors[0]:"Pobieranie ruszyło: "+r.started+" plik."); }catch(e){ toast(e.message); }
+}
+function hfTokenDialog(){
+  modal(`<h3>Token Hugging Face</h3><p class="small">Potrzebny tylko do modeli, które wymagają akceptacji licencji (np. Llama, Gemma). Utwórz token typu „Read” w ustawieniach konta Hugging Face i zaakceptuj licencję na stronie modelu.</p>
+   <input id="hfTok" type="password" value="${esc(S.state.settings.hfToken||"")}" placeholder="hf_…"><div style="display:flex;gap:8px;margin-top:10px"><button class="b" onclick="saveSettings(st=>{st.hfToken=$('#hfTok').value.trim()}).then(()=>{closeModal();toast('Zapisano')})">Zapisz</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
+}
 function updModels(){
   drawModelFiles();
+  if($("#hfBox")&&!$("#hfBox").innerHTML) drawHF();
   drawModelCategories();
   const box=$("#modelMatrix"); if(!box) return;
   const ns=nodes(); const names=new Set(); for(const n of ns){ const r=rep(n.id); if(r) (r.models||[]).forEach(m=>names.add(m.name)); }
@@ -875,6 +1029,37 @@ async function manage(id,action){
   if(msg && !confirm(msg)) return;
   try{ await api(`/api/node/${id}/local/manage`,{json:{action}}); toast({restart:"Uruchamianie ponowne…",quit:"Zamykanie aplikacji…",pause:"Praca wstrzymana",resume:"Praca wznowiona"}[action]); setTimeout(()=>{ if(DEV_OPEN===id && action!=="quit") editDevice(id); },1500); }catch(e){ toast(e.message); }
 }
+function leaveDialog(id){
+  id=id||S.self; const me=id===S.self;
+  modal(`<h3>Odłączyć ${me?"to urządzenie":"„"+esc(nodeName(id))+"”"} od roju?</h3>
+   <p class="small">Urządzenie przestanie należeć do roju „${esc(S.state.settings.clusterName||"")}”. ${id===S.info.leaderId?"Jest koordynatorem – najpierw przekaże tę rolę innemu urządzeniu. ":""}Modele i pliki na nim zostają.</p>
+   <p><b>Co potem?</b></p>
+   <div style="display:flex;flex-direction:column;gap:8px">
+    <button class="b2" style="text-align:left" onclick="leaveGo('${id}','continue')">▶ <b>Działaj dalej</b> – jako osobny, nowy rój (tylko to urządzenie)</button>
+    <button class="b2" style="text-align:left" onclick="leaveGo('${id}','quit')">⏹ <b>Zakończ działanie</b> – zamknij aplikację; przy następnym uruchomieniu pojawi się kreator</button>
+    <button class="b2" onclick="closeModal()">Anuluj</button></div>`);
+}
+async function leaveGo(id,then){
+  const path = id===S.self ? "/api/local/leave" : `/api/node/${id}/local/leave`;
+  try{ await api(path,{json:{then}}); closeModal();
+    if(id===S.self){ $("#main").innerHTML=`<div class="card" style="max-width:560px;margin:40px auto"><h3>${then==="continue"?"Odłączono – uruchamiam jako osobny rój…":"Odłączono od roju. Aplikacja się zamyka."}</h3><p class="muted small">${then==="continue"?"Panel odświeży się za chwilę.":"Możesz zamknąć to okno."}</p></div>`; if(then==="continue") setTimeout(()=>location.reload(),6000); }
+    else { toast("Urządzenie odłączone"); refresh(); }
+  }catch(e){ toast(e.message); }
+}
+// działania zlecone z menu aplikacji (Android / zasobnik Windows / skrót Linux): #update=self, #update=all, #leave
+async function hashAction(){
+  const h=location.hash.slice(1).split("&")[0]; if(!h||!S) return;
+  if(!["update=self","update=all","leave"].includes(h)) return;
+  history.replaceState(null,"",location.pathname);
+  if(h==="leave"){ leaveDialog(S.self); return; }
+  TAB="urzadzenia"; buildNav(); render(true);
+  try{
+    await api("/api/updates",{json:{action:"check"}}); await refresh();
+    if(h==="update=self"){ const r=rep(S.self); if(!(r&&r.update&&r.update.available)){ toast("To urządzenie ma najnowszą wersję"); return; } await api("/api/local/update",{json:{}}); toast("Aktualizacja tego urządzenia ruszyła"); }
+    else { await updAct("all"); }
+  }catch(e){ toast(e.message); }
+}
+window.addEventListener("hashchange",()=>hashAction());
 async function nodeAct(id,action){
   try{ await api("/api/nodes/"+id,{json:{action}}); toast({lead:"Przekazano rolę koordynatora",wol:"Wysłano sygnał wybudzenia"}[action]); refresh(); }catch(e){ toast(e.message); }
 }
@@ -957,6 +1142,7 @@ async function editDevice(id){
     <button class="b2" onclick="manage('${id}','quit')">⏹ Zamknij aplikację</button>
     <button class="b2" onclick="showDevLog('${id}')">📜 Dziennik</button>
     ${isLeader?"":`<button class="b2" onclick="nodeAct('${id}','lead')">👑 Uczyń koordynatorem</button>`}
+    <button class="b2" onclick="leaveDialog('${id}')">⛓ Odłącz od roju…</button>
    </div>
    <div class="grid" style="margin-top:10px">
     <div><h3>Ogólne i foldery</h3>
@@ -1112,7 +1298,6 @@ const SVC_CATALOG = {
   "Tunel Cloudflare": {name:"Tunel Cloudflare",kind:"native",command:"cloudflared",args:["tunnel","--no-autoupdate","run","--token","WKLEJ_TOKEN"],note:"Dostęp z internetu bez przekierowania portów"},
   "Własny program": {name:"Mój program",kind:"native",command:"moj-program",args:[],webPort:0,note:""}
 };
-let SVC_EDIT=null;
 function vUslugi(){
   $("#main").innerHTML = bannerHTML()+`
   <div class="card"><div class="row"><h3 style="flex:3;margin:0">Usługi roju</h3><div style="flex:0 0 auto"><select id="svcCat" style="width:auto">${Object.keys(SVC_CATALOG).map(k=>`<option>${esc(k)}</option>`).join("")}</select> <button class="b" id="svcAdd">+ Dodaj</button></div></div>

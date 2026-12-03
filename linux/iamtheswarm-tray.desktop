@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=I am THE SWARM – ikona w zasobniku
+Comment=Stan roju po najechaniu kursorem, powiadomienia o zdarzeniach
+Exec=/usr/bin/iamtheswarm-tray
+Icon=iamtheswarm
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+X-KDE-autostart-after=panel

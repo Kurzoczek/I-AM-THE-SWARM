@@ -23,7 +23,7 @@ android {
         minSdk = 29          // Android 10+ (WifiLock niskich opóźnień, stan termiczny)
         targetSdk = 35
         versionCode = (System.getenv("SWARM_VERSION_CODE") ?: "2").toInt()
-        versionName = System.getenv("SWARM_VERSION_NAME") ?: "0.5.2"
+        versionName = System.getenv("SWARM_VERSION_NAME") ?: "0.6.0"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 

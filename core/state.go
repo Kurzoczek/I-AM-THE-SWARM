@@ -93,6 +93,7 @@ type Settings struct {
 	TransportRPC      string              `json:"transportRpc"`    // tls | plain – dzielenie modelu (llama.cpp RPC)
 	LocalAccess       string              `json:"localAccess"`     // "" = panel na urządzeniu bez logowania | login
 	UpdateChannel     string              `json:"updateChannel"`   // beta | stable
+	HFToken           string              `json:"hfToken"`         // token Hugging Face (modele z akceptacją licencji)
 	UpdateAuto        string              `json:"updateAuto"`      // notify | install
 	ModelPurposes     map[string][]string `json:"modelPurposes"`   // model → chat/code/vision/embedding (ręcznie)
 	APIOpenLAN        bool                `json:"apiOpenLan"`      // API AI bez klucza z sieci domowej

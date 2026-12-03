@@ -9,7 +9,6 @@ package main
 // Zapytania idą przez rój: wybór urządzenia, modele zapasowe, przenoszenie pracy.
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -640,8 +639,6 @@ func (a *App) handleOllamaEmbeddingsOld(w http.ResponseWriter, r *http.Request) 
 	}
 	writeJSON(w, 200, map[string]any{"embedding": vecs[0]})
 }
-
-var _ = bufio.NewReader
 
 // ---------- polityka: tylko pełny model / czas czekania ----------
 

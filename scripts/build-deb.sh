@@ -14,6 +14,9 @@ if [ -n "$LLAMA" ] && [ -f "$LLAMA/llama-server" ]; then
   chmod 755 "$PKG/usr/lib/iamtheswarm/llama/"llama-* "$PKG/usr/lib/iamtheswarm/llama/"rpc-server 2>/dev/null || true
 fi
 install -m755 "$ROOT/linux/iamtheswarm" "$PKG/usr/bin/iamtheswarm"
+install -m755 "$ROOT/linux/iamtheswarm-tray" "$PKG/usr/bin/iamtheswarm-tray"
+mkdir -p "$PKG/etc/xdg/autostart"
+install -m644 "$ROOT/linux/iamtheswarm-tray.desktop" "$PKG/etc/xdg/autostart/"
 install -m644 "$ROOT/linux/iamtheswarm.desktop" "$PKG/usr/share/applications/"
 install -m644 "$ROOT/linux/iamtheswarm.service" "$PKG/usr/lib/systemd/user/"
 install -m644 "$ROOT/linux/iamtheswarm-update.path" "$ROOT/linux/iamtheswarm-update.service" "$PKG/usr/lib/systemd/system/"
@@ -26,7 +29,8 @@ Architecture: ${ARCH}
 Maintainer: I am THE SWARM
 Section: net
 Priority: optional
-Recommends: llama.cpp
+Recommends: python3-pyqt6
+Suggests: llama.cpp
 Description: I am THE SWARM – klaster obliczeniowy z Twoich urządzeń
  Łączy komputery i telefony w sieci Wi-Fi w jeden rój: rozdziela zadania
  (czat LLM, ACE-Step i inne narzędzia), przenosi pracę przy awarii urządzenia.

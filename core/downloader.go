@@ -38,6 +38,7 @@ type Downloader struct {
 	mu      sync.Mutex
 	m       map[string]*DownloadInfo
 	onModel func(name, url string)
+	hfToken func() string
 }
 
 func newDownloader(cfg *Config, be *Backend) *Downloader {
@@ -127,13 +128,18 @@ func (d *Downloader) Start(rawURL, dir, name string) (*DownloadInfo, error) {
 	if name == "" {
 		name = path.Base(u.Path)
 	}
-	name = safeName(name)
+	// nazwa może zawierać podfoldery (całe repozytorium modelu): każdy człon osobno oczyszczony
+	parts := strings.Split(strings.ReplaceAll(name, "\\", "/"), "/")
+	for i, p := range parts {
+		parts[i] = safeName(p)
+	}
+	name = filepath.Join(parts...)
 	cfg := d.cfg.Snapshot()
 	base := cfg.Dirs.Downloads
 	if dir == "models" {
 		base = cfg.Dirs.Models
 	}
-	os.MkdirAll(base, 0o755)
+	os.MkdirAll(filepath.Dir(filepath.Join(base, name)), 0o755)
 	info := &DownloadInfo{ID: newID(), URL: u.String(), Name: name, Dir: dir, Path: filepath.Join(base, name),
 		Status: "pobieranie", Started: time.Now(), cancel: make(chan struct{})}
 	d.mu.Lock()
@@ -195,6 +201,11 @@ func (d *Downloader) once(info *DownloadInfo, part string) error {
 		have = st.Size()
 	}
 	req, _ := http.NewRequest("GET", info.URL, nil)
+	if d.hfToken != nil && strings.HasSuffix(req.URL.Host, "huggingface.co") {
+		if t := d.hfToken(); t != "" {
+			req.Header.Set("Authorization", "Bearer "+t) // modele wymagające akceptacji licencji
+		}
+	}
 	if have > 0 {
 		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", have))
 	}

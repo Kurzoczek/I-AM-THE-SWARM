@@ -233,7 +233,6 @@ func (a *App) startUpdateRun(tag string, ids []string, by string) {
 
 func (a *App) stepUpdateRun() {
 	var run UpdateRun
-	var target RelAsset
 	a.cl.View(func(s *State) { run = s.UpdateRun })
 	if !run.Active {
 		return
@@ -241,7 +240,6 @@ func (a *App) stepUpdateRun() {
 	reports := a.cl.Reports()
 	if run.Current != "" {
 		r := reports[run.Current]
-		_ = target
 		upToDate := r != nil && time.Since(r.ReceivedAt) < 20*time.Second && r.Update.Available == "" && r.Update.State == "" && time.Since(run.Started) > 15*time.Second
 		failed := (r != nil && r.Update.State == "error") || time.Since(run.Started) > 15*time.Minute
 		if !upToDate && !failed {

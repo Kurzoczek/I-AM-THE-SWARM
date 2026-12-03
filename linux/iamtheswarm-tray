@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""I am THE SWARM – ikona w zasobniku (KDE, GNOME z rozszerzeniem, XFCE…).
+
+Po najechaniu kursorem: stan roju, zadania, obciążenie tego komputera.
+Dymki: ważne zdarzenia (nowe urządzenie, prośba o dołączenie, aktualizacja, gotowe zadanie).
+Menu: panel, aktualizacje, odłączenie od roju, zatrzymanie.
+"""
+import json
+import subprocess
+import sys
+import urllib.parse
+import urllib.request
+import webbrowser
+
+try:
+    from PyQt6.QtCore import QTimer
+    from PyQt6.QtGui import QAction, QIcon
+    from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+except ImportError:
+    try:
+        from PySide6.QtCore import QTimer
+        from PySide6.QtGui import QAction, QIcon
+        from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+    except ImportError:
+        sys.exit("Brak PyQt6 / PySide6 – zainstaluj: sudo apt install python3-pyqt6")
+
+PANEL = "http://127.0.0.1:7700"
+ICON = "/usr/share/icons/hicolor/256x256/apps/iamtheswarm.png"
+
+
+class Tray:
+    def __init__(self, app):
+        self.since = ""
+        self.tray = QSystemTrayIcon(QIcon(ICON), app)
+        self.tray.setToolTip("I am THE SWARM – uruchamianie…")
+        menu = QMenu()
+        self.status = QAction("I am THE SWARM", menu)
+        self.status.setEnabled(False)
+        menu.addAction(self.status)
+        menu.addSeparator()
+        for text, fn in [
+            ("Otwórz panel", lambda: self.open("")),
+            ("Zdarzenia", lambda: self.open("")),
+            (None, None),
+            ("⬆ Aktualizuj ten komputer", lambda: self.open("#update=self")),
+            ("⬆ Aktualizuj cały rój (po kolei)", lambda: self.open("#update=all")),
+            ("Odłącz od roju…", lambda: self.open("#leave")),
+            (None, None),
+            ("Uruchom rój ponownie", lambda: self.systemctl("restart")),
+            ("Zatrzymaj rój na tym komputerze", lambda: self.systemctl("stop")),
+            ("Ukryj ikonę", app.quit),
+        ]:
+            if text is None:
+                menu.addSeparator()
+                continue
+            act = QAction(text, menu)
+            act.triggered.connect(fn)
+            menu.addAction(act)
+        self.menu = menu
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(self.clicked)
+        self.tray.messageClicked.connect(lambda: self.open(""))
+        self.tray.show()
+        self.timer = QTimer()
+        self.timer.timeout.connect(self.poll)
+        self.timer.start(5000)
+        self.poll()
+
+    def clicked(self, reason):
+        if reason == QSystemTrayIcon.ActivationReason.Trigger:
+            self.open("")
+
+    def open(self, frag):
+        webbrowser.open(PANEL + "/" + frag)
+
+    def systemctl(self, what):
+        subprocess.Popen(["systemctl", "--user", what, "iamtheswarm.service"])
+
+    def poll(self):
+        url = PANEL + "/api/local/status"
+        if self.since:
+            url += "?since=" + urllib.parse.quote(self.since)
+        try:
+            with urllib.request.urlopen(url, timeout=3) as r:
+                st = json.load(r)
+        except Exception:
+            self.tray.setToolTip("I am THE SWARM – rój nie działa na tym komputerze")
+            self.status.setText("Rój nie działa")
+            return
+        first = not self.since
+        self.since = st.get("now", self.since)
+        self.tray.setToolTip(st.get("tooltip") or st.get("line", "I am THE SWARM"))
+        self.status.setText(st.get("line", "I am THE SWARM"))
+        events = st.get("events") or []
+        if first or not events:
+            return
+        e = events[-1]
+        text = e.get("text", "")
+        if len(events) > 1:
+            text += f"\n(+{len(events) - 1} innych zdarzeń)"
+        icon = {"error": QSystemTrayIcon.MessageIcon.Critical, "warn": QSystemTrayIcon.MessageIcon.Warning}.get(
+            e.get("level"), QSystemTrayIcon.MessageIcon.Information)
+        self.tray.showMessage(e.get("title", "I am THE SWARM"), text, icon, 8000)
+
+
+def main():
+    app = QApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)
+    if not QSystemTrayIcon.isSystemTrayAvailable():
+        sys.exit("Brak zasobnika systemowego")
+    Tray(app)
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.5.2"
+const appVersion = "0.6.0"
 
 func newID() string {
 	b := make([]byte, 8)
