@@ -169,21 +169,41 @@ jobs:
           name: windows
           path: dist/
 
-  # ---------- wydanie (po wypchnięciu tagu v0.2.0 itp.) ----------
+  # ---------- wydanie: po tagu v* albo gdy opis zmiany zawiera [wydanie] ----------
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[wydanie]')
     needs: [ linux, android, windows ]
     runs-on: ubuntu-latest
     steps:
+      - name: Wersja
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" src
+            V=$(grep -oP 'appVersion = "\K[^"]+' src/core/util.go)
+            echo "tag=v$V" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/download-artifact@v4
         with:
           path: art
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: I am THE SWARM ${{ steps.ver.outputs.tag }}
+          body: |
+            ## Pliki do pobrania
+            - **Android (10+, arm64):** `IamTheSwarm-android-arm64.apk`
+            - **Windows 10/11 x64:** `IamTheSwarm-windows-x64.zip` – rozpakuj i uruchom `IamTheSwarm.exe`
+            - **Linux (Debian/Ubuntu):** `iamtheswarm_*_amd64.deb` / `iamtheswarm_*_arm64.deb`
+            - Same rdzenie (dla zaawansowanych): `swarm-*`
+
+            Instrukcja instalacji i pierwszego uruchomienia: README.md
           files: |
             art/*.apk
             art/*.zip
             art/*.deb
             art/swarm-*
-          generate_release_notes: true
