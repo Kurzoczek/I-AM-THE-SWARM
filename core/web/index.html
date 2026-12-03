@@ -42,6 +42,9 @@ a{color:var(--acc)}
 .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
 .stats{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:16px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;box-shadow:var(--shadow);backdrop-filter:blur(6px)}
+.chat-drop-overlay{position:absolute;inset:8px;z-index:3;display:grid;place-items:center;border:2px dashed var(--acc);border-radius:10px;background:rgba(11,7,16,.9);color:var(--text);text-align:center;pointer-events:none}
+.chat-drop-overlay strong{display:block;font-size:18px}
+.chat-drop-overlay span{display:block;margin-top:5px;color:var(--muted);font-size:13px}
 .card h3{margin:0 0 8px;font-size:15px}
 .stat .v{font-size:24px;font-weight:700} .stat .l{color:var(--muted);font-size:12px}
 .node.off{opacity:.55}
@@ -348,10 +351,22 @@ function vSiec(){
 
 // ---------- Czat ----------
 let CHAT = store.get("chat", []);
+let CHAT_FILES = [];
 let chatBusy = false, chatAbort = null;
+let chatDragDepth = 0;
+const CHAT_FILE_MAX = 8 * 1024 * 1024;
+const CHAT_FILES_TOTAL_MAX = 16 * 1024 * 1024;
+const CHAT_TEXT_EXTS = new Set(["txt","md","csv","json","xml","yaml","yml","log","py","js","ts","tsx","jsx","html","css","go","java","kt","rs","c","h","cpp","sh","sql","toml","ini","cfg","conf","diff","patch"]);
 function saveChat(){ store.set("chat", CHAT.slice(-80)); }
+function chatFileKind(file){
+  const ext=file.name.split(".").pop().toLowerCase();
+  if(["image/png","image/jpeg","image/webp","image/gif"].includes(file.type)) return "image";
+  if(file.type.startsWith("text/")||["application/json","application/xml","application/yaml"].includes(file.type)||CHAT_TEXT_EXTS.has(ext)) return "text";
+  return "";
+}
 function vCzat(){
-  $("#main").innerHTML = bannerHTML()+`<div class="card">
+  $("#main").innerHTML = bannerHTML()+`<div class="card" id="chatCard" style="position:relative">
+  <div id="chatDropOverlay" class="chat-drop-overlay hidden" aria-live="polite"><div><strong>Upuść pliki, aby dodać je do wiadomości</strong><span>Obrazy oraz pliki tekstowe i kodu</span></div></div>
   <div class="row" style="margin-bottom:8px">
     <div style="flex:2"><label>Model</label><select id="chatModel"></select></div>
     <div style="flex:2"><label>Pliki z narzędzi zapisuj na</label><select id="chatSave"></select></div>
@@ -359,9 +374,11 @@ function vCzat(){
   </div>
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatStrict" ${store.get("chatStrict",false)?"checked":""}> Tylko pełny model (nie schodź do mniejszego, czekaj na mocniejsze urządzenia)</label>
   <div id="chatlog"></div>
+  <div id="chatAttachments" class="small" style="margin:8px 0"></div>
+  <input type="file" id="chatFileInput" class="hidden" multiple accept="image/png,image/jpeg,image/webp,image/gif,text/*,.txt,.md,.csv,.json,.xml,.yaml,.yml,.log,.py,.js,.ts,.tsx,.jsx,.html,.css,.go,.java,.kt,.rs,.c,.h,.cpp,.sh,.sql,.toml,.ini,.cfg,.conf,.diff,.patch">
   <div class="row" style="margin-top:8px;align-items:flex-end">
     <textarea id="chatIn" style="flex:6;min-height:56px" placeholder="Napisz wiadomość… (Enter – wyślij, Shift+Enter – nowa linia)"></textarea>
-    <div style="flex:1;display:flex;flex-direction:column;gap:6px"><button class="b" id="sendBtn">Wyślij</button><button class="b2 hidden" id="stopBtn">Zatrzymaj</button></div>
+    <div style="flex:1;display:flex;flex-direction:column;gap:6px"><button class="b2" id="chatAttachBtn" aria-label="Załącz pliki">📎 Załącz</button><button class="b" id="sendBtn">Wyślij</button><button class="b2 hidden" id="stopBtn">Zatrzymaj</button></div>
   </div></div>`;
   updChatModels(true);
   $("#chatSave").innerHTML = saveOptions(store.get("chatSave",""));
@@ -369,12 +386,57 @@ function vCzat(){
   $("#chatModel").onchange = e=>store.set("chatModel", e.target.value);
   $("#chatStrict").onchange = e=>store.set("chatStrict", e.target.checked);
   $("#sendBtn").onclick = sendChat;
+  $("#chatAttachBtn").onclick=()=>$("#chatFileInput").click();
+  $("#chatFileInput").onchange=e=>{ addChatFiles(e.target.files); e.target.value=""; };
+  chatDragDepth=0;
+  const card=$("#chatCard"), overlay=$("#chatDropOverlay");
+  const hasDraggedFiles=e=>e.dataTransfer&&Array.from(e.dataTransfer.types||[]).includes("Files");
+  card.addEventListener("dragenter",e=>{
+    if(!hasDraggedFiles(e))return;
+    e.preventDefault(); chatDragDepth++;
+    overlay.classList.remove("hidden");
+  });
+  card.addEventListener("dragover",e=>{
+    if(!hasDraggedFiles(e))return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect="copy";
+  });
+  card.addEventListener("dragleave",e=>{
+    if(!hasDraggedFiles(e))return;
+    chatDragDepth=Math.max(0,chatDragDepth-1);
+    if(chatDragDepth===0)overlay.classList.add("hidden");
+  });
+  card.addEventListener("drop",e=>{
+    if(!hasDraggedFiles(e))return;
+    e.preventDefault(); chatDragDepth=0; overlay.classList.add("hidden");
+    if(chatBusy){toast("Poczekaj na zakończenie wysyłania bieżącej wiadomości");return;}
+    addChatFiles(e.dataTransfer.files);
+  });
   $("#stopBtn").onclick = ()=>{ if(chatAbort) chatAbort.abort(); };
-  $("#clearBtn").onclick = ()=>{ CHAT=[]; saveChat(); drawChat(); };
+  $("#clearBtn").onclick = ()=>{ CHAT=[]; CHAT_FILES=[]; saveChat(); drawChat(); drawChatAttachments(); };
   $("#toolBtn").onclick = ()=>toolDialog(true);
   $("#chatIn").onkeydown = e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); sendChat(); } };
   drawChat();
+  drawChatAttachments();
 }
+function addChatFiles(files){
+  if(chatBusy){toast("Poczekaj na zakończenie wysyłania bieżącej wiadomości");return;}
+  for(const file of files){
+    const kind=chatFileKind(file);
+    if(!kind){toast(`Nieobsługiwany typ pliku: ${file.name}`);continue;}
+    if(file.size>CHAT_FILE_MAX){toast(`${file.name}: maksymalny rozmiar to 8 MB`);continue;}
+    const total=CHAT_FILES.reduce((n,x)=>n+x.file.size,0);
+    if(total+file.size>CHAT_FILES_TOTAL_MAX){toast("Łączny rozmiar załączników może wynosić maksymalnie 16 MB");break;}
+    CHAT_FILES.push({file,kind});
+  }
+  drawChatAttachments();
+}
+function drawChatAttachments(){
+  const box=$("#chatAttachments"); if(!box)return;
+  box.innerHTML=CHAT_FILES.length?`<div class="muted" style="margin-bottom:4px">Załączniki · obrazy oraz pliki tekstowe/kodu</div>`+
+    CHAT_FILES.map((x,i)=>`<span class="badge" style="display:inline-flex;align-items:center;gap:6px;margin:2px">${x.kind==="image"?"🖼":"📄"} ${esc(x.file.name)} · ${fmtB(x.file.size)} <button class="b2" style="padding:0 5px" aria-label="Usuń ${esc(x.file.name)}" onclick="removeChatFile(${i})">×</button></span>`).join(""):"";
+}
+function removeChatFile(index){ CHAT_FILES.splice(index,1); drawChatAttachments(); }
 function saveOptions(sel){
   const opts=[["","wg ustawień klastra"],["origin","to urządzenie (z którego zlecam)"],["worker","urządzenie, które liczyło"]];
   for(const n of nodes()) opts.push([n.id,"urządzenie: "+n.name]);
@@ -415,23 +477,71 @@ function drawChat(){
        ${j.error?`<div class="small" style="color:var(--err)">${esc(j.error)}</div>`:""}
        ${(j.files||[]).map(fileButtons).join("")}</div>`;
     }
-    return `<div class="msg ${m.role}">${esc(m.content)}${m.meta?`<div class="meta">${esc(m.meta)}</div>`:""}</div>`;
+    const files=(m.files||[]).map(f=>`<div class="small" style="margin-top:5px"><a href="/api/files/${encodeURIComponent(f.id)}/view?key=${encodeURIComponent(KEY)}" target="_blank" rel="noopener" title="Otwórz załącznik">📎 ${esc(f.name)} · ${fmtB(f.size)}</a></div>`).join("");
+    return `<div class="msg ${m.role}">${esc(m.content)}${files}${m.meta?`<div class="meta">${esc(m.meta)}</div>`:""}</div>`;
   }).join("") || `<div class="muted" style="padding:20px">Rozmowa trafia do roju: koordynator wybiera urządzenie, które najlepiej da radę. Jeśli urządzenie zniknie w trakcie, odpowiedź będzie dokończona na innym.</div>`;
   log.scrollTop=log.scrollHeight;
 }
+async function uploadChatFile(item,signal){
+  if(item.uploaded)return item.uploaded;
+  const r=await fetch("/api/upload?name="+encodeURIComponent(item.file.name),{method:"POST",signal,headers:{"Authorization":"Bearer "+KEY},body:item.file});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(data.error&&data.error.message||`Nie udało się wysłać ${item.file.name} (HTTP ${r.status})`);
+  item.uploaded={id:data.id,name:data.name,size:data.size,kind:item.kind,mime:item.file.type||""};
+  return item.uploaded;
+}
+async function chatFileBlob(id,signal){
+  const r=await fetch(`/api/files/${encodeURIComponent(id)}/view?key=${encodeURIComponent(KEY)}`,{signal});
+  if(!r.ok) throw new Error(`Nie można odczytać załącznika (HTTP ${r.status})`);
+  return r.blob();
+}
+function base64Of(buffer){
+  const bytes=new Uint8Array(buffer); let binary="";
+  for(let i=0;i<bytes.length;i+=0x8000) binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+  return btoa(binary);
+}
+async function chatRequestMessages(signal){
+  const out=[];
+  for(const m of CHAT){
+    if(m.toolJob||!["user","assistant"].includes(m.role)||m.err)continue;
+    let text=m.content||""; const images=[];
+    for(const f of m.files||[]){
+      const blob=await chatFileBlob(f.id,signal);
+      if(f.kind==="image"){
+        images.push({type:"image_url",image_url:{url:`data:${f.mime||blob.type||"image/png"};base64,${base64Of(await blob.arrayBuffer())}`}});
+      }else{
+        text+=`\n\n--- Załącznik: ${f.name} ---\n${await blob.text()}\n--- Koniec załącznika ---`;
+      }
+    }
+    out.push({role:m.role,content:images.length?[{type:"text",text},...images]:text});
+  }
+  return out;
+}
 async function sendChat(){
   if(chatBusy) return;
-  const txt=$("#chatIn").value.trim(); if(!txt) return;
-  $("#chatIn").value="";
-  CHAT.push({role:"user",content:txt});
-  const msgs = CHAT.filter(m=>!m.toolJob && (m.role==="user"||m.role==="assistant") && !m.err).map(m=>({role:m.role,content:m.content}));
-  const ans={role:"assistant",content:"",meta:"wysyłanie do roju…"}; CHAT.push(ans); drawChat();
+  const input=$("#chatIn"), txt=input.value.trim();
+  if(!txt&&!CHAT_FILES.length) return;
   chatBusy=true; $("#sendBtn").disabled=true; $("#stopBtn").classList.remove("hidden");
   chatAbort = new AbortController();
-  const model=$("#chatModel").value||"auto";
-  const t0=Date.now(); let nodesSeen=new Set(), runModel="";
+  $("#chatAttachBtn").disabled=true;
+  let ans=null, userMessage=null;
   try{
-    const r = await fetch("/v1/chat/completions",{method:"POST",signal:chatAbort.signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY},body:JSON.stringify({model,messages:msgs,stream:true,swarm:{strict:!!($("#chatStrict")&&$("#chatStrict").checked)}})});
+    const attachments=[];
+    for(const item of CHAT_FILES) attachments.push(await uploadChatFile(item,chatAbort.signal));
+    userMessage={role:"user",content:txt||"Przeanalizuj załączone pliki.",files:attachments};
+    CHAT_FILES=[]; input.value=""; drawChatAttachments();
+    CHAT.push(userMessage);
+    const msgs=await chatRequestMessages(chatAbort.signal);
+    const hasImage=CHAT.some(m=>m.role==="user"&&(m.files||[]).some(f=>f.kind==="image"));
+    let model=$("#chatModel").value||"auto";
+    if(model==="auto"&&hasImage) model="swarm-vision";
+    const t0=Date.now();
+    let nodesSeen=new Set(), runModel="";
+    const payload={model,messages:msgs,stream:true,swarm:{strict:!!($("#chatStrict")&&$("#chatStrict").checked)}};
+    const body=JSON.stringify(payload);
+    if(new TextEncoder().encode(body).length>30*1024*1024) throw new Error("Załączniki w tej rozmowie przekraczają limit 30 MB. Wyczyść rozmowę i spróbuj ponownie.");
+    ans={role:"assistant",content:"",meta:"wysyłanie do roju…"}; CHAT.push(ans); drawChat();
+    const r = await fetch("/v1/chat/completions",{method:"POST",signal:chatAbort.signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY},body});
     if(!r.ok){ const e=await r.json().catch(()=>({})); throw new Error((e.error&&e.error.message)||("HTTP "+r.status)); }
     const rd=r.body.getReader(), dec=new TextDecoder(); let buf="";
     while(true){
@@ -451,8 +561,13 @@ async function sendChat(){
       }
     }
     ans.meta=`${[...nodesSeen].join(" → ")||"rój"} · ${runModel||model} · ${((Date.now()-t0)/1000).toFixed(1)} s${nodesSeen.size>1?" · przeniesione w trakcie, dokończone":""}`;
-  }catch(e){ ans.meta="⚠ "+(e.name==="AbortError"?"zatrzymano":e.message); if(!ans.content) ans.err=true; }
+  }catch(e){
+    if(ans){ ans.meta="⚠ "+(e.name==="AbortError"?"zatrzymano":e.message); if(!ans.content) ans.err=true; }
+    else if(userMessage){ CHAT.push({role:"assistant",content:"",meta:"⚠ "+e.message,err:true}); }
+    else toast(e.name==="AbortError"?"Wysyłanie zatrzymano":e.message);
+  }
   chatBusy=false; chatAbort=null; const sb=$("#sendBtn"); if(sb){ sb.disabled=false; $("#stopBtn").classList.add("hidden"); }
+  const ab=$("#chatAttachBtn"); if(ab) ab.disabled=false;
   saveChat(); drawChat();
 }
 
@@ -572,6 +687,11 @@ function vModele(){
   $("#main").innerHTML = bannerHTML()+`
   <div class="card" id="mcBox" style="margin-bottom:14px;border-color:var(--acc)"></div>
   <div class="card" id="mfBox" style="margin-bottom:14px"></div>
+  <div class="card" style="margin-bottom:14px">
+   <h3>Kategorie modeli</h3>
+   <div id="modelCategories" class="tabs" style="flex-wrap:wrap"></div>
+   <div id="modelCategoryView" style="margin-top:12px"></div>
+  </div>
   <div class="card"><h3>Gdzie są modele</h3><p class="muted small">● – załadowany w pamięci, ✓ – plik na dysku (mieści się w limicie RAM), ◐ – plik jest, ale model się nie zmieści (może zostać podzielony z innymi urządzeniami).</p><div style="overflow:auto" id="modelMatrix"></div></div>
   <div class="grid" style="margin-top:14px">
    <div class="card"><h3>Pobierz model / plik na urządzenie</h3>
@@ -609,8 +729,89 @@ function drawModelFiles(){
      <td><select onchange="setReplicas('${esc(f.name)}',+this.value)" style="width:auto">${[0,1,2,3,5].map(v=>`<option value="${v}" ${(reps[f.name]||0)===v?"selected":""}>${v?v+" kop.":"auto"}</option>`).join("")}</select> <span class="small muted">${esc(String(want))}</span></td></tr>`; }).join("")||'<tr><td class="muted">Brak modeli</td></tr>'}</table>`;
 }
 async function setReplicas(name,v){ await saveSettings(st=>{ st.modelReplicas=st.modelReplicas||{}; if(v>0) st.modelReplicas[name]=v; else delete st.modelReplicas[name]; }); toast(v?"Rój zrobi "+v+" kopie modelu":"Kopie automatyczne"); }
+const MODEL_CATEGORIES=[
+ {id:"chat",name:"Czat",hint:"Modele językowe do rozmowy i analizy"},
+ {id:"image",name:"Tworzenie i edycja obrazów",hint:"Generowanie i edycja obrazów"},
+ {id:"text",name:"Tworzenie i edycja tekstów",hint:"Pisanie, tłumaczenie i redakcja"},
+ {id:"video",name:"Tworzenie i edycja wideo",hint:"Generowanie i przetwarzanie filmów"},
+ {id:"music",name:"Tworzenie i edycja muzyki",hint:"Generowanie i edycja utworów"}
+];
+const MODEL_CATALOG=[
+ {category:"chat",name:"Llama 3.2 3B Instruct",size:2.1*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_K_M.gguf"},
+ {category:"chat",name:"Qwen2.5 7B Instruct",size:4.7*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/main/qwen2.5-7b-instruct-q4_k_m.gguf"},
+ {category:"chat",name:"Qwen2.5 14B Instruct",size:9.1*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/Qwen/Qwen2.5-14B-Instruct-GGUF/resolve/main/qwen2.5-14b-instruct-q4_k_m.gguf"},
+ {category:"chat",name:"Mistral Small 24B",size:15*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/bartowski/Mistral-Small-24B-Instruct-2501-GGUF/resolve/main/Mistral-Small-24B-Instruct-2501-Q4_K_M.gguf"},
+ {category:"image",name:"Stable Diffusion XL Base",size:6.9*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors"},
+ {category:"image",name:"Stable Diffusion 1.5",size:4.3*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/runwayml/stable-diffusion-v1-5/resolve/main/v1-5-pruned-emaonly.safetensors"},
+ {category:"text",name:"Qwen2.5 7B Instruct",size:4.7*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/main/qwen2.5-7b-instruct-q4_k_m.gguf"},
+ {category:"text",name:"Llama 3.1 8B Instruct",size:5.1*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf"},
+ {category:"video",name:"Wan2.1 I2V 14B",size:29*1024*1024*1024,provider:"Hugging Face",downloadable:false,url:"https://huggingface.co/Wan-AI/Wan2.1-I2V-14B-720P"},
+ {category:"video",name:"Wan2.1 T2V 1.3B",size:6*1024*1024*1024,provider:"Hugging Face",downloadable:false,url:"https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B"},
+ {category:"music",name:"ACE-Step 1.5",size:7*1024*1024*1024,provider:"Hugging Face",downloadable:false,url:"https://huggingface.co/ACE-Step/ACE-Step-v1-3.5B"}
+];
+let modelCategory="chat";
+function modelCategoryOf(f){
+ const n=(f.name||"").toLowerCase();
+ if(/\b(sd|sdxl|stable.?diffusion|flux|diffusion|controlnet|image|upscale)\b/.test(n)||/\.(safetensors|ckpt|pth)$/i.test(n)) return "image";
+ if(/(wan|wan2|video|sora|hunyuan.*video)/.test(n)||/video/.test(n)) return "video";
+ if(/(ace.?step|music|audio.?gen|stable.?audio|yue)/.test(n)) return "music";
+ if(/(qwen|llama|mistral|gemma|phi|command.?r|deepseek|text)/.test(n)||/\.gguf$/i.test(n)) return "chat";
+ return "chat";
+}
+function clusterCapacity(){
+ let maxRam=0,total=0,live=0;
+ for(const n of nodes()){ const r=rep(n.id); if(r&&alive(n.id)){ live++; const ram=r.ramBudget||0; maxRam=Math.max(maxRam,ram); total+=ram; } }
+ return {maxRam,total,live};
+}
+function recommendationStatus(m,capacity){
+ const need=m.size*1.15+268435456;
+ if(capacity.maxRam>=need) return {ok:true,style:"ok",label:"Zmieszcza się na jednym urządzeniu"};
+ const st=S.state.settings;
+ if(st.allowSharding && capacity.total>=need) return {ok:true,style:"warn",label:"Możliwe po podziale modelu między urządzenia"};
+ return {ok:false,style:"warn",label:"Za duże dla obecnego klastra"};
+}
+function drawModelCategories(){
+ const tabs=$("#modelCategories"), view=$("#modelCategoryView"); if(!tabs||!view)return;
+ tabs.innerHTML=MODEL_CATEGORIES.map(c=>`<button class="b2 ${c.id===modelCategory?"active":""}" style="margin:3px" onclick="modelCategory='${c.id}';drawModelCategories()">${esc(c.name)}</button>`).join("");
+ const cat=MODEL_CATEGORIES.find(c=>c.id===modelCategory)||MODEL_CATEGORIES[0];
+ const local=allModelFiles().filter(f=>{
+   const category=modelCategoryOf(f);
+   return category===modelCategory || (modelCategory==="text" && category==="chat");
+ });
+ const capacity=clusterCapacity();
+ view.innerHTML=`<p class="muted small">${esc(cat.hint)} · Moc klastra: ${capacity.live} urządz., ${fmtB(capacity.total)} łącznie RAM, ${fmtB(capacity.maxRam)} maks. na jednym urządzeniu</p>
+   <div class="grid" style="grid-template-columns:1fr 1fr">
+    <div><h3>Lokalnie dostępne</h3>${local.length?`<table><tr><th>Model</th><th>Rozmiar</th><th>Urządzenia</th></tr>${local.map(f=>{
+      const hs=nodes().filter(n=>{const r=rep(n.id);return r&&alive(n.id)&&(r.modelFiles||[]).some(x=>x.name===f.name)});
+      return `<tr><td>${esc(f.name)}</td><td>${fmtB(f.size)}</td><td>${hs.map(n=>`<span class="badge ok">${esc(n.name)}</span>`).join(" ")||"—"}</td></tr>`;
+    }).join("")}</table>`:`<div class="muted small">Brak modeli lokalnych w tej kategorii.</div>`}</div>
+    <div><h3>Proponowane ze źródeł AI</h3>${MODEL_CATALOG.filter(m=>m.category===modelCategory).map(m=>{
+      const rs=recommendationStatus(m,capacity);
+      const downloadLabel=rs.ok?"Pobierz":"Pobierz mimo to";
+      const downloadName=m.name+(m.category==="chat"||m.category==="text"?".gguf":".safetensors");
+      return `<div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0">
+       <div><b>${esc(m.name)}</b> <span class="badge">${esc(m.provider)}</span></div>
+       <div class="small muted" style="margin-top:4px">Wielkość: ${fmtB(m.size)} · <span style="color:${rs.style==="ok"?"var(--ok)":"var(--warn)"}">${esc(rs.label)}</span></div>
+       ${m.downloadable
+         ? `<button class="b2" style="margin-top:8px" onclick="proposeModelDownload('${encodeURIComponent(m.url)}','${encodeURIComponent(downloadName)}')">${downloadLabel}</button>`
+         : `<a class="b2" style="display:inline-block;text-decoration:none;margin-top:8px" href="${esc(m.url)}" target="_blank" rel="noopener" title="Model składa się z wielu plików; otwieram repozytorium źródłowe.">${downloadLabel}</a> <span class="small muted">Repozytorium wieloplikowe</span>`}
+       <a class="small" style="margin-left:8px;color:var(--acc2)" href="${esc(m.url)}" target="_blank" rel="noopener">Strona modelu ↗</a>
+      </div>`;
+    }).join("")}</div>
+   </div>`;
+}
+async function proposeModelDownload(url,name){
+  const id=$("#dlNode")&&$("#dlNode").value;
+  if(!id){ toast("Nie ma urządzenia do pobrania modelu"); return; }
+  try{
+    await api(`/api/node/${id}/local/download`,{json:{url:decodeURIComponent(url),dir:"models",name:decodeURIComponent(name)}});
+    toast("Pobieranie rozpoczęte");
+    $("#dlList")?.scrollIntoView({behavior:"smooth",block:"center"});
+  }catch(e){ toast(e.message); }
+}
 function updModels(){
   drawModelFiles();
+  drawModelCategories();
   const box=$("#modelMatrix"); if(!box) return;
   const ns=nodes(); const names=new Set(); for(const n of ns){ const r=rep(n.id); if(r) (r.models||[]).forEach(m=>names.add(m.name)); }
   const list=[...names].sort();
@@ -621,9 +822,14 @@ function updModels(){
     return `<tr><td>${esc(name)}</td><td class="small">${size?fmtB(size):"—"}</td>${cells}</tr>`; }).join("")}</table>`:`<div class="muted">Żadne urządzenie nie zgłosiło modeli. Pobierz model poniżej albo ustaw folder modeli / serwer Ollama w zakładce Urządzenia.</div>`;
   const id=$("#dlNode")&&$("#dlNode").value, r=id&&rep(id);
   if($("#dlRec")) $("#dlRec").textContent = r&&r.bench ? r.bench.recText : "Uruchom test wydajności tego urządzenia (zakładka Urządzenia), aby zobaczyć zalecany rozmiar modelu.";
-  if($("#dlList")) $("#dlList").innerHTML = r&&(r.downloads||[]).length ? r.downloads.map(d=>`<div class="small" style="margin:6px 0"><b>${esc(d.name)}</b> – ${esc(d.status)} ${d.total?`${fmtB(d.done)} / ${fmtB(d.total)}`:""} ${d.speed?"· "+fmtB(d.speed)+"/s":""}
-    ${d.total?`<div class="bar"><i style="width:${(d.done/d.total*100).toFixed(0)}%"></i></div>`:""}${d.error?`<span style="color:var(--warn)">${esc(d.error)}</span>`:""}
-    ${d.status==="pobieranie"?`<button class="b2" onclick="api('/api/node/${id}/local/download/${d.id}/cancel',{json:{}})">Anuluj</button>`:""}</div>`).join("") : "";
+  if($("#dlList")) $("#dlList").innerHTML = r&&(r.downloads||[]).length ? r.downloads.map(d=>{
+    const pct=d.total?Math.max(0,Math.min(100,d.done/d.total*100)):0;
+    const eta=d.status==="pobieranie"&&d.speed>0&&d.total>0?` · zostało ${Math.max(0,Math.ceil((d.total-d.done)/d.speed))} s`:"";
+    return `<div class="small" style="margin:8px 0"><b>${esc(d.name)}</b> – ${esc(d.status)}
+    ${d.total?`<div class="muted" style="margin-top:3px">${fmtB(d.done)} / ${fmtB(d.total)} (${pct.toFixed(0)}%)${d.speed?` · ${fmtB(d.speed)}/s${eta}`:""}</div>`:(d.done?`<div class="muted">${fmtB(d.done)} pobrano${d.speed?` · ${fmtB(d.speed)}/s`:""}</div>`:"")}
+    ${d.total?`<div class="bar"><i style="width:${pct.toFixed(0)}%"></i></div>`:""}${d.error?`<span style="color:var(--warn)">${esc(d.error)}</span>`:""}
+    ${d.status==="pobieranie"?`<button class="b2" onclick="api('/api/node/${id}/local/download/${d.id}/cancel',{json:{}})">Anuluj</button>`:""}</div>`;
+  }).join("") : "";
 }
 
 // ---------- Urządzenia ----------

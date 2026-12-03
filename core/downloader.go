@@ -223,6 +223,9 @@ func (d *Downloader) once(info *DownloadInfo, part string) error {
 	}
 	defer f.Close()
 	total := have + resp.ContentLength
+	if resp.ContentLength < 0 {
+		total = 0
+	}
 	d.set(info, func(x *DownloadInfo) { x.Total = total; x.Done = have; x.Error = "" })
 	buf := make([]byte, 256*1024)
 	lastT, lastB := time.Now(), have
