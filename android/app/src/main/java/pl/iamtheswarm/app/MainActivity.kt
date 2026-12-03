@@ -19,6 +19,7 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.view.Menu
 import android.view.MenuItem
+import android.webkit.PermissionRequest
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -41,10 +42,13 @@ class MainActivity : Activity() {
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private val ui = Handler(Looper.getMainLooper())
     private val panel = "http://127.0.0.1:${SwarmService.PORT}/"
+    private var pendingJoin: String? = null
+    private var pendingPerm: PermissionRequest? = null
 
     companion object {
         const val REQ_FILE = 11
         const val REQ_NOTIF = 12
+        const val REQ_CAM = 13
         const val PREFS = "swarm"
     }
 
@@ -76,6 +80,16 @@ class MainActivity : Activity() {
                 }
             }
             webChromeClient = object : WebChromeClient() {
+                // aparat dla skanera kodów QR w panelu
+                override fun onPermissionRequest(request: PermissionRequest) {
+                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE !in request.resources) { request.deny(); return }
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+                    } else {
+                        pendingPerm = request
+                        requestPermissions(arrayOf(Manifest.permission.CAMERA), REQ_CAM)
+                    }
+                }
                 override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
                     fileCallback?.onReceiveValue(null)
                     fileCallback = cb
@@ -95,6 +109,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
         }
+        pendingJoin = joinFrom(intent)
         SwarmService.start(this)
         waitForPanel()
         firstRunHints()
@@ -116,12 +131,40 @@ class MainActivity : Activity() {
             ui.post {
                 if (ok) {
                     setContentView(web)
-                    web.loadUrl(panel)
+                    web.loadUrl(panelUrl())
                 } else {
                     splash.text = "Rdzeń roju nie odpowiada.\n\nMenu → Dziennik pokaże przyczynę."
                 }
             }
         }.start()
+    }
+
+    /** Kod QR roju (iamtheswarm://join?...) przekazany przez aparat lub link. */
+    private fun joinFrom(i: Intent?): String? {
+        val d = i?.data ?: return null
+        return if (d.scheme == "iamtheswarm") d.toString() else null
+    }
+
+    private fun panelUrl(): String {
+        val j = pendingJoin ?: return panel
+        pendingJoin = null
+        return panel + "#join=" + Uri.encode(j)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val j = joinFrom(intent) ?: return
+        pendingJoin = j
+        if (web.parent != null) web.loadUrl(panelUrl())
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_CAM) {
+            val p = pendingPerm ?: return
+            pendingPerm = null
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) p.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else p.deny()
+        }
     }
 
     private fun firstRunHints() {

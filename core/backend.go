@@ -179,6 +179,11 @@ func freePort() int {
 
 // Ensure – przygotowuje silnik dla modelu; zwraca bazowy URL API OpenAI.
 func (b *Backend) Ensure(ctx context.Context, model string, rpc []string, threads int, status func(string)) (string, string, error) {
+	return b.EnsureMode(ctx, model, rpc, threads, false, status)
+}
+
+// EnsureMode – jak Ensure; emb=true uruchamia silnik w trybie embeddingów.
+func (b *Backend) EnsureMode(ctx context.Context, model string, rpc []string, threads int, emb bool, status func(string)) (string, string, error) {
 	m, ok := b.find(model)
 	if !ok {
 		return "", "", fmt.Errorf("model %q nie jest dostępny na tym urządzeniu", model)
@@ -188,6 +193,9 @@ func (b *Backend) Ensure(ctx context.Context, model string, rpc []string, thread
 	}
 	cfg := b.cfg.Snapshot()
 	rpcKey := strings.Join(rpc, ",")
+	if emb {
+		rpcKey += "|emb"
+	}
 	b.mu.Lock()
 	if b.cmd != nil && b.model == model && b.rpcKey == rpcKey && b.threads == threads {
 		port, ready, exited := b.port, b.ready, b.exited
@@ -203,7 +211,10 @@ func (b *Backend) Ensure(ctx context.Context, model string, rpc []string, thread
 	args := []string{"-m", m.path, "--host", "127.0.0.1", "--port", fmt.Sprint(port),
 		"-t", fmt.Sprint(maxInt(1, threads)), "-c", fmt.Sprint(cfg.Llama.CtxSize)}
 	if len(rpc) > 0 {
-		args = append(args, "--rpc", rpcKey, "-ngl", "999")
+		args = append(args, "--rpc", strings.Join(rpc, ","), "-ngl", "999")
+	}
+	if emb {
+		args = append(args, "--embeddings")
 	}
 	if cfg.Llama.ExtraArgs != "" {
 		args = append(args, strings.Fields(cfg.Llama.ExtraArgs)...)

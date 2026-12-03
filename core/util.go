@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"net/url"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -19,7 +20,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.2.0"
+const appVersion = "0.3.0"
 
 func newID() string {
 	b := make([]byte, 8)
@@ -217,4 +218,36 @@ func safeName(s string) string {
 		s = s[:120]
 	}
 	return s
+}
+
+// ---------- kod dołączenia (QR / tekst) ----------
+// iamtheswarm://join?n=<nazwa roju>&a=<ip:port,ip:port>&k=<klucz>
+
+func makeJoinCode(name string, addrs []string, key string) string {
+	v := url.Values{}
+	v.Set("n", name)
+	v.Set("a", strings.Join(addrs, ","))
+	v.Set("k", key)
+	return "iamtheswarm://join?" + v.Encode()
+}
+
+func parseJoinCode(code string) (name string, addrs []string, key string, ok bool) {
+	code = strings.TrimSpace(code)
+	i := strings.Index(code, "?")
+	if !strings.HasPrefix(strings.ToLower(code), "iamtheswarm://") || i < 0 {
+		return
+	}
+	v, err := url.ParseQuery(code[i+1:])
+	if err != nil {
+		return
+	}
+	key = v.Get("k")
+	name = v.Get("n")
+	for _, a := range strings.Split(v.Get("a"), ",") {
+		if a = strings.TrimSpace(a); a != "" {
+			addrs = append(addrs, a)
+		}
+	}
+	ok = key != "" && len(addrs) > 0
+	return
 }

@@ -17,7 +17,8 @@ type Limits struct {
 	MinBattery      int    `json:"minBattery"`       // poniżej tego (bez ładowania) nie przyjmuje pracy
 	RequireCharging bool   `json:"requireCharging"`  // pracuj tylko podczas ładowania
 	MaxTempC        int    `json:"maxTempC"`         // powyżej – pauza
-	AllowCoordinator bool  `json:"allowCoordinator"` // może zostać koordynatorem (domyślnie tak)
+	AllowCoordinator bool  `json:"allowCoordinator"` // może zostać koordynatorem (wyliczane z Role)
+	Role            string `json:"role"`             // auto | agent (tylko element) | prefer (preferuj jako koordynatora)
 }
 
 type Dirs struct {
@@ -67,6 +68,7 @@ type Tool struct {
 	MinRAMMB   int         `json:"minRamMb"`
 	TimeoutMin int         `json:"timeoutMin"`
 	Resumable  bool        `json:"resumable"`
+	Purpose    string      `json:"purpose"` // image | music | video | speech | transcription | other
 }
 
 type Config struct {
@@ -85,6 +87,8 @@ type Config struct {
 	Externals   []External  `json:"externals"`
 	Tools       []Tool      `json:"tools"`
 	Bench       *BenchResult `json:"bench,omitempty"`
+	Shares      []Share      `json:"shares"`
+	Web         WebConfig    `json:"web"`
 
 	path string
 	mu   *sync.Mutex
@@ -127,9 +131,9 @@ func defaultDirs() Dirs {
 
 func defaultLimits() Limits {
 	if isAndroid() {
-		return Limits{Mode: "auto", MaxRAMPercent: 50, Slots: 1, MinBattery: 40, MaxTempC: 42, AllowCoordinator: true}
+		return Limits{Mode: "auto", MaxRAMPercent: 50, Slots: 1, MinBattery: 40, MaxTempC: 42, AllowCoordinator: true, Role: "auto"}
 	}
-	return Limits{Mode: "auto", MaxRAMPercent: 70, Slots: 1, MinBattery: 30, MaxTempC: 90, AllowCoordinator: true}
+	return Limits{Mode: "auto", MaxRAMPercent: 70, Slots: 1, MinBattery: 30, MaxTempC: 90, AllowCoordinator: true, Role: "auto"}
 }
 
 func loadConfig(dataDir string) (*Config, error) {
@@ -141,7 +145,7 @@ func loadConfig(dataDir string) (*Config, error) {
 		DiscPort: 7701,
 		Dirs:     defaultDirs(),
 		Limits:   defaultLimits(),
-		Llama:    LlamaConfig{CtxSize: 4096, RPCPort: 50052},
+		Llama:    LlamaConfig{CtxSize: 4096, RPCPort: 50052, ShareRAM: true},
 		path:     p,
 		mu:       &sync.Mutex{},
 	}
@@ -173,6 +177,7 @@ func loadConfig(dataDir string) (*Config, error) {
 	if c.Tools == nil {
 		c.Tools = []Tool{}
 	}
+	c.Limits.normalize()
 	return c, c.Save()
 }
 
@@ -203,4 +208,18 @@ func (c *Config) Update(fn func(c *Config)) error {
 	fn(c)
 	c.mu.Unlock()
 	return c.Save()
+}
+
+// normalize – spójność roli i zgody na koordynowanie.
+func (l *Limits) normalize() {
+	switch l.Role {
+	case "agent", "prefer", "auto":
+	default:
+		if l.Role == "" && !l.AllowCoordinator && l.Mode != "" {
+			l.Role = "agent"
+		} else {
+			l.Role = "auto"
+		}
+	}
+	l.AllowCoordinator = l.Role != "agent"
 }

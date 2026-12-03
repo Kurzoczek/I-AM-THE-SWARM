@@ -19,11 +19,13 @@ type Scheduler struct {
 	online       map[string]bool
 	pausedNoted  map[string]string
 	lastVoters   time.Time
+	lastTransfer time.Time
+	betterSince  map[string]time.Time
 	leaderSince  time.Time
 }
 
 func newScheduler(cl *Cluster) *Scheduler {
-	return &Scheduler{cl: cl, lastProgress: map[string]time.Time{}, online: map[string]bool{}, pausedNoted: map[string]string{}}
+	return &Scheduler{cl: cl, lastProgress: map[string]time.Time{}, online: map[string]bool{}, pausedNoted: map[string]string{}, betterSince: map[string]time.Time{}}
 }
 
 func (s *Scheduler) Run() {
@@ -70,6 +72,10 @@ func (s *Scheduler) tick() {
 	s.cl.View(func(st *State) {
 		actions = append(actions, s.nodeEvents(st, reports, alive, grace)...)
 		actions = append(actions, s.jobs(st, reports, alive, grace)...)
+		if !grace {
+			actions = append(actions, s.assignServices(st, reports, alive)...)
+			actions = append(actions, s.routines(st)...)
+		}
 		if time.Since(s.lastVoters) > 5*time.Second && !grace {
 			s.lastVoters = time.Now()
 			if a := s.voters(st, reports, alive); a != nil {
@@ -77,6 +83,7 @@ func (s *Scheduler) tick() {
 			}
 		}
 	})
+	s.maybeTransfer(reports, alive, grace)
 	if len(actions) > 0 {
 		s.cl.Apply(func(st *State) {
 			for _, a := range actions {
@@ -196,7 +203,11 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 
 	// --- czat: lista modeli do wypróbowania ---
 	want := j.Model
-	if want == "" || want == "auto" {
+	purpose := "chat"
+	if p, ok := virtualPurpose(want); ok {
+		purpose, want = p, "auto"
+	}
+	if (want == "" || want == "auto") && purpose == "chat" {
 		want = st.Settings.DefaultModel
 	}
 	var models []string
@@ -208,10 +219,25 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 			loaded bool
 		}
 		seen := map[string]mc{}
+		matching := func(name string) bool { return hasPurpose(modelPurposes(name, st.Settings.ModelPurposes), purpose) }
+		anyMatch := false
+		for _, c := range cands {
+			for _, m := range c.r.Models {
+				if matching(m.Name) {
+					anyMatch = true
+				}
+			}
+		}
 		for _, c := range cands {
 			for _, m := range c.r.Models {
 				fits := m.Source != "local" || uint64(float64(m.Size)*1.15)+256<<20 <= c.r.RAMBudget
 				if !fits {
+					continue
+				}
+				if anyMatch && !matching(m.Name) {
+					continue
+				}
+				if hasPurpose(modelPurposes(m.Name, st.Settings.ModelPurposes), "embedding") && purpose != "embedding" {
 					continue
 				}
 				x := seen[m.Name]
@@ -663,4 +689,122 @@ func shorten(s string, n int) string {
 		return s
 	}
 	return string([]rune(s)[:n]) + "…"
+}
+
+// maybeTransfer – automatyczny wybór roli: jeśli w radzie jest urządzenie wyraźnie
+// lepsze na koordynatora (np. PC na zasilaczu zamiast telefonu na baterii) i jest
+// stabilne od minuty, przekazujemy mu rolę.
+func (s *Scheduler) maybeTransfer(reports map[string]*Report, alive func(string) bool, grace bool) {
+	if grace || time.Since(s.lastTransfer) < 2*time.Minute || time.Since(s.cl.LeaderSince()) < 60*time.Second {
+		return
+	}
+	self := s.cl.self.ID
+	me := reports[self]
+	if me == nil {
+		return
+	}
+	var cands []string
+	isVoter := map[string]bool{}
+	s.cl.View(func(st *State) {
+		for id := range st.Nodes {
+			cands = append(cands, id)
+		}
+		for _, v := range st.Voters {
+			isVoter[v] = true
+		}
+	})
+	best, bs := "", me.Suitability+0.25
+	for _, v := range cands {
+		r := reports[v]
+		if v == self || r == nil || !alive(v) || !r.Limits.AllowCoordinator || r.Metrics.Uptime < 60 {
+			continue
+		}
+		if r.Suitability > bs {
+			best, bs = v, r.Suitability
+		}
+	}
+	s.mu.Lock()
+	if best == "" {
+		s.betterSince = map[string]time.Time{}
+		s.mu.Unlock()
+		return
+	}
+	since, ok := s.betterSince[best]
+	if !ok {
+		s.betterSince = map[string]time.Time{best: time.Now()}
+		s.mu.Unlock()
+		return
+	}
+	s.mu.Unlock()
+	if time.Since(since) < 60*time.Second {
+		return
+	}
+	s.lastTransfer = time.Now()
+	name := reports[best].Name
+	s.cl.Apply(func(st *State) {
+		st.addEvent("info", "Automatyczny wybór roli: koordynatorem zostanie "+name+" (lepiej się nadaje)")
+	})
+	go func() {
+		// następca musi być w radzie, zanim przejmie rolę
+		if !isVoter[best] {
+			v, err := s.cl.Apply(func(st *State) {
+				if !containsStr(st.Voters, best) {
+					st.Voters = append(st.Voters, best)
+				}
+			})
+			if err != nil || !s.cl.WaitCommit(v, 5*time.Second) {
+				return
+			}
+			time.Sleep(time.Second)
+		}
+		s.cl.TransferTo(best)
+	}()
+}
+
+// ---------- przeznaczenie modeli ----------
+
+// Wirtualne modele API: swarm-chat, swarm-code, swarm-vision – rój dobiera właściwy model.
+func virtualPurpose(model string) (string, bool) {
+	m := strings.ToLower(model)
+	if strings.HasPrefix(m, "swarm-") {
+		return strings.TrimPrefix(m, "swarm-"), true
+	}
+	if strings.HasPrefix(m, "auto:") {
+		return strings.TrimPrefix(m, "auto:"), true
+	}
+	return "", false
+}
+
+// modelPurposes – do czego nadaje się model (ręczne ustawienie albo rozpoznanie po nazwie).
+func modelPurposes(name string, overrides map[string][]string) []string {
+	if p, ok := overrides[name]; ok && len(p) > 0 {
+		return p
+	}
+	n := strings.ToLower(name)
+	has := func(xs ...string) bool {
+		for _, x := range xs {
+			if strings.Contains(n, x) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("embed", "bge-", "e5-", "nomic", "gte-", "minilm"):
+		return []string{"embedding"}
+	case has("coder", "codestral", "devstral", "starcoder", "codegemma", "codellama", "code-"):
+		return []string{"code", "chat"}
+	case has("-vl", "vl-", "vision", "llava", "minicpm-v", "moondream", "pixtral"):
+		return []string{"vision", "chat"}
+	}
+	return []string{"chat", "code"}
+}
+
+func hasPurpose(ps []string, p string) bool {
+	for _, x := range ps {
+		if x == p {
+			return true
+		}
+	}
+	return false
 }

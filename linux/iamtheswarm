@@ -6,4 +6,8 @@ else
   pgrep -x swarm-core >/dev/null || (nohup /usr/lib/iamtheswarm/swarm-core >/dev/null 2>&1 &)
 fi
 sleep 1
-xdg-open http://127.0.0.1:7700 >/dev/null 2>&1 &
+URL=http://127.0.0.1:7700
+case "$1" in
+  iamtheswarm://*) URL="$URL/#join=$(printf %s "$1" | python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.stdin.read(),safe=""))' 2>/dev/null || printf %s "$1")";;
+esac
+xdg-open "$URL" >/dev/null 2>&1 &

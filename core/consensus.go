@@ -320,6 +320,7 @@ type voteReq struct {
 	StTerm    uint64 `json:"stTerm"`
 	Version   uint64 `json:"version"`
 	Emergency bool   `json:"emergency"`
+	Transfer  bool   `json:"transfer"` // przekazanie roli przez koordynatora
 }
 type voteResp struct {
 	Term    uint64 `json:"term"`
@@ -335,7 +336,9 @@ type pingResp struct {
 	StTerm      uint64 `json:"stTerm"`
 }
 
-func (c *Cluster) campaign() {
+func (c *Cluster) campaign() { c.campaignEx(false) }
+
+func (c *Cluster) campaignEx(transfer bool) {
 	c.mu.Lock()
 	if c.role != roleFollower {
 		c.mu.Unlock()
@@ -355,7 +358,7 @@ func (c *Cluster) campaign() {
 
 	electorate := voters
 	emergency := false
-	if !normalVoter || (quorumLost && !c.votersReachable(voters, peers, key)) {
+	if !transfer && (!normalVoter || (quorumLost && !c.votersReachable(voters, peers, key))) {
 		// Przejęcie awaryjne: sprawdzamy, kto realnie odpowiada i czy ktoś nadal widzi koordynatora.
 		alive := []string{c.self.ID}
 		var mu sync.Mutex
@@ -397,7 +400,7 @@ func (c *Cluster) campaign() {
 	c.role = roleCandidate
 	c.saveMetaLocked()
 	term := c.term
-	req := voteReq{Term: term, Candidate: c.self.ID, StTerm: c.st.Term, Version: c.st.Version, Emergency: emergency}
+	req := voteReq{Term: term, Candidate: c.self.ID, StTerm: c.st.Term, Version: c.st.Version, Emergency: emergency, Transfer: transfer}
 	c.mu.Unlock()
 
 	granted := 1
@@ -648,7 +651,7 @@ func (c *Cluster) handleVote(req voteReq) voteResp {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	// lojalność: jeśli niedawno słyszeliśmy koordynatora, nie dajemy się rozbić
-	if c.role == roleLeader || (c.leaderID != "" && time.Since(c.lastLeaderContact) < 2*time.Second) {
+	if !req.Transfer && (c.role == roleLeader || (c.leaderID != "" && time.Since(c.lastLeaderContact) < 2*time.Second)) {
 		if c.leaderID != req.Candidate {
 			return voteResp{Term: c.term, Granted: false}
 		}
@@ -788,3 +791,49 @@ func jsonNum(i int) string {
 }
 
 var _ = io.EOF
+
+// ---------- przekazanie roli koordynatora ----------
+
+// TransferTo – koordynator oddaje rolę lepiej nadającemu się urządzeniu.
+func (c *Cluster) TransferTo(id string) bool {
+	c.mu.Lock()
+	if c.role != roleLeader {
+		c.mu.Unlock()
+		return false
+	}
+	n := c.st.Nodes[id]
+	term := c.term
+	c.mu.Unlock()
+	if n == nil || n.HTTP == "" {
+		return false
+	}
+	key := c.cfg.Snapshot().ClusterKey
+	// najpierw upewniamy się, że następca ma aktualny stan
+	c.kick()
+	time.Sleep(600 * time.Millisecond)
+	if err := callJSON(context.Background(), "POST", "http://"+n.HTTP+"/internal/timeout-now", key, map[string]any{"term": term, "from": c.self.ID}, nil, 3*time.Second); err != nil {
+		return false
+	}
+	c.mu.Lock()
+	if c.role == roleLeader && c.term == term {
+		c.role = roleFollower
+		c.leaderID = ""
+		c.lastLeaderContact = time.Now().Add(-10 * time.Second)
+		c.electionAt = time.Now().Add(10 * time.Second) // nie konkurujemy z następcą
+		c.notifyLocked()
+	}
+	c.mu.Unlock()
+	logf("Przekazuję rolę koordynatora urządzeniu %s", n.Name)
+	return true
+}
+
+// handleTimeoutNow – następca zaczyna wybory natychmiast.
+func (c *Cluster) handleTimeoutNow(term uint64) bool {
+	c.mu.Lock()
+	ok := c.role == roleFollower && term >= c.term && c.cfg.Snapshot().Limits.AllowCoordinator
+	c.mu.Unlock()
+	if ok {
+		go c.campaignEx(true)
+	}
+	return ok
+}
