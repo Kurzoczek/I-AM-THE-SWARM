@@ -43,7 +43,7 @@ func sysMemory() (uint64, uint64) {
 	return total, free
 }
 
-func sysCPUSample() (cpuSample, bool) { return cpuSample{}, false }
+func sysCPUSample() (cpuSample, bool)  { return cpuSample{}, false }
 func sysBattery() (int, bool, float64) { return -1, true, -1 }
 func sysTemp() float64                 { return -1 }
 func sysWifi() (int, int)              { return -1, 0 }

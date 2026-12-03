@@ -13,10 +13,10 @@ var qrEccPerBlockM = [21]int{0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 
 var qrNumBlocksM = [21]int{0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16}
 
 type qrCode struct {
-	ver     int
-	size    int
-	mod     [][]bool
-	isFunc  [][]bool
+	ver    int
+	size   int
+	mod    [][]bool
+	isFunc [][]bool
 }
 
 func qrRawDataModules(ver int) int {
@@ -234,7 +234,7 @@ func (q *qrCode) alignPositions() []int {
 		return nil
 	}
 	na := q.ver/7 + 2
-	step := (q.ver*8+na*3+5)/(na*4-4) * 2
+	step := (q.ver*8 + na*3 + 5) / (na*4 - 4) * 2
 	res := make([]int, na)
 	res[0] = 6
 	for i, pos := na-1, q.size-7; i >= 1; i, pos = i-1, pos-step {
@@ -295,7 +295,7 @@ func (q *qrCode) drawCodewords(data []byte) {
 		for vert := 0; vert < q.size; vert++ {
 			for j := 0; j < 2; j++ {
 				x := right - j
-				upward := ((right+1)&2) == 0
+				upward := ((right + 1) & 2) == 0
 				y := vert
 				if upward {
 					y = q.size - 1 - vert

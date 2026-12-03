@@ -15,6 +15,7 @@ type NodeInfo struct {
 	Platform string    `json:"platform"`
 	Arch     string    `json:"arch"`
 	Joined   time.Time `json:"joined"`
+	MAC      string    `json:"mac,omitempty"` // do wybudzania (Wake-on-LAN)
 }
 
 type Job struct {
@@ -28,8 +29,8 @@ type Job struct {
 	Params   map[string]string `json:"params,omitempty"`
 	Status   string            `json:"status"` // queued | running | paused | done | failed | cancelled
 	Node     string            `json:"node"`
-	RPC      []string          `json:"rpc,omitempty"` // węzły RAM przy dzieleniu modelu
-	Split    []float64         `json:"split,omitempty"` // proporcje podziału (--tensor-split)
+	RPC      []string          `json:"rpc,omitempty"`     // węzły RAM przy dzieleniu modelu
+	Split    []float64         `json:"split,omitempty"`   // proporcje podziału (--tensor-split)
 	Strict   bool              `json:"strict,omitempty"`  // tylko pełny model – bez schodzenia w dół
 	WaitSec  int               `json:"waitSec,omitempty"` // własny czas czekania (0 = z ustawień)
 	Partial  string            `json:"partial,omitempty"`
@@ -72,7 +73,7 @@ type Event struct {
 type Settings struct {
 	ClusterName       string              `json:"clusterName"`
 	DefaultModel      string              `json:"defaultModel"`
-	Fallbacks         map[string][]string `json:"fallbacks"` // model → zapasowe
+	Fallbacks         map[string][]string `json:"fallbacks"`    // model → zapasowe
 	OutputPolicy      string              `json:"outputPolicy"` // worker | origin | node
 	OutputNode        string              `json:"outputNode"`
 	MaxVoters         int                 `json:"maxVoters"`
@@ -80,17 +81,20 @@ type Settings struct {
 	AllowSharding     bool                `json:"allowSharding"`
 	KeepJobs          int                 `json:"keepJobs"`
 	APIKeys           []APIKey            `json:"apiKeys"`
-	ModelCluster      ModelCluster        `json:"modelCluster"` // jeden duży model na wielu urządzeniach
+	ModelCluster      ModelCluster        `json:"modelCluster"`   // jeden duży model na wielu urządzeniach
 	DegradeWaitSec    int                 `json:"degradeWaitSec"` // ile czekać na mocniejsze urządzenia przed mniejszym modelem
 	ModelCopies       int                 `json:"modelCopies"`    // ile kopii pliku modelu klastra trzymać
 	ModelReplicas     map[string]int      `json:"modelReplicas"`  // dodatkowe modele do kopiowania (nazwa → liczba kopii)
 	ModelSources      map[string]string   `json:"modelSources"`   // skąd pobrano model (dociąganie z internetu)
 	EmergencyModel    EmergencyModel      `json:"emergencyModel"` // mały model na każdym urządzeniu
 	OrphanFiles       string              `json:"orphanFiles"`
-	WakeAutoApprove   []string            `json:"wakeAutoApprove"` // urządzenia dołączające bez pytania    // adopt | delete | keep – pliki, o których rój nie wie
-	ModelPurposes     map[string][]string `json:"modelPurposes"` // model → chat/code/vision/embedding (ręcznie)
-	APIOpenLAN        bool                `json:"apiOpenLan"`  // API AI bez klucza z sieci domowej
-	OllamaPort        int                 `json:"ollamaPort"`  // 0 = wyłączone; np. 11434
+	WakeAutoApprove   []string            `json:"wakeAutoApprove"` // urządzenia dołączające bez pytania
+	Transport         string              `json:"transport"`       // tls | plain – szyfrowanie między urządzeniami
+	TransportRPC      string              `json:"transportRpc"`    // tls | plain – dzielenie modelu (llama.cpp RPC)
+	LocalAccess       string              `json:"localAccess"`     // "" = panel na urządzeniu bez logowania | login    // adopt | delete | keep – pliki, o których rój nie wie
+	ModelPurposes     map[string][]string `json:"modelPurposes"`   // model → chat/code/vision/embedding (ręcznie)
+	APIOpenLAN        bool                `json:"apiOpenLan"`      // API AI bez klucza z sieci domowej
+	OllamaPort        int                 `json:"ollamaPort"`      // 0 = wyłączone; np. 11434
 	Routines          []Routine           `json:"routines"`
 	Services          []ServiceSpec       `json:"services"`
 }
@@ -105,20 +109,22 @@ type APIKey struct {
 }
 
 type State struct {
-	Version  uint64               `json:"version"`
-	Term     uint64               `json:"term"`
-	Leader   string               `json:"leader"`
-	Nodes    map[string]*NodeInfo `json:"nodes"`
-	Voters   []string             `json:"voters"`
-	Jobs     map[string]*Job      `json:"jobs"`
-	Files    map[string]*FileEntry `json:"files"`
-	Events   []Event              `json:"events"`
-	Settings Settings             `json:"settings"`
-	SvcAssign map[string]string   `json:"svcAssign"` // usługa → urządzenie
-	RoutineRun map[string]time.Time `json:"routineRun"`
-	Deleted    map[string]Tomb      `json:"deleted"`    // ślady usunięć (scalanie rojów, kasowanie plików z dysków)
-	SettingsAt time.Time            `json:"settingsAt"` // kiedy ostatnio zmieniono ustawienia
-	WakeRequests map[string]*WakeReq `json:"wakeRequests"` // urządzenia proszące o zgodę na dołączenie
+	Version      uint64                `json:"version"`
+	Term         uint64                `json:"term"`
+	Leader       string                `json:"leader"`
+	Nodes        map[string]*NodeInfo  `json:"nodes"`
+	Voters       []string              `json:"voters"`
+	Jobs         map[string]*Job       `json:"jobs"`
+	Files        map[string]*FileEntry `json:"files"`
+	Events       []Event               `json:"events"`
+	Settings     Settings              `json:"settings"`
+	SvcAssign    map[string]string     `json:"svcAssign"` // usługa → urządzenie
+	RoutineRun   map[string]time.Time  `json:"routineRun"`
+	Deleted      map[string]Tomb       `json:"deleted"`      // ślady usunięć (scalanie rojów, kasowanie plików z dysków)
+	SettingsAt   time.Time             `json:"settingsAt"`   // kiedy ostatnio zmieniono ustawienia
+	WakeRequests map[string]*WakeReq   `json:"wakeRequests"` // urządzenia proszące o zgodę na dołączenie
+	Users        map[string]*User      `json:"users"`        // konta (nazwa małymi literami → konto)
+	Sessions     map[string]*Session   `json:"sessions"`     // skrót tokenu → sesja
 }
 
 func newState(name string) *State {
@@ -156,6 +162,18 @@ func (s *State) fix() {
 	}
 	if s.RoutineRun == nil {
 		s.RoutineRun = map[string]time.Time{}
+	}
+	if s.Users == nil {
+		s.Users = map[string]*User{}
+	}
+	if s.Sessions == nil {
+		s.Sessions = map[string]*Session{}
+	}
+	if s.Settings.Transport == "" {
+		s.Settings.Transport = "tls"
+	}
+	if s.Settings.TransportRPC == "" {
+		s.Settings.TransportRPC = "tls"
 	}
 	if s.WakeRequests == nil {
 		s.WakeRequests = map[string]*WakeReq{}

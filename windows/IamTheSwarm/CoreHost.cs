@@ -20,6 +20,9 @@ public sealed class CoreHost : IDisposable
 
     /// <summary>Rdzeń uruchomiony automatycznie – w trybie „zapytaj” czeka na zgodę na dołączenie.</summary>
     public volatile bool AutoStart;
+
+    /// <summary>Rdzeń zakończył się kodem 64 – zamknięcie aplikacji zdalnie z panelu roju.</summary>
+    public event Action? QuitRequested;
     private volatile bool _stopping;
     private Thread? _watch;
     private readonly IntPtr _job;
@@ -116,6 +119,8 @@ public sealed class CoreHost : IDisposable
                 _proc = p;
                 p.WaitForExit();
                 Log($"=== rdzeń zakończył działanie (kod {p.ExitCode}) ===");
+                if (p.ExitCode == 64) { _stopping = true; QuitRequested?.Invoke(); break; }
+                if (p.ExitCode == 75) { AutoStart = false; backoff = 500; } // zdalny restart
             }
             catch (Exception ex)
             {

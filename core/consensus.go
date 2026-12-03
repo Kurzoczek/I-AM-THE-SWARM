@@ -15,6 +15,7 @@ import (
 	"errors"
 	"io"
 	"math/rand"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -807,6 +808,15 @@ func (c *Cluster) proxyToLeader(w http.ResponseWriter, r *http.Request) {
 	target, _ := url.Parse("http://" + addr)
 	p := httputil.NewSingleHostReverseProxy(target)
 	p.FlushInterval = 100 * time.Millisecond
+	p.Transport = httpClient.Transport // do innego urządzenia – przez TLS, gdy szyfrowanie włączone
+	if r.Header.Get("X-Swarm-User") != "" {
+		// użytkownik już sprawdzony na tym urządzeniu (need) – koordynator ufa urządzeniu roju
+		r.Header.Set("Authorization", "Bearer "+c.cfg.Snapshot().ClusterKey)
+	}
+	r.Header.Set("X-Swarm-Node", "1")
+	if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && r.Header.Get("X-Swarm-Client") == "" {
+		r.Header.Set("X-Swarm-Client", h)
+	}
 	p.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		httpErr(w, 502, "Koordynator nie odpowiada: "+err.Error())
 	}

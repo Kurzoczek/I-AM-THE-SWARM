@@ -9,10 +9,10 @@ import (
 
 // BenchResult – wynik testu wydajności urządzenia.
 type BenchResult struct {
-	GFLOPS     float64   `json:"gflops"`     // obliczenia (float32, wszystkie rdzenie)
-	MemGBs     float64   `json:"memGBs"`     // przepustowość pamięci
+	GFLOPS     float64   `json:"gflops"` // obliczenia (float32, wszystkie rdzenie)
+	MemGBs     float64   `json:"memGBs"` // przepustowość pamięci
 	Threads    int       `json:"threads"`
-	Score      float64   `json:"score"`      // syntetyczna ocena do porównywania urządzeń
+	Score      float64   `json:"score"` // syntetyczna ocena do porównywania urządzeń
 	RAMTotal   uint64    `json:"ramTotal"`
 	RecModelGB float64   `json:"recModelGB"` // zalecany maks. rozmiar pliku modelu
 	RecTokS    float64   `json:"recTokS"`    // szacowane tok/s dla takiego modelu

@@ -10,15 +10,15 @@ import (
 
 // Limits – jak bardzo aplikacja może obciążać urządzenie.
 type Limits struct {
-	Mode            string `json:"mode"`             // "auto" | "manual"
-	MaxRAMPercent   int    `json:"maxRamPercent"`    // maks. % całego RAM dla zadań
-	MaxThreads      int    `json:"maxThreads"`       // 0 = automatycznie
-	Slots           int    `json:"slots"`            // ile zadań naraz
-	MinBattery      int    `json:"minBattery"`       // poniżej tego (bez ładowania) nie przyjmuje pracy
-	RequireCharging bool   `json:"requireCharging"`  // pracuj tylko podczas ładowania
-	MaxTempC        int    `json:"maxTempC"`         // powyżej – pauza
-	AllowCoordinator bool  `json:"allowCoordinator"` // może zostać koordynatorem (wyliczane z Role)
-	Role            string `json:"role"`             // auto | agent (tylko element) | prefer (preferuj jako koordynatora)
+	Mode             string `json:"mode"`             // "auto" | "manual"
+	MaxRAMPercent    int    `json:"maxRamPercent"`    // maks. % całego RAM dla zadań
+	MaxThreads       int    `json:"maxThreads"`       // 0 = automatycznie
+	Slots            int    `json:"slots"`            // ile zadań naraz
+	MinBattery       int    `json:"minBattery"`       // poniżej tego (bez ładowania) nie przyjmuje pracy
+	RequireCharging  bool   `json:"requireCharging"`  // pracuj tylko podczas ładowania
+	MaxTempC         int    `json:"maxTempC"`         // powyżej – pauza
+	AllowCoordinator bool   `json:"allowCoordinator"` // może zostać koordynatorem (wyliczane z Role)
+	Role             string `json:"role"`             // auto | agent (tylko element) | prefer (preferuj jako koordynatora)
 }
 
 type Dirs struct {
@@ -30,15 +30,15 @@ type Dirs struct {
 
 // LlamaConfig – zarządzany przez aplikację llama-server (+ rpc-server do dzielenia modeli).
 type LlamaConfig struct {
-	ServerPath   string `json:"serverPath"`
-	CtxSize      int    `json:"ctxSize"`
-	ExtraArgs    string `json:"extraArgs"`
-	KeepLoaded   bool   `json:"keepLoaded"`
-	RPCPath      string `json:"rpcPath"`
-	ShareRAM     bool   `json:"shareRam"` // udostępniaj RAM innym do dzielenia dużych modeli
-	ShareRAMMB   int    `json:"shareRamMb"`
-	RPCPort      int    `json:"rpcPort"`
-	RPCArgs      string `json:"rpcArgs"` // dodatkowe argumenty rpc-server
+	ServerPath string `json:"serverPath"`
+	CtxSize    int    `json:"ctxSize"`
+	ExtraArgs  string `json:"extraArgs"`
+	KeepLoaded bool   `json:"keepLoaded"`
+	RPCPath    string `json:"rpcPath"`
+	ShareRAM   bool   `json:"shareRam"` // udostępniaj RAM innym do dzielenia dużych modeli
+	ShareRAMMB int    `json:"shareRamMb"`
+	RPCPort    int    `json:"rpcPort"`
+	RPCArgs    string `json:"rpcArgs"` // dodatkowe argumenty rpc-server
 }
 
 // External – zewnętrzny serwer zgodny z OpenAI (np. Ollama, LM Studio, inny llama-server).
@@ -72,21 +72,22 @@ type Tool struct {
 }
 
 type Config struct {
-	NodeID      string      `json:"nodeId"`
-	Name        string      `json:"name"`
-	ClusterKey  string      `json:"clusterKey"`
-	ClusterName string      `json:"clusterName"`
-	HTTPPort    int         `json:"httpPort"`
-	DiscPort    int         `json:"discoveryPort"`
-	Advertise   string      `json:"advertise"` // ręczny adres IP (puste = auto)
-	Seeds       []string    `json:"seeds"`     // znane adresy innych węzłów host:port
-	SetupDone   bool        `json:"setupDone"`
-	AutoJoin    string      `json:"autoJoin"` // ask | auto | off – samoczynne dołączanie po starcie / połączeniu z Wi‑Fi
-	Dirs        Dirs        `json:"dirs"`
-	Limits      Limits      `json:"limits"`
-	Llama       LlamaConfig `json:"llama"`
-	Externals   []External  `json:"externals"`
-	Tools       []Tool      `json:"tools"`
+	NodeID      string       `json:"nodeId"`
+	Name        string       `json:"name"`
+	ClusterKey  string       `json:"clusterKey"`
+	ClusterName string       `json:"clusterName"`
+	HTTPPort    int          `json:"httpPort"`
+	DiscPort    int          `json:"discoveryPort"`
+	Advertise   string       `json:"advertise"` // ręczny adres IP (puste = auto)
+	Seeds       []string     `json:"seeds"`     // znane adresy innych węzłów host:port
+	SetupDone   bool         `json:"setupDone"`
+	AutoJoin    string       `json:"autoJoin"`
+	Paused      bool         `json:"paused"` // praca wstrzymana zdalnie // ask | auto | off – samoczynne dołączanie po starcie / połączeniu z Wi‑Fi
+	Dirs        Dirs         `json:"dirs"`
+	Limits      Limits       `json:"limits"`
+	Llama       LlamaConfig  `json:"llama"`
+	Externals   []External   `json:"externals"`
+	Tools       []Tool       `json:"tools"`
 	Bench       *BenchResult `json:"bench,omitempty"`
 	Shares      []Share      `json:"shares"`
 	Web         WebConfig    `json:"web"`

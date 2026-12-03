@@ -16,6 +16,23 @@ var testIsolated atomic.Bool
 type isolatingRT struct{ base http.RoundTripper }
 
 func (t isolatingRT) RoundTrip(r *http.Request) (*http.Response, error) {
+	if toTLS(r) {
+		if testIsolated.Load() && strings.HasPrefix(r.URL.Path, "/internal/") && !sameNode(r.URL.Host) {
+			return nil, errors.New("test: brak sieci")
+		}
+		r2, err := rewriteTLS(r)
+		if err != nil {
+			return nil, err
+		}
+		tr, err := swarmTLSTransport()
+		if err != nil {
+			return nil, err
+		}
+		if os.Getenv("SWARM_TEST") == "1" {
+			r2.Header.Set("X-Swarm-From", selfHTTP())
+		}
+		return tr.RoundTrip(r2)
+	}
 	if testIsolated.Load() && strings.HasPrefix(r.URL.Path, "/internal/") && !sameNode(r.URL.Host) {
 		return nil, errors.New("test: brak sieci")
 	}

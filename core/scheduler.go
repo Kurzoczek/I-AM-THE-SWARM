@@ -121,11 +121,14 @@ func (s *Scheduler) nodeEvents(st *State, reports map[string]*Report, alive func
 			}
 		}
 		// aktualizacja nazwy/adresu z raportu
-		if r := reports[id]; r != nil && a && (r.Name != n.Name || r.HTTP != n.HTTP) {
-			nid, nm, h := id, r.Name, r.HTTP
+		if r := reports[id]; r != nil && a && (r.Name != n.Name || r.HTTP != n.HTTP || (r.MAC != "" && r.MAC != n.MAC)) {
+			nid, nm, h, mac := id, r.Name, r.HTTP, r.MAC
 			out = append(out, func(st *State) {
 				if x := st.Nodes[nid]; x != nil {
 					x.Name, x.HTTP = nm, h
+					if mac != "" {
+						x.MAC = mac
+					}
 				}
 			})
 		}
@@ -169,8 +172,8 @@ func nodeScore(r *Report, loaded bool, busy int) float64 {
 
 type pickResult struct {
 	node, model, note, tool string
-	rpc               []string
-	split             []float64
+	rpc                     []string
+	split                   []float64
 }
 
 func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive func(string) bool, degradeOK bool) (pickResult, string) {

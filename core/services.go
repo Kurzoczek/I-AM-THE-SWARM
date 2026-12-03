@@ -72,7 +72,7 @@ type WebConfig struct {
 	Enabled bool   `json:"enabled"`
 	Port    int    `json:"port"`
 	Root    string `json:"root"`
-	Repo    string `json:"repo"`   // https://github.com/owner/repo
+	Repo    string `json:"repo"` // https://github.com/owner/repo
 	Branch  string `json:"branch"`
 	Subdir  string `json:"subdir"` // np. "dist" albo "public"
 	PollMin int    `json:"pollMin"`
@@ -535,11 +535,11 @@ func (a *Agent) saveRoutineFile(j *Job, text string) []doneFile {
 // ---------- strona WWW ----------
 
 type WebHost struct {
-	ag     *Agent
-	mu     sync.Mutex
-	srv    *http.Server
-	cur    WebConfig
-	status WebStatus
+	ag       *Agent
+	mu       sync.Mutex
+	srv      *http.Server
+	cur      WebConfig
+	status   WebStatus
 	lastPoll time.Time
 }
 
