@@ -62,6 +62,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/ca.crt", a.handleCACert)
 	mux.HandleFunc("/api/hf/models", a.need(lvlViewer, a.handleHFModels))
 	mux.HandleFunc("/api/hf/files", a.need(lvlViewer, a.handleHFFiles))
+	mux.HandleFunc("/api/hf/info", a.need(lvlViewer, a.handleHFInfo))
 	mux.HandleFunc("/api/hf/download", a.need(lvlOperator, a.handleHFDownload))
 	mux.HandleFunc("/api/models/delete", a.need(lvlOperator, a.leaderOnly(a.handleModelDelete)))
 	mux.HandleFunc("/api/updates", a.byMethod(lvlViewer, lvlOperator, a.leaderOnly(a.handleUpdates)))
@@ -967,7 +968,7 @@ func (a *App) handleUpload(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleModels(w http.ResponseWriter, r *http.Request) {
 	seen := map[string]bool{}
 	data := []map[string]any{}
-	for _, v := range []string{"auto", "swarm-chat", "swarm-code", "swarm-vision", "swarm-embedding"} {
+	for _, v := range []string{"auto", "swarm-auto", "swarm-chat", "swarm-code", "swarm-vision", "swarm-embedding"} {
 		data = append(data, map[string]any{"id": v, "object": "model", "owned_by": "swarm"})
 	}
 	for _, rep := range a.cl.Reports() {
@@ -1017,6 +1018,15 @@ func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	}
 	model, _ := body["model"].(string)
 	stream, _ := body["stream"].(bool)
+	if model == "swarm-auto" { // rój sam dobiera model (albo łańcuch modeli) do zadania
+		var note string
+		body, note = a.resolveAuto(withPolicy(r), body)
+		model, _ = body["model"].(string)
+		raw, _ = json.Marshal(body)
+		if note != "" {
+			w.Header().Set("X-Swarm-Route", note)
+		}
+	}
 	var job Job
 	strict, wait := requestPolicy(r, body)
 	if err := a.cl.forwardJSON("/api/jobs", createJobReq{Kind: "chat", Title: chatTitle(body), Model: model, Request: raw, Origin: a.self.ID, Strict: strict, WaitSec: wait}, &job); err != nil {

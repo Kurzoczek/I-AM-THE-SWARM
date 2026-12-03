@@ -40,6 +40,7 @@ func (a *App) taskRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/v1/swarm/tasks", a.aiAuth(a.handlePurposeCreate("")))
 	mux.HandleFunc("/v1/swarm/tasks/", a.aiAuth(a.handleTaskGet))
 	mux.HandleFunc("/v1/swarm/capabilities", a.aiAuth(a.handleCapabilities))
+	mux.HandleFunc("/v1/swarm/multi", a.aiAuth(a.handleMulti))
 }
 
 // pickTool – narzędzie o danym przeznaczeniu dostępne w roju (lub wskazane z nazwy).
@@ -472,7 +473,7 @@ func (a *App) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 		sort.Strings(v)
 	}
 	writeJSON(w, 200, map[string]any{"purposes": purposes,
-		"virtual_models": []string{"auto", "swarm-chat", "swarm-code", "swarm-vision", "swarm-embedding"},
+		"virtual_models": []string{"auto", "swarm-auto", "swarm-chat", "swarm-code", "swarm-vision", "swarm-embedding"},
 		"endpoints": map[string]string{"chat": "/v1/chat/completions", "image": "/v1/images/generations", "music": "/v1/music/generations",
 			"video": "/v1/videos", "speech": "/v1/audio/speech", "transcription": "/v1/audio/transcriptions", "embedding": "/v1/embeddings", "any": "/v1/swarm/tasks"}})
 }

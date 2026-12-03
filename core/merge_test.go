@@ -48,3 +48,16 @@ func TestGroupScore(t *testing.T) {
 		t.Fatal("więcej urządzeń powinno wygrać")
 	}
 }
+
+func TestAssessTrust(t *testing.T) {
+	good := assessTrust(trustInput{author: "bartowski", downloads: 250000, likes: 300, created: time.Now().AddDate(-1, 0, 0),
+		files: []string{"m-Q4_K_M.gguf"}, license: "apache-2.0", haveSecurity: true, scanned: true})
+	if good.Level != "trusted" {
+		t.Fatalf("znany autor i popularny model: %+v", good)
+	}
+	bad := assessTrust(trustInput{author: "ktos", downloads: 3, created: time.Now(), files: []string{"model.bin"},
+		haveSecurity: true, unsafe: []string{"model.bin"}})
+	if bad.Level != "untrusted" {
+		t.Fatalf("niebezpieczne pliki: %+v", bad)
+	}
+}

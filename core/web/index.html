@@ -373,6 +373,7 @@ function vCzat(){
     <div style="flex:1;align-self:flex-end;display:flex;gap:6px"><button class="b2" id="toolBtn">🎵 Narzędzie</button><button class="b2" id="clearBtn">Wyczyść</button></div>
   </div>
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatStrict" ${store.get("chatStrict",false)?"checked":""}> Tylko pełny model (nie schodź do mniejszego, czekaj na mocniejsze urządzenia)</label>
+  <label class="check" style="margin-top:0"><input type="checkbox" id="chatMulti" ${store.get("chatMulti",false)?"checked":""}> Zapytaj kilka modeli naraz i połącz odpowiedzi <a href="#" onclick="multiDialog();return false" class="small">(wybierz modele: <span id="multiList">${esc((store.get("multiModels",["swarm-chat","swarm-code"])).join(", "))}</span>)</a></label>
   <div id="chatlog"></div>
   <div id="chatModes" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"></div>
   <div id="chatModeHint" class="small muted" style="margin-top:4px"></div>
@@ -387,6 +388,7 @@ function vCzat(){
   $("#chatSave").onchange = e=>store.set("chatSave", e.target.value);
   $("#chatModel").onchange = e=>store.set("chatModel", e.target.value);
   $("#chatStrict").onchange = e=>store.set("chatStrict", e.target.checked);
+  $("#chatMulti").onchange = e=>store.set("chatMulti", e.target.checked);
   $("#sendBtn").onclick = sendChat;
   $("#chatAttachBtn").onclick=()=>$("#chatFileInput").click();
   $("#chatFileInput").onchange=e=>{ addChatFiles(e.target.files); e.target.value=""; };
@@ -440,6 +442,14 @@ const CHAT_MODES=[
  {id:"video",icon:"🎬",name:"Wideo",hint:"Tworzenie i edycja wideo – opis w polu, opcjonalnie obraz/klip w załączniku"},
  {id:"music",icon:"🎵",name:"Muzyka",hint:"Tworzenie i edycja muzyki (ACE-Step, YuE2 Studio…) – opis/tekst w polu"}
 ];
+function multiDialog(){
+  const cur=store.get("multiModels",["swarm-chat","swarm-code"]);
+  const opts=[["swarm-chat","najlepszy do rozmowy"],["swarm-code","najlepszy do kodu"],["swarm-vision","multimodalny"]].concat(allModels().map(m=>[m.name,fmtB(m.size||0)]));
+  modal(`<h3>Kilka modeli naraz</h3><p class="small muted">To samo pytanie trafi do każdego zaznaczonego modelu – rój rozłoży je na różne urządzenia. Potem jeden model połączy odpowiedzi w najlepszą.</p>
+   <div style="max-height:40vh;overflow:auto">${opts.map(([v,n])=>`<label class="check"><input type="checkbox" class="mmsel" value="${esc(v)}" ${cur.includes(v)?"checked":""}> ${esc(v)} <span class="muted small">${esc(n)}</span></label>`).join("")}</div>
+   <label>Odpowiedzi łączy</label><select id="mmComb">${[["swarm-chat","najlepszy model do rozmowy"],["","nie łącz – pokaż osobno"]].concat(allModels().map(m=>[m.name,m.name])).map(([v,n])=>`<option value="${esc(v)}" ${store.get("multiCombine","swarm-chat")===v?"selected":""}>${esc(n)}</option>`).join("")}</select>
+   <div style="display:flex;gap:8px;margin-top:12px"><button class="b" onclick="const v=[...document.querySelectorAll('.mmsel:checked')].map(x=>x.value).slice(0,6);if(v.length<2){toast('Zaznacz co najmniej 2 modele');return;}store.set('multiModels',v);store.set('multiCombine',$('#mmComb').value);store.set('chatMulti',true);closeModal();vCzat()">Zapisz</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
+}
 function drawChatModes(){
   const box=$("#chatModes"); if(!box) return;
   const cur=store.get("chatMode","chat");
@@ -479,8 +489,8 @@ function updChatModels(force){
   if(!force && document.activeElement===sel) return;
   const cur = store.get("chatModel","auto");
   const ms = allModels();
-  const html = `<option value="auto">auto – najlepszy dostępny</option>`+ms.map(m=>`<option value="${esc(m.name)}" ${m.name===cur?"selected":""}>${esc(m.name)}${m.size?" ("+fmtB(m.size)+")":""}${m.loaded?" ●":""}</option>`).join("");
-  if(sel.dataset.h!==html){ sel.innerHTML=html; sel.dataset.h=html; sel.value = ms.some(m=>m.name===cur)?cur:"auto"; }
+  const html = `<option value="auto">auto – najlepszy dostępny</option><option value="swarm-auto" ${cur==="swarm-auto"?"selected":""}>🧠 rój dobiera model(e) do zadania</option>`+ms.map(m=>`<option value="${esc(m.name)}" ${m.name===cur?"selected":""}>${esc(m.name)}${m.size?" ("+fmtB(m.size)+")":""}${m.loaded?" ●":""}</option>`).join("");
+  if(sel.dataset.h!==html){ sel.innerHTML=html; sel.dataset.h=html; sel.value = ms.some(m=>m.name===cur)||cur==="swarm-auto"?cur:"auto"; }
   // karty zadań narzędzi w czacie
   let changed=false;
   for(const m of CHAT){ if(m.toolJob){ const j=S.state.jobs[m.toolJob]; if(j && m.status!==j.status+":"+(j.files||[]).length+":"+Math.round(j.progress||0)){ m.status=j.status+":"+(j.files||[]).length+":"+Math.round(j.progress||0); changed=true; } } }
@@ -510,7 +520,8 @@ function drawChat(){
        ${(j.files||[]).map(fileButtons).join("")}</div>`;
     }
     const files=(m.files||[]).map(f=>`<div class="small" style="margin-top:5px"><a href="/api/files/${encodeURIComponent(f.id)}/view?key=${encodeURIComponent(KEY)}" target="_blank" rel="noopener" title="Otwórz załącznik">📎 ${esc(f.name)} · ${fmtB(f.size)}</a></div>`).join("");
-    return `<div class="msg ${m.role}">${esc(m.content)}${files}${m.meta?`<div class="meta">${esc(m.meta)}</div>`:""}</div>`;
+    const multi=(m.multi||[]).length?`<details style="margin-top:8px"><summary class="small">Odpowiedzi poszczególnych modeli (${m.multi.length})</summary>${m.multi.map(x=>`<div style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px"><div class="small"><b>${esc(x.model)}</b>${x.node?" · "+esc(x.node):""} · ${(x.seconds||0).toFixed(1)} s</div><div style="white-space:pre-wrap">${x.error?`<span style="color:var(--err)">${esc(x.error)}</span>`:esc(x.text)}</div></div>`).join("")}</details>`:"";
+    return `<div class="msg ${m.role}">${esc(m.content)}${files}${multi}${m.meta?`<div class="meta">${esc(m.meta)}</div>`:""}</div>`;
   }).join("") || `<div class="muted" style="padding:20px">Rozmowa trafia do roju: koordynator wybiera urządzenie, które najlepiej da radę. Jeśli urządzenie zniknie w trakcie, odpowiedź będzie dokończona na innym.</div>`;
   log.scrollTop=log.scrollHeight;
 }
@@ -572,6 +583,16 @@ async function sendChat(){
       if(img){ params.file=img.id; params.image=img.id; }
       const job=await api("/v1/swarm/tasks",{json:{purpose:mode,params,save_to:$("#chatSave").value||"",swarm:{strict:!!($("#chatStrict")&&$("#chatStrict").checked)}}});
       CHAT.push({role:"assistant",toolJob:job.id}); drawChat();
+    } else if(store.get("chatMulti",false) && ["chat","text"].includes(mode)){
+      // to samo pytanie do kilku modeli (różne urządzenia), potem jedna połączona odpowiedź
+      const msgs=await chatRequestMessages(chatAbort.signal);
+      const models=store.get("multiModels",["swarm-chat","swarm-code"]);
+      ans={role:"assistant",content:"",meta:`pytam ${models.length} modele naraz…`}; CHAT.push(ans); drawChat();
+      const t0=Date.now();
+      const res=await fetch("/v1/swarm/multi",{method:"POST",signal:chatAbort.signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY},body:JSON.stringify({models,messages:msgs,combine:store.get("multiCombine","swarm-chat")})});
+      const d=await res.json(); if(!res.ok) throw new Error(d.error&&d.error.message||("HTTP "+res.status));
+      ans.content=d.combined?d.combined.text:(d.answers.find(x=>!x.error)||{}).text||"";
+      ans.multi=d.answers; ans.meta=`${d.combined?"połączone przez "+d.combined.model+" · ":""}${d.answers.length} modele · ${((Date.now()-t0)/1000).toFixed(1)} s`;
     } else {
     const msgs=await chatRequestMessages(chatAbort.signal);
     if(mode==="text") msgs.unshift({role:"system",content:"Jesteś redaktorem i autorem tekstów. Piszesz, poprawiasz, skracasz, tłumaczysz i streszczasz teksty. Zachowuj język użytkownika (domyślnie polski), dbaj o poprawność i styl. Zwracaj gotowy tekst, bez zbędnych komentarzy."});
@@ -875,6 +896,7 @@ function drawModelCategories(){
        ${m.downloadable
          ? `<button class="b2" style="margin-top:8px" onclick="proposeModelDownload('${encodeURIComponent(m.url)}','${encodeURIComponent(downloadName)}')">${downloadLabel}</button>`
          : `<button class="b2" style="margin-top:8px" onclick="hfFiles('${esc(m.url.replace("https://huggingface.co/",""))}')">Wybierz pliki…</button> <span class="small muted">${m.kind?esc((MM_KINDS.find(k=>k.id===m.kind)||{}).name||""):"repozytorium wieloplikowe"}</span>`}
+       <button class="b2" style="margin-top:8px;margin-left:6px" onclick="hfFiles('${esc(m.url.replace("https://huggingface.co/","").split("/").slice(0,2).join("/"))}')">Opinie, pobrania, zaufanie…</button>
        <a class="small" style="margin-left:8px;color:var(--acc2)" href="${esc(m.url)}" target="_blank" rel="noopener">Strona modelu ↗</a>
       </div>`;
     }).join("")}</div>
@@ -923,14 +945,15 @@ function drawHF(){
    <div id="hfRes" style="margin-top:10px"></div>`;
   drawHFResults();
 }
+function trustBadge(t){ if(!t) return ""; const cls={trusted:"ok",likely:"ok",caution:"warn",untrusted:"err"}[t.level]||""; return `<span class="badge ${cls}" title="${esc((t.reasons||[]).join(" · "))}">${{trusted:"✔",likely:"✓",caution:"!",untrusted:"✖"}[t.level]||""} ${esc(t.label)}</span>`; }
 function drawHFResults(){
   const box=$("#hfRes"); if(!box) return;
   if(HF.busy){ box.innerHTML=`<div class="muted small">Szukam na Hugging Face…</div>`; return; }
   if(!HF.results){ box.innerHTML=`<div class="muted small">Wybierz kategorię albo wpisz nazwę i naciśnij „Szukaj”.</div>`; return; }
   if(!HF.results.length){ box.innerHTML=`<div class="muted small">Nic nie znaleziono – zmień filtry (np. format „dowolny”).</div>`; return; }
-  box.innerHTML=`<table><tr><th>Model</th><th>Kategoria</th><th>Pobrania</th><th>❤</th><th></th></tr>${HF.results.map(m=>`<tr>
-   <td><b>${esc(m.id)}</b> ${m.gguf?'<span class="badge ok">GGUF</span>':""}${m.uncensored?' <span class="badge warn">nieocenzurowany</span>':""}${m.gated?' <span class="badge err" title="trzeba zaakceptować licencję na stronie modelu i dodać token">licencja</span>':""}<div class="small muted">${esc(m.library||"")} · zmieniony ${fmtT(m.updated)}</div></td>
-   <td class="small">${esc(HF_TAG_PL[m.pipeline]||m.pipeline||"—")}</td><td class="small">${Number(m.downloads||0).toLocaleString("pl-PL")}</td><td class="small">${m.likes||0}</td>
+  box.innerHTML=`<table><tr><th>Model · zaufanie</th><th>Kategoria</th><th>Pobrania (30 dni)</th><th>❤ Polubienia</th><th></th></tr>${HF.results.map(m=>`<tr>
+   <td><b>${esc(m.id)}</b> ${trustBadge(m.trust)} ${m.gguf?'<span class="badge ok">GGUF</span>':""}${m.uncensored?' <span class="badge warn">nieocenzurowany</span>':""}${m.gated?' <span class="badge err" title="trzeba zaakceptować licencję na stronie modelu i dodać token">licencja</span>':""}<div class="small muted">${esc(m.library||"")} · zmieniony ${fmtT(m.updated)}</div></td>
+   <td class="small">${esc(HF_TAG_PL[m.pipeline]||m.pipeline||"—")}</td><td class="small" title="pobrania w ostatnich 30 dniach">${Number(m.downloads||0).toLocaleString("pl-PL")}</td><td class="small" title="polubienia (opinie)">${m.likes||0}</td>
    <td style="white-space:nowrap">${can("operator")?`<button class="b2" onclick="hfFiles('${esc(m.id)}')">Pliki / pobierz</button>`:""} <a class="small" href="https://huggingface.co/${esc(m.id)}" target="_blank" rel="noopener">strona ↗</a></td></tr>`).join("")}</table>`;
 }
 async function hfSearch(){
@@ -946,8 +969,16 @@ async function hfFiles(repo){
   modal(`<h3>${esc(repo)}</h3><div class="muted small">Wczytywanie listy plików…</div>`);
   let d; try{ d=await api("/api/hf/files?repo="+encodeURIComponent(repo)); }catch(e){ modal(`<h3>${esc(repo)}</h3><p style="color:var(--err)">${esc(e.message)}</p><button class="b2" onclick="closeModal()">Zamknij</button>`); return; }
   const files=d.files||[], gg=files.filter(f=>/\.gguf$/i.test(f.path)), mm=gg.filter(f=>/mmproj/i.test(f.path));
+  let info=null; try{ info=await api("/api/hf/info?repo="+encodeURIComponent(repo)); }catch(e){}
+  const t=info&&info.trust;
+  const infoHTML=info?`<div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0">
+    <div>${trustBadge(t)} <span class="small muted">ocena ${t?t.score:0} pkt</span></div>
+    <div class="small" style="margin-top:6px">⬇ ${Number(info.downloads||0).toLocaleString("pl-PL")} pobrań w ostatnich 30 dniach${info.downloadsAll?` · ${Number(info.downloadsAll).toLocaleString("pl-PL")} łącznie`:""} · ❤ ${info.likes||0} polubień · 💬 ${info.discussions||0} dyskusji · autor: <b>${esc(info.author||"")}</b>${info.license?" · licencja: "+esc(info.license):""} · zmieniony ${fmtT(info.updated)}</div>
+    <ul class="small" style="margin:6px 0 0 18px">${(t&&t.reasons||[]).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
+    ${(info.opinions||[]).length?`<details style="margin-top:6px"><summary class="small">Opinie społeczności – ostatnie dyskusje (${info.opinions.length})</summary>${info.opinions.map(o=>`<div class="small" style="margin:4px 0">${o.status==="closed"?"✔":"💬"} <a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.title)}</a> <span class="muted">· ${esc(o.author||"")} · ${fmtT(o.date)}${o.comments?` · ${o.comments} kom.`:""}</span></div>`).join("")}</details>`:`<div class="small muted" style="margin-top:6px">Brak dyskusji o tym modelu.</div>`}
+    <div class="small muted" style="margin-top:6px">Hugging Face nie ma ocen gwiazdkowych – opinie to dyskusje użytkowników na stronie modelu. Ocena zaufania jest wskazówką: autor, popularność, wiek, formaty plików i skan bezpieczeństwa Hugging Face.</div></div>`:"";
   const devs=nodes().filter(n=>alive(n.id));
-  modal(`<h3>${esc(repo)}</h3><p class="small muted">${files.length} plików · razem ${fmtB(d.total||0)}${gg.length?" · dla roju wybierz jeden wariant GGUF (np. Q4_K_M)":""}${mm.length?" · model multimodalny: zaznacz też plik mmproj":""}</p>
+  modal(`<h3>${esc(repo)}</h3>${infoHTML}<p class="small muted">${files.length} plików · razem ${fmtB(d.total||0)}${gg.length?" · dla roju wybierz jeden wariant GGUF (np. Q4_K_M)":""}${mm.length?" · model multimodalny: zaznacz też plik mmproj":""}</p>
    <div style="max-height:45vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px">${files.map((f,i)=>`<label class="check small" style="margin:2px 0"><input type="checkbox" class="hfsel" value="${esc(f.path)}" ${gg.length&&(/q4_k_m/i.test(f.path)||/mmproj.*f16/i.test(f.path))&&!/0000[2-9]-of/.test(f.path)?"checked":""}> ${esc(f.path)} <span class="muted">· ${fmtB(f.size)}</span></label>`).join("")}</div>
    <div class="row" style="margin-top:10px"><div><label>Pobierz na urządzenie</label><select id="hfNode">${devs.map(n=>`<option value="${n.id}" ${n.id===S.self?"selected":""}>${esc(n.name)} (wolne RAM: ${fmtB((rep(n.id)||{}).ramBudget||0)})</option>`).join("")}</select></div></div>
    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button class="b" onclick="hfDownload('${esc(repo)}',false)">Pobierz zaznaczone</button><button class="b2" onclick="hfDownload('${esc(repo)}',true)">Pobierz całe repozytorium (${fmtB(d.total||0)})</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);

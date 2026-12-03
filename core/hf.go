@@ -167,9 +167,16 @@ func (a *App) handleHFModels(w http.ResponseWriter, r *http.Request) {
 				uncens = true
 			}
 		}
+		lic := ""
+		for _, t := range m.Tags {
+			if strings.HasPrefix(t, "license:") {
+				lic = strings.TrimPrefix(t, "license:")
+			}
+		}
+		tr := assessTrust(trustInput{author: strings.Split(m.ID, "/")[0], downloads: m.Downloads, likes: m.Likes, created: m.CreatedAt, license: lic})
 		out = append(out, map[string]any{"id": m.ID, "downloads": m.Downloads, "likes": m.Likes, "pipeline": m.Pipeline,
 			"library": m.Library, "tags": m.Tags, "updated": m.LastModified, "gated": gated, "uncensored": uncens,
-			"gguf": containsStr(m.Tags, "gguf") || m.Library == "gguf"})
+			"gguf": containsStr(m.Tags, "gguf") || m.Library == "gguf", "trust": tr})
 	}
 	writeJSON(w, 200, out)
 }
@@ -302,4 +309,209 @@ func escapePath(p string) string {
 		parts[i] = url.PathEscape(x)
 	}
 	return strings.Join(parts, "/")
+}
+
+// ---------- opinie, popularność i zaufanie ----------
+
+// autorzy: oficjalne organizacje twórców modeli i znani, sprawdzeni autorzy kwantyzacji
+var trustedAuthors = map[string]bool{
+	"meta-llama": true, "qwen": true, "google": true, "mistralai": true, "microsoft": true, "nvidia": true,
+	"deepseek-ai": true, "ibm-granite": true, "allenai": true, "huggingfacetb": true, "stabilityai": true,
+	"black-forest-labs": true, "wan-ai": true, "ace-step": true, "openai": true, "coherelabs": true,
+	"cohereforai": true, "tiiuae": true, "apple": true, "speakleash": true, "lightricks": true, "tencent": true,
+	"zai-org": true, "thudm": true, "moonshotai": true, "facebook": true, "ggml-org": true, "bartowski": true,
+	"unsloth": true, "lmstudio-community": true, "thebloke": true, "mradermacher": true, "second-state": true,
+	"quantfactory": true, "maziyarpanahi": true, "comfy-org": true, "openbmb": true, "hexgrad": true,
+}
+
+type trustInfo struct {
+	Level   string   `json:"level"` // trusted | likely | caution | untrusted
+	Label   string   `json:"label"`
+	Score   int      `json:"score"`
+	Reasons []string `json:"reasons"`
+}
+
+type trustInput struct {
+	author           string
+	downloads, likes int64
+	created          time.Time
+	files            []string
+	license          string
+	scanned          bool
+	unsafe, caution  []string
+	haveSecurity     bool
+}
+
+func assessTrust(t trustInput) trustInfo {
+	score := 0
+	var why []string
+	if trustedAuthors[strings.ToLower(t.author)] {
+		score += 35
+		why = append(why, "znany autor: "+t.author)
+	} else {
+		why = append(why, "autor spoza listy znanych twórców i kwantyzatorów")
+	}
+	switch {
+	case t.downloads > 100000:
+		score += 25
+		why = append(why, "bardzo popularny (ponad 100 tys. pobrań)")
+	case t.downloads > 10000:
+		score += 18
+		why = append(why, "popularny (ponad 10 tys. pobrań)")
+	case t.downloads > 1000:
+		score += 10
+		why = append(why, "ponad tysiąc pobrań")
+	case t.downloads > 100:
+		score += 4
+	default:
+		why = append(why, "mało pobrań – mało kto go sprawdził")
+	}
+	switch {
+	case t.likes > 500:
+		score += 15
+	case t.likes > 100:
+		score += 10
+	case t.likes > 10:
+		score += 5
+	}
+	if !t.created.IsZero() && time.Since(t.created) > 30*24*time.Hour {
+		score += 5
+	} else if !t.created.IsZero() {
+		why = append(why, "opublikowany niedawno (mniej niż miesiąc temu)")
+	}
+	pickle := 0
+	for _, f := range t.files {
+		lf := strings.ToLower(f)
+		if strings.HasSuffix(lf, ".bin") || strings.HasSuffix(lf, ".pt") || strings.HasSuffix(lf, ".pth") || strings.HasSuffix(lf, ".ckpt") || strings.HasSuffix(lf, ".pkl") {
+			pickle++
+		}
+	}
+	if len(t.files) > 0 {
+		if pickle == 0 {
+			score += 10
+			why = append(why, "tylko bezpieczne formaty plików (GGUF / safetensors)")
+		} else {
+			score -= 20
+			why = append(why, fmt.Sprintf("%d plik(ów) w formacie pickle (.bin/.pt/.ckpt) – mogą uruchomić kod przy wczytaniu", pickle))
+		}
+	}
+	if t.license != "" {
+		score += 5
+	} else {
+		why = append(why, "brak podanej licencji")
+	}
+	if t.haveSecurity {
+		if len(t.unsafe) > 0 {
+			score -= 60
+			why = append(why, "skaner Hugging Face oznaczył pliki jako niebezpieczne: "+strings.Join(t.unsafe, ", "))
+		} else if len(t.caution) > 0 {
+			score -= 15
+			why = append(why, "skaner Hugging Face zaleca ostrożność: "+strings.Join(t.caution, ", "))
+		} else if t.scanned {
+			score += 5
+			why = append(why, "pliki sprawdzone skanerem Hugging Face – bez zastrzeżeń")
+		}
+	}
+	ti := trustInfo{Score: score, Reasons: why}
+	switch {
+	case score >= 70:
+		ti.Level, ti.Label = "trusted", "Zaufany"
+	case score >= 45:
+		ti.Level, ti.Label = "likely", "Raczej zaufany"
+	case score >= 25:
+		ti.Level, ti.Label = "caution", "Ostrożnie"
+	default:
+		ti.Level, ti.Label = "untrusted", "Niezaufany"
+	}
+	return ti
+}
+
+// handleHFInfo – /api/hf/info?repo=: popularność, opinie społeczności (dyskusje), skan bezpieczeństwa, ocena zaufania.
+func (a *App) handleHFInfo(w http.ResponseWriter, r *http.Request) {
+	repo := strings.Trim(r.URL.Query().Get("repo"), "/")
+	if !validRepo(repo) {
+		httpErr(w, 400, "zła nazwa repozytorium")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	var m struct {
+		ID           string    `json:"id"`
+		Author       string    `json:"author"`
+		Downloads    int64     `json:"downloads"`
+		DownloadsAll int64     `json:"downloadsAllTime"`
+		Likes        int64     `json:"likes"`
+		CreatedAt    time.Time `json:"createdAt"`
+		LastModified time.Time `json:"lastModified"`
+		Pipeline     string    `json:"pipeline_tag"`
+		Tags         []string  `json:"tags"`
+		Gated        any       `json:"gated"`
+		CardData     struct {
+			License any `json:"license"`
+		} `json:"cardData"`
+		Siblings []struct {
+			Name string `json:"rfilename"`
+		} `json:"siblings"`
+		Security *struct {
+			ScansDone       bool `json:"scansDone"`
+			FilesWithIssues []struct {
+				Path  string `json:"path"`
+				Level string `json:"level"`
+			} `json:"filesWithIssues"`
+		} `json:"securityRepoStatus"`
+	}
+	if err := a.hfGet(ctx, hfAPI+"/models/"+repo+"?securityStatus=true&expand[]=downloadsAllTime&expand[]=downloads&expand[]=likes&expand[]=author&expand[]=createdAt&expand[]=lastModified&expand[]=pipeline_tag&expand[]=tags&expand[]=gated&expand[]=cardData&expand[]=siblings&expand[]=securityRepoStatus", &m); err != nil {
+		// starsze API bez „expand” – zwykłe zapytanie
+		if err2 := a.hfGet(ctx, hfAPI+"/models/"+repo+"?securityStatus=true", &m); err2 != nil {
+			httpErr(w, 502, err2.Error())
+			return
+		}
+	}
+	if m.Author == "" {
+		m.Author = strings.Split(repo, "/")[0]
+	}
+	in := trustInput{author: m.Author, downloads: m.Downloads, likes: m.Likes, created: m.CreatedAt}
+	for _, s := range m.Siblings {
+		in.files = append(in.files, s.Name)
+	}
+	if l := fmt.Sprint(m.CardData.License); m.CardData.License != nil && l != "" {
+		in.license = l
+	}
+	if m.Security != nil {
+		in.haveSecurity, in.scanned = true, m.Security.ScansDone
+		for _, f := range m.Security.FilesWithIssues {
+			if strings.EqualFold(f.Level, "unsafe") {
+				in.unsafe = append(in.unsafe, f.Path)
+			} else {
+				in.caution = append(in.caution, f.Path)
+			}
+		}
+	}
+	// opinie społeczności: dyskusje na stronie modelu (Hugging Face nie ma ocen gwiazdkowych)
+	var disc struct {
+		Count       int `json:"count"`
+		Discussions []struct {
+			Num    int       `json:"num"`
+			Title  string    `json:"title"`
+			Status string    `json:"status"`
+			PR     bool      `json:"isPullRequest"`
+			Date   time.Time `json:"createdAt"`
+			Author struct {
+				Name string `json:"name"`
+			} `json:"author"`
+			Comments int `json:"numComments"`
+		} `json:"discussions"`
+	}
+	a.hfGet(ctx, hfAPI+"/models/"+repo+"/discussions", &disc)
+	var opinions []map[string]any
+	for _, d := range disc.Discussions {
+		if d.PR || len(opinions) >= 8 {
+			continue
+		}
+		opinions = append(opinions, map[string]any{"title": d.Title, "status": d.Status, "date": d.Date, "author": d.Author.Name,
+			"comments": d.Comments, "url": fmt.Sprintf("https://huggingface.co/%s/discussions/%d", repo, d.Num)})
+	}
+	writeJSON(w, 200, map[string]any{"repo": repo, "author": m.Author, "downloads": m.Downloads, "downloadsAll": m.DownloadsAll,
+		"likes": m.Likes, "created": m.CreatedAt, "updated": m.LastModified, "license": in.license, "pipeline": m.Pipeline,
+		"discussions": disc.Count, "opinions": opinions, "security": m.Security, "trust": assessTrust(in)})
 }
