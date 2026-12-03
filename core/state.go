@@ -30,6 +30,8 @@ type Job struct {
 	Node     string            `json:"node"`
 	RPC      []string          `json:"rpc,omitempty"` // węzły RAM przy dzieleniu modelu
 	Split    []float64         `json:"split,omitempty"` // proporcje podziału (--tensor-split)
+	Strict   bool              `json:"strict,omitempty"`  // tylko pełny model – bez schodzenia w dół
+	WaitSec  int               `json:"waitSec,omitempty"` // własny czas czekania (0 = z ustawień)
 	Partial  string            `json:"partial,omitempty"`
 	Result   string            `json:"result,omitempty"`
 	Finish   string            `json:"finish,omitempty"`
@@ -78,6 +80,11 @@ type Settings struct {
 	KeepJobs          int                 `json:"keepJobs"`
 	APIKeys           []APIKey            `json:"apiKeys"`
 	ModelCluster      ModelCluster        `json:"modelCluster"` // jeden duży model na wielu urządzeniach
+	DegradeWaitSec    int                 `json:"degradeWaitSec"` // ile czekać na mocniejsze urządzenia przed mniejszym modelem
+	ModelCopies       int                 `json:"modelCopies"`    // ile kopii pliku modelu klastra trzymać
+	ModelReplicas     map[string]int      `json:"modelReplicas"`  // dodatkowe modele do kopiowania (nazwa → liczba kopii)
+	ModelSources      map[string]string   `json:"modelSources"`   // skąd pobrano model (dociąganie z internetu)
+	EmergencyModel    EmergencyModel      `json:"emergencyModel"` // mały model na każdym urządzeniu
 	ModelPurposes     map[string][]string `json:"modelPurposes"` // model → chat/code/vision/embedding (ręcznie)
 	APIOpenLAN        bool                `json:"apiOpenLan"`  // API AI bez klucza z sieci domowej
 	OllamaPort        int                 `json:"ollamaPort"`  // 0 = wyłączone; np. 11434
@@ -90,6 +97,8 @@ type APIKey struct {
 	Name    string    `json:"name"`
 	Key     string    `json:"key"`
 	Created time.Time `json:"created"`
+	Strict  bool      `json:"strict"`  // ta aplikacja zawsze chce pełny model
+	WaitSec int       `json:"waitSec"` // własny czas czekania na mocniejsze urządzenia
 }
 
 type State struct {
@@ -107,7 +116,7 @@ type State struct {
 }
 
 func newState(name string) *State {
-	return &State{
+	s := &State{
 		Nodes: map[string]*NodeInfo{},
 		Jobs:  map[string]*Job{},
 		Files: map[string]*FileEntry{},
@@ -122,6 +131,8 @@ func newState(name string) *State {
 			KeepJobs:          150,
 		},
 	}
+	s.fix()
+	return s
 }
 
 func (s *State) fix() {
@@ -142,6 +153,19 @@ func (s *State) fix() {
 	}
 	if s.Settings.Fallbacks == nil {
 		s.Settings.Fallbacks = map[string][]string{}
+	}
+	if s.Settings.DegradeWaitSec == 0 {
+		s.Settings.DegradeWaitSec = 60
+	}
+	if s.Settings.ModelCopies == 0 {
+		s.Settings.ModelCopies = 2
+	}
+	if s.Settings.ModelSources == nil {
+		s.Settings.ModelSources = map[string]string{}
+	}
+	if s.Settings.EmergencyModel.Name == "" && s.Settings.EmergencyModel.URL == "" {
+		s.Settings.EmergencyModel = EmergencyModel{Enabled: true, Name: "Qwen3-0.6B-Q8_0",
+			URL: "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf"}
 	}
 	if s.Settings.MaxVoters == 0 {
 		s.Settings.MaxVoters = 5

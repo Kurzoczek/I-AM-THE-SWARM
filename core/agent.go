@@ -56,6 +56,7 @@ type Report struct {
 	NativeOK    []string             `json:"nativeOk"`
 	Services    map[string]SvcStatus `json:"services"`
 	Web         WebStatus            `json:"web"`
+	ModelFiles  []ModelFile          `json:"modelFiles"`
 	ReceivedAt  time.Time          `json:"receivedAt"`
 }
 
@@ -85,6 +86,9 @@ func newAgent(cfg *Config, cl *Cluster, self NodeInfo) *Agent {
 		active: map[string]context.CancelFunc{}, rtt: map[string]float64{}, pulling: map[string]bool{}, accepting: true}
 	a.dl = newDownloader(cfg, a.be)
 	a.svc = newServiceRunner(a)
+	a.dl.onModel = func(name, u string) {
+		a.cl.forwardJSON("/internal/model-source", map[string]string{"name": name, "url": u}, nil)
+	}
 	a.web = &WebHost{ag: a}
 	cl.penalty = a.electionPenalty
 	return a
@@ -96,6 +100,7 @@ func (a *Agent) Run(ctx context.Context) {
 	go a.loop(ctx, 5*time.Second, a.adapt)
 	go a.loop(ctx, 3*time.Second, a.syncFiles)
 	go a.loop(ctx, 6*time.Second, a.measureRTT)
+	go a.loop(ctx, 20*time.Second, a.syncModels)
 	go a.loop(ctx, 5*time.Second, func() {
 		if a.cfg.Snapshot().SetupDone {
 			a.svc.Reconcile()
@@ -276,6 +281,7 @@ func (a *Agent) buildReport() *Report {
 	r.NativeOK = a.svc.NativeOK(specs)
 	r.Services = a.svc.Statuses()
 	r.Web = a.web.Status()
+	r.ModelFiles = scanModelFiles(cfg.Dirs.Models)
 	r.Suitability = a.suitability()
 	return r
 }
@@ -545,6 +551,14 @@ func (a *Agent) runTool(ctx context.Context, j *Job) {
 		v, ok := j.Params[p.Name]
 		if !ok {
 			v = p.Default
+		}
+		if p.Type == "model" && v != "" {
+			path, err := a.ensureModelArg(ctx, v, func(msg string) { a.progress(ctx, progressReq{Job: j.ID, Log: msg}) })
+			if err != nil {
+				a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: "model: " + err.Error(), Retry: true})
+				return
+			}
+			v = path
 		}
 		if p.Type == "file" && v != "" {
 			path, err := a.ensureLocalFile(ctx, v)

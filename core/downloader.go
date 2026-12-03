@@ -36,6 +36,7 @@ type Downloader struct {
 	be  *Backend
 	mu  sync.Mutex
 	m   map[string]*DownloadInfo
+	onModel func(name, url string)
 }
 
 func newDownloader(cfg *Config, be *Backend) *Downloader {
@@ -108,6 +109,16 @@ func (d *Downloader) run(info *DownloadInfo) {
 			d.set(info, func(x *DownloadInfo) { x.Status = "gotowe"; x.Speed = 0 })
 			if info.Dir == "models" {
 				d.be.Rescan()
+				if d.onModel != nil {
+					name := info.Name
+					if strings.HasSuffix(strings.ToLower(name), ".gguf") {
+						name = strings.TrimSuffix(name, filepath.Ext(name))
+						if m := reSplit.FindStringSubmatch(name); m != nil {
+							name = strings.TrimSuffix(name, m[0])
+						}
+					}
+					go d.onModel(name, info.URL)
+				}
 			}
 			return
 		}

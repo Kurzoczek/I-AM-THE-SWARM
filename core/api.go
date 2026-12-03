@@ -84,6 +84,20 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/internal/file-replica", a.auth(a.leaderOnly(a.handleFileReplica)))
 	mux.HandleFunc("/internal/file/", a.auth(a.handleServeFile))
 	mux.HandleFunc("/internal/speed", a.auth(a.handleSpeed))
+	mux.HandleFunc("/internal/model-file", a.auth(a.handleModelFile))
+	mux.HandleFunc("/internal/model-source", a.auth(a.leaderOnly(func(w http.ResponseWriter, r *http.Request) {
+		var q struct{ Name, URL string }
+		readJSON(r, &q)
+		if q.Name != "" && q.URL != "" {
+			a.cl.Apply(func(st *State) {
+				if st.Settings.ModelSources == nil {
+					st.Settings.ModelSources = map[string]string{}
+				}
+				st.Settings.ModelSources[q.Name] = q.URL
+			})
+		}
+		writeJSON(w, 200, map[string]any{"ok": true})
+	})))
 	return mux
 }
 
@@ -624,6 +638,8 @@ type createJobReq struct {
 	Params  map[string]string `json:"params,omitempty"`
 	Origin  string            `json:"origin"`
 	SaveTo  string            `json:"saveTo,omitempty"`
+	Strict  bool              `json:"strict,omitempty"`
+	WaitSec int               `json:"waitSec,omitempty"`
 }
 
 func (a *App) handleCreateJob(w http.ResponseWriter, r *http.Request) {
@@ -641,7 +657,7 @@ func (a *App) handleCreateJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	j := &Job{ID: newID(), Kind: q.Kind, Title: q.Title, Model: q.Model, Request: q.Request, Tool: q.Tool,
-		Params: q.Params, Origin: q.Origin, SaveTo: q.SaveTo, Status: "queued", Created: time.Now(), Updated: time.Now()}
+		Params: q.Params, Origin: q.Origin, SaveTo: q.SaveTo, Strict: q.Strict, WaitSec: q.WaitSec, Status: "queued", Created: time.Now(), Updated: time.Now()}
 	if j.Title == "" {
 		j.Title = q.Tool
 	}
@@ -714,6 +730,18 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if q.KeepJobs < 10 {
 			q.KeepJobs = 150
+		}
+		if q.DegradeWaitSec < 1 {
+			q.DegradeWaitSec = 60
+		}
+		if q.ModelCopies < 1 {
+			q.ModelCopies = 2
+		}
+		if q.ModelSources == nil {
+			q.ModelSources = st.Settings.ModelSources
+		}
+		if q.ModelSources == nil {
+			q.ModelSources = map[string]string{}
 		}
 		st.Settings = q
 		st.addEvent("info", "Zmieniono ustawienia klastra")
@@ -923,7 +951,8 @@ func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	model, _ := body["model"].(string)
 	stream, _ := body["stream"].(bool)
 	var job Job
-	if err := a.cl.forwardJSON("/api/jobs", createJobReq{Kind: "chat", Title: chatTitle(body), Model: model, Request: raw, Origin: a.self.ID}, &job); err != nil {
+	strict, wait := requestPolicy(r, body)
+	if err := a.cl.forwardJSON("/api/jobs", createJobReq{Kind: "chat", Title: chatTitle(body), Model: model, Request: raw, Origin: a.self.ID, Strict: strict, WaitSec: wait}, &job); err != nil {
 		httpErr(w, 503, "Nie udało się zlecić zadania: "+err.Error())
 		return
 	}
