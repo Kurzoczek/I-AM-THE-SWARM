@@ -40,6 +40,12 @@ func (a *App) aiAuth(h http.HandlerFunc) http.HandlerFunc {
 			for _, ak := range s.Settings.APIKeys {
 				if k != "" && k == ak.Key {
 					ok = true
+					if ak.Strict && r.Header.Get("X-Swarm-Strict") == "" {
+						r.Header.Set("X-Swarm-Strict", "1")
+					}
+					if ak.WaitSec > 0 && r.Header.Get("X-Swarm-Wait") == "" {
+						r.Header.Set("X-Swarm-Wait", fmt.Sprint(ak.WaitSec))
+					}
 				}
 			}
 		})
@@ -139,10 +145,18 @@ type chatResult struct {
 
 // swarmChat – zleca czat rojowi i przekazuje kolejne fragmenty odpowiedzi.
 func (a *App) swarmChat(ctx context.Context, body map[string]any, onDelta func(delta, model, node string)) (*chatResult, error) {
+	strict, wait := policyFromBody(body)
+	if p, ok := ctx.Value(policyKey{}).([2]int); ok {
+		strict = strict || p[0] == 1
+		if wait == 0 {
+			wait = p[1]
+		}
+	}
+	delete(body, "swarm")
 	raw, _ := json.Marshal(body)
 	model, _ := body["model"].(string)
 	var job Job
-	if err := a.cl.forwardJSON("/api/jobs", createJobReq{Kind: "chat", Title: chatTitle(body), Model: model, Request: raw, Origin: a.self.ID}, &job); err != nil {
+	if err := a.cl.forwardJSON("/api/jobs", createJobReq{Kind: "chat", Title: chatTitle(body), Model: model, Request: raw, Origin: a.self.ID, Strict: strict, WaitSec: wait}, &job); err != nil {
 		return nil, fmt.Errorf("nie udało się zlecić zadania: %v", err)
 	}
 	sub := a.cl.Subscribe()
@@ -204,7 +218,7 @@ func (a *App) handleCompletionsLegacy(w http.ResponseWriter, r *http.Request) {
 			body[k] = v
 		}
 	}
-	res, err := a.swarmChat(r.Context(), body, nil)
+	res, err := a.swarmChat(withPolicy(r), body, nil)
 	if err != nil {
 		httpErr(w, 500, err.Error())
 		return
@@ -439,7 +453,7 @@ func (a *App) ollamaRun(w http.ResponseWriter, r *http.Request, body map[string]
 		}
 		return x
 	}
-	res, err := a.swarmChat(r.Context(), body, func(delta, model, node string) {
+	res, err := a.swarmChat(withPolicy(r), body, func(delta, model, node string) {
 		if stream {
 			out.send(piece(delta, model))
 		}
@@ -620,3 +634,43 @@ func (a *App) handleOllamaEmbeddingsOld(w http.ResponseWriter, r *http.Request) 
 }
 
 var _ = bufio.NewReader
+
+// ---------- polityka: tylko pełny model / czas czekania ----------
+
+type policyKey struct{}
+
+// policyFromBody – pole "swarm": {"strict": true, "wait": 120} w treści żądania.
+func policyFromBody(body map[string]any) (bool, int) {
+	sw, _ := body["swarm"].(map[string]any)
+	if sw == nil {
+		return false, 0
+	}
+	strict, _ := sw["strict"].(bool)
+	wait := 0
+	if v, ok := sw["wait"].(float64); ok {
+		wait = int(v)
+	}
+	return strict, wait
+}
+
+// requestPolicy – z treści, nagłówków (X-Swarm-Strict, X-Swarm-Wait) i polityki klucza API.
+func requestPolicy(r *http.Request, body map[string]any) (bool, int) {
+	strict, wait := policyFromBody(body)
+	if h := r.Header.Get("X-Swarm-Strict"); h == "1" || strings.EqualFold(h, "true") {
+		strict = true
+	}
+	if wait == 0 {
+		fmt.Sscanf(r.Header.Get("X-Swarm-Wait"), "%d", &wait)
+	}
+	return strict, wait
+}
+
+// withPolicy – przekazanie polityki do swarmChat przez kontekst żądania.
+func withPolicy(r *http.Request) context.Context {
+	strict, wait := requestPolicy(r, nil)
+	s := 0
+	if strict {
+		s = 1
+	}
+	return context.WithValue(r.Context(), policyKey{}, [2]int{s, wait})
+}

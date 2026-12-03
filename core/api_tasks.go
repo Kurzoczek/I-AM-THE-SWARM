@@ -101,6 +101,10 @@ func paramString(v any) string {
 
 // createToolTask – zlecenie zadania narzędzia (przez koordynatora).
 func (a *App) createToolTask(purpose, toolName string, params map[string]string, saveTo string) (*Job, ToolInfo, error) {
+	return a.createToolTaskP(purpose, toolName, params, saveTo, false, 0)
+}
+
+func (a *App) createToolTaskP(purpose, toolName string, params map[string]string, saveTo string, strict bool, wait int) (*Job, ToolInfo, error) {
 	t, err := a.pickTool(purpose, toolName)
 	if err != nil {
 		return nil, t, err
@@ -110,7 +114,7 @@ func (a *App) createToolTask(purpose, toolName string, params map[string]string,
 		title += ": " + shorten(p, 50)
 	}
 	var job Job
-	err = a.cl.forwardJSON("/api/jobs", createJobReq{Kind: "tool", Tool: t.Name, Title: title, Params: params, Origin: a.self.ID, SaveTo: firstNonEmpty(saveTo, "worker")}, &job)
+	err = a.cl.forwardJSON("/api/jobs", createJobReq{Kind: "tool", Tool: t.Name, Title: title, Params: params, Origin: a.self.ID, SaveTo: firstNonEmpty(saveTo, "worker"), Strict: strict, WaitSec: wait}, &job)
 	return &job, t, err
 }
 
@@ -363,7 +367,9 @@ func (a *App) handlePurposeCreate(defPurpose string) http.HandlerFunc {
 			httpErr(w, 400, "podaj purpose (image, music, video, speech, transcription) albo tool")
 			return
 		}
-		job, t, err := a.createToolTask(purpose, tool, params, paramString(q["save_to"]))
+		strict, wait := requestPolicy(r, q)
+		delete(params, "swarm")
+		job, t, err := a.createToolTaskP(purpose, tool, params, paramString(q["save_to"]), strict, wait)
 		if err != nil {
 			httpErr(w, 503, err.Error())
 			return

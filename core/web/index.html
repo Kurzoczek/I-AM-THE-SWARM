@@ -309,6 +309,7 @@ function vCzat(){
     <div style="flex:2"><label>Pliki z narzędzi zapisuj na</label><select id="chatSave"></select></div>
     <div style="flex:1;align-self:flex-end;display:flex;gap:6px"><button class="b2" id="toolBtn">🎵 Narzędzie</button><button class="b2" id="clearBtn">Wyczyść</button></div>
   </div>
+  <label class="check" style="margin-top:0"><input type="checkbox" id="chatStrict" ${store.get("chatStrict",false)?"checked":""}> Tylko pełny model (nie schodź do mniejszego, czekaj na mocniejsze urządzenia)</label>
   <div id="chatlog"></div>
   <div class="row" style="margin-top:8px;align-items:flex-end">
     <textarea id="chatIn" style="flex:6;min-height:56px" placeholder="Napisz wiadomość… (Enter – wyślij, Shift+Enter – nowa linia)"></textarea>
@@ -318,6 +319,7 @@ function vCzat(){
   $("#chatSave").innerHTML = saveOptions(store.get("chatSave",""));
   $("#chatSave").onchange = e=>store.set("chatSave", e.target.value);
   $("#chatModel").onchange = e=>store.set("chatModel", e.target.value);
+  $("#chatStrict").onchange = e=>store.set("chatStrict", e.target.checked);
   $("#sendBtn").onclick = sendChat;
   $("#stopBtn").onclick = ()=>{ if(chatAbort) chatAbort.abort(); };
   $("#clearBtn").onclick = ()=>{ CHAT=[]; saveChat(); drawChat(); };
@@ -381,7 +383,7 @@ async function sendChat(){
   const model=$("#chatModel").value||"auto";
   const t0=Date.now(); let nodesSeen=new Set(), runModel="";
   try{
-    const r = await fetch("/v1/chat/completions",{method:"POST",signal:chatAbort.signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY},body:JSON.stringify({model,messages:msgs,stream:true})});
+    const r = await fetch("/v1/chat/completions",{method:"POST",signal:chatAbort.signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY},body:JSON.stringify({model,messages:msgs,stream:true,swarm:{strict:!!($("#chatStrict")&&$("#chatStrict").checked)}})});
     if(!r.ok){ const e=await r.json().catch(()=>({})); throw new Error((e.error&&e.error.message)||("HTTP "+r.status)); }
     const rd=r.body.getReader(), dec=new TextDecoder(); let buf="";
     while(true){
@@ -421,6 +423,7 @@ function toolDialog(fromChat){
       if(p.type==="textarea") return `<label>${esc(p.label||p.name)}</label><textarea id="${id}">${esc(p.default)}</textarea>`;
       if(p.type==="select") return `<label>${esc(p.label||p.name)}</label><select id="${id}">${(p.options||"").split("|").map(o=>`<option ${o===p.default?"selected":""}>${esc(o)}</option>`).join("")}</select>`;
       if(p.type==="file") return `<label>${esc(p.label||p.name)} (plik)</label><input type="file" id="${id}">`;
+      if(p.type==="model") return `<label>${esc(p.label||p.name)} (model – zostanie dociągnięty, jeśli urządzenie go nie ma)</label><select id="${id}">${allModelFiles().map(m=>`<option ${m.name===p.default?"selected":""}>${esc(m.name)}</option>`).join("")}</select>`;
       return `<label>${esc(p.label||p.name)}</label><input id="${id}" type="${p.type==="number"?"number":"text"}" value="${esc(p.default)}">`;
     }).join(""); };
   $("#tdTool").onchange=draw; draw();
@@ -520,6 +523,7 @@ function vModele(){
   const ns=nodes();
   $("#main").innerHTML = bannerHTML()+`
   <div class="card" id="mcBox" style="margin-bottom:14px;border-color:var(--acc)"></div>
+  <div class="card" id="mfBox" style="margin-bottom:14px"></div>
   <div class="card"><h3>Gdzie są modele</h3><p class="muted small">● – załadowany w pamięci, ✓ – plik na dysku (mieści się w limicie RAM), ◐ – plik jest, ale model się nie zmieści (może zostać podzielony z innymi urządzeniami).</p><div style="overflow:auto" id="modelMatrix"></div></div>
   <div class="grid" style="margin-top:14px">
    <div class="card"><h3>Pobierz model / plik na urządzenie</h3>
@@ -543,7 +547,22 @@ function vModele(){
   $("#dlGo").onclick=async()=>{ const id=$("#dlNode").value; try{ await api(`/api/node/${id}/local/download`,{json:{url:$("#dlUrl").value.trim(),dir:$("#dlDir").value,name:$("#dlName").value.trim()}}); toast("Pobieranie rozpoczęte"); $("#dlUrl").value=""; }catch(e){ toast(e.message); } };
   updModels();
 }
+function allModelFiles(){ const m=new Map(); for(const n of nodes()){ const r=rep(n.id); if(r&&alive(n.id)) for(const f of (r.modelFiles||[])) if(!m.has(f.name)) m.set(f.name,f); } return [...m.values()].sort((a,b)=>a.name.localeCompare(b.name)); }
+function drawModelFiles(){
+  const box=$("#mfBox"); if(!box) return;
+  const st=S.state.settings, reps=st.modelReplicas||{}, mc=st.modelCluster||{}, em=st.emergencyModel||{};
+  const files=allModelFiles();
+  const holders=name=>nodes().filter(n=>{ const r=rep(n.id); return r&&alive(n.id)&&(r.modelFiles||[]).some(f=>f.name===name); });
+  box.innerHTML=`<h3>Wszystkie modele w roju – także do obrazów, muzyki, wideo, YuE2 Studio</h3>
+   <p class="muted small">Pliki i foldery z folderu „Modele” każdego urządzenia (GGUF, safetensors, ONNX, foldery modeli). Rój trzyma kopie na kilku urządzeniach i sam dociąga brakujący model – od innego urządzenia albo z internetu.</p>
+   <table><tr><th>Model</th><th>Rodzaj</th><th>Rozmiar</th><th>Jest na</th><th>Kopie</th></tr>${files.map(f=>{ const hs=holders(f.name); const want=f.name===em.name&&em.enabled?"wszystkie":f.name===mc.model&&mc.enabled?(st.modelCopies||2)+" (klaster)":(reps[f.name]||"—");
+     return `<tr><td>${esc(f.name)}${st.modelSources&&st.modelSources[f.name]?' <span class="small muted" title="znane źródło – można dociągnąć z internetu">🌐</span>':""}</td><td class="small">${{gguf:"GGUF",dir:"folder",file:"plik"}[f.kind]||f.kind}</td><td class="small">${fmtB(f.size)}</td>
+     <td>${hs.map(n=>`<span class="badge ok">${esc(n.name)}</span>`).join(" ")}</td>
+     <td><select onchange="setReplicas('${esc(f.name)}',+this.value)" style="width:auto">${[0,1,2,3,5].map(v=>`<option value="${v}" ${(reps[f.name]||0)===v?"selected":""}>${v?v+" kop.":"auto"}</option>`).join("")}</select> <span class="small muted">${esc(String(want))}</span></td></tr>`; }).join("")||'<tr><td class="muted">Brak modeli</td></tr>'}</table>`;
+}
+async function setReplicas(name,v){ await saveSettings(st=>{ st.modelReplicas=st.modelReplicas||{}; if(v>0) st.modelReplicas[name]=v; else delete st.modelReplicas[name]; }); toast(v?"Rój zrobi "+v+" kopie modelu":"Kopie automatyczne"); }
 function updModels(){
+  drawModelFiles();
   const box=$("#modelMatrix"); if(!box) return;
   const ns=nodes(); const names=new Set(); for(const n of ns){ const r=rep(n.id); if(r) (r.models||[]).forEach(m=>names.add(m.name)); }
   const list=[...names].sort();
@@ -677,6 +696,11 @@ function vUstawienia(){
    <div class="row"><div><label>Maks. członków rady (głosujących)</label><input id="s_mv" type="number" min="1" max="7" value="${st.maxVoters}"></div><div><label>Pamiętaj zadań</label><input id="s_keep" type="number" value="${st.keepJobs}"></div></div>
    <label class="check"><input type="checkbox" id="s_em" ${st.emergencyTakeover?"checked":""}> Przejęcie awaryjne (gdy rada niedostępna, rolę przejmuje dowolne działające urządzenie)</label>
    <label class="check"><input type="checkbox" id="s_sh" ${st.allowSharding?"checked":""}> Dziel duże modele między urządzenia (llama.cpp RPC)</label>
+   <h3 style="margin-top:14px">Ciągłość pracy</h3>
+   <div class="row"><div><label>Czekaj na mocniejsze urządzenia (sekundy), potem mniejszy model</label><input id="s_wait" type="number" min="1" value="${st.degradeWaitSec||60}"></div>
+   <div><label>Kopie pliku modelu klastra (urządzenia)</label><input id="s_copies" type="number" min="1" value="${st.modelCopies||2}"></div></div>
+   <label class="check"><input type="checkbox" id="s_em_on" ${(st.emergencyModel||{}).enabled?"checked":""}> Model awaryjny na każdym urządzeniu (gdy zostaną tylko słabe urządzenia)</label>
+   <div class="row"><div><label>Nazwa modelu awaryjnego</label><input id="s_em_name" value="${esc((st.emergencyModel||{}).name||"")}"></div><div><label>Adres pobierania</label><input id="s_em_url" value="${esc((st.emergencyModel||{}).url||"")}"></div></div>
    <button class="b" id="s_save" style="margin-top:8px">Zapisz</button></div>
   <div class="card"><h3>Wygląd</h3>
    <p class="muted small">Własne tło jest zapisywane tylko w tej przeglądarce.</p>
@@ -687,7 +711,7 @@ function vUstawienia(){
    <pre id="keyBox">••••••••</pre><div class="row"><button class="b2" id="keyShow">Pokaż</button><button class="b2" id="logout">Wyloguj z tej przeglądarki</button></div>
    <h3 style="margin-top:16px">Stan techniczny</h3><div class="kv small"><span>Kadencja</span><span>${S.info.term}</span><span>Wersja stanu</span><span>${S.info.version}</span><span>Rola tego urządzenia</span><span>${S.info.role}</span><span>Rada</span><span>${(S.state.voters||[]).map(nodeName).map(esc).join(", ")}</span></div>
   </div></div>`;
-  $("#s_save").onclick=async()=>{ try{ await api("/api/settings",{method:"PUT",json:{...st,clusterName:$("#s_name").value,outputPolicy:$("#s_pol").value,outputNode:$("#s_onode").value,maxVoters:+$("#s_mv").value,keepJobs:+$("#s_keep").value,emergencyTakeover:$("#s_em").checked,allowSharding:$("#s_sh").checked}}); toast("Zapisano"); }catch(e){ toast(e.message); } };
+  $("#s_save").onclick=async()=>{ try{ await api("/api/settings",{method:"PUT",json:{...st,clusterName:$("#s_name").value,outputPolicy:$("#s_pol").value,outputNode:$("#s_onode").value,maxVoters:+$("#s_mv").value,keepJobs:+$("#s_keep").value,emergencyTakeover:$("#s_em").checked,allowSharding:$("#s_sh").checked,degradeWaitSec:+$("#s_wait").value||60,modelCopies:+$("#s_copies").value||2,emergencyModel:{enabled:$("#s_em_on").checked,name:$("#s_em_name").value.trim(),url:$("#s_em_url").value.trim()}}}); toast("Zapisano"); }catch(e){ toast(e.message); } };
   $("#bgFile").onchange=e=>{ const f=e.target.files[0]; if(!f) return; const rd=new FileReader(); rd.onload=()=>{ const img=new Image(); img.onload=()=>{ const cv=document.createElement("canvas"); const sc=Math.min(1,1920/img.width); cv.width=img.width*sc; cv.height=img.height*sc; cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height); store.set("bgImage",cv.toDataURL("image/jpeg",0.82)); applyBg(); toast("Ustawiono tło"); }; img.src=rd.result; }; rd.readAsDataURL(f); };
   $("#bgDark").oninput=e=>{ store.set("bgDark",+e.target.value); applyBg(); };
   $("#bgReset").onclick=()=>{ store.set("bgImage",""); applyBg(); };
@@ -892,7 +916,9 @@ function vApi(){
    <span>Mowa (TTS)</span><span><code>POST /v1/audio/speech</code></span><span>Transkrypcja</span><span><code>POST /v1/audio/transcriptions</code></span><span>Dowolne</span><span><code>POST /v1/swarm/tasks</code> {purpose|tool, params}</span><span>Co rój potrafi</span><span><code>GET /v1/swarm/capabilities</code></span></div>
    <p class="small muted">Obrazy, muzyka, wideo i mowa działają przez narzędzia z polem <code>purpose</code> (Urządzenia → Ustawienia → Narzędzia).</p></div>
   <div class="card"><h3>Klucze aplikacji</h3><p class="muted small">Każda aplikacja może mieć własny klucz – łatwo go odwołać.</p>
-   ${keys.map((k,i)=>`<div class="ev"><div style="flex:1"><b>${esc(k.name)}</b><div class="small muted"><code>${esc(k.key)}</code> · ${fmtT(k.created)}</div></div><button class="b2" onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc(k.key)}').then(()=>toast('Skopiowano'))">Kopiuj</button><button class="b2 danger" onclick="apiKeyDel(${i})">✕</button></div>`).join("")||'<div class="muted small">Brak kluczy aplikacji.</div>'}
+   ${keys.map((k,i)=>`<div class="ev"><div style="flex:1"><b>${esc(k.name)}</b><div class="small muted"><code>${esc(k.key)}</code> · ${fmtT(k.created)}</div>
+     <label class="check small" style="margin:4px 0"><input type="checkbox" onchange="apiKeyPol(${i},'strict',this.checked)" ${k.strict?"checked":""}> tylko pełny model</label>
+     <span class="small muted">czekaj</span> <input type="number" style="width:80px;padding:3px 6px" value="${k.waitSec||0}" onchange="apiKeyPol(${i},'waitSec',+this.value)"> <span class="small muted">s (0 = jak w ustawieniach)</span></div><button class="b2" onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc(k.key)}').then(()=>toast('Skopiowano'))">Kopiuj</button><button class="b2 danger" onclick="apiKeyDel(${i})">✕</button></div>`).join("")||'<div class="muted small">Brak kluczy aplikacji.</div>'}
    <div class="row" style="margin-top:8px"><input id="akN" placeholder="nazwa aplikacji, np. Open WebUI"><button class="b" style="flex:0 0 auto" id="akAdd">+ Nowy klucz</button></div>
    <h3 style="margin-top:14px">Dostęp</h3>
    <label class="check"><input type="checkbox" id="apOpen" ${st.apiOpenLan?"checked":""}> Pozwól na API AI bez klucza z sieci domowej (dla aplikacji, które nie umieją wysłać klucza – np. część klientów Ollamy)</label>
@@ -916,6 +942,7 @@ curl http://${esc(ip)}/v1/music/generations -H "Authorization: Bearer KLUCZ" \\
     saveSettings(st=>{ st.apiKeys=(st.apiKeys||[]).concat([{name:n,key:k,created:new Date().toISOString()}]); }).then(ok=>ok&&vApi()); };
   $("#apSave").onclick=()=>saveSettings(st=>{ st.apiOpenLan=$("#apOpen").checked; st.ollamaPort=+$("#apOl").value; }).then(ok=>ok&&toast("Zapisano"));
 }
+async function apiKeyPol(i,k,v){ await saveSettings(st=>{ st.apiKeys[i][k]=v; }); toast("Zapisano"); }
 async function apiKeyDel(i){ if(!confirm("Odwołać klucz? Aplikacja straci dostęp.")) return; if(await saveSettings(st=>{ st.apiKeys.splice(i,1); })) vApi(); }
 
 // ================= skanowanie kodu QR =================

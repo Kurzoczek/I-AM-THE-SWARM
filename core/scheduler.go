@@ -21,11 +21,12 @@ type Scheduler struct {
 	lastVoters   time.Time
 	lastTransfer time.Time
 	betterSince  map[string]time.Time
+	blockedSince map[string]time.Time
 	leaderSince  time.Time
 }
 
 func newScheduler(cl *Cluster) *Scheduler {
-	return &Scheduler{cl: cl, lastProgress: map[string]time.Time{}, online: map[string]bool{}, pausedNoted: map[string]string{}, betterSince: map[string]time.Time{}}
+	return &Scheduler{cl: cl, lastProgress: map[string]time.Time{}, online: map[string]bool{}, pausedNoted: map[string]string{}, betterSince: map[string]time.Time{}, blockedSince: map[string]time.Time{}}
 }
 
 func (s *Scheduler) Run() {
@@ -161,17 +162,13 @@ func nodeScore(r *Report, loaded bool, busy int) float64 {
 }
 
 type pickResult struct {
-	node, model, note string
+	node, model, note, tool string
 	rpc               []string
 	split             []float64
 }
 
-func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive func(string) bool) (pickResult, string) {
-	type cand struct {
-		id string
-		r  *Report
-	}
-	var cands []cand
+func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive func(string) bool, degradeOK bool) (pickResult, string) {
+	var cands []candRef
 	for id := range st.Nodes {
 		r := reports[id]
 		if r == nil || !alive(id) || !r.Accepting {
@@ -180,7 +177,7 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 		if busyCount(st, id) >= maxInt(1, r.Slots) {
 			continue
 		}
-		cands = append(cands, cand{id, r})
+		cands = append(cands, candRef{id, r})
 	}
 	if len(cands) == 0 {
 		return pickResult{}, "wszystkie urządzenia zajęte lub niedostępne"
@@ -196,10 +193,36 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 				}
 			}
 		}
-		if best == "" {
+		if best != "" {
+			return pickResult{node: best}, ""
+		}
+		if !degradeOK {
+			return pickResult{}, "czekam na urządzenie z narzędziem „" + j.Tool + "”, potem zastępstwo"
+		}
+		// zastępstwo: inne narzędzie o tym samym przeznaczeniu (najpierw „najmocniejsze”)
+		purpose := ""
+		for _, r := range reports {
+			for _, t := range r.Tools {
+				if t.Name == j.Tool && t.Purpose != "" {
+					purpose = t.Purpose
+				}
+			}
+		}
+		if purpose == "" || purpose == "other" {
 			return pickResult{}, "brak wolnego urządzenia z narzędziem „" + j.Tool + "”"
 		}
-		return pickResult{node: best}, ""
+		alt, altNode, altRAM := "", "", -1
+		for _, c := range cands {
+			for _, t := range c.r.Tools {
+				if t.Purpose == purpose && t.Name != j.Tool && (t.MinRAMMB == 0 || c.r.RAMBudget>>20 >= uint64(t.MinRAMMB)) && t.MinRAMMB > altRAM {
+					alt, altNode, altRAM = t.Name, c.id, t.MinRAMMB
+				}
+			}
+		}
+		if alt == "" {
+			return pickResult{}, "brak urządzenia z narzędziem do: " + purposeName(purpose)
+		}
+		return pickResult{node: altNode, tool: alt, note: "zastępstwo: " + alt + " zamiast " + j.Tool}, ""
 	}
 
 	// --- czat: lista modeli do wypróbowania ---
@@ -219,11 +242,14 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 				return pickResult{node: plan.Head, model: mc.Model, rpc: plan.Endpoints, split: plan.Split,
 					note: fmt.Sprintf("klaster modelu: %d urządzeń", len(plan.Devices))}, ""
 			}
-			return pickResult{}, "urządzenie główne klastra jest zajęte"
+			if !degradeOK {
+				return pickResult{}, "urządzenie główne klastra jest zajęte"
+			}
 		}
-		if want == mc.Model {
-			return pickResult{}, "klaster modelu: " + plan.Reason
+		if !degradeOK {
+			return pickResult{}, "czekam na mocniejsze urządzenia (klaster modelu: " + plan.Reason + "), potem mniejszy model"
 		}
+		return s.ladder(st, cands, mc.Model, purpose)
 	}
 	var models []string
 	if want == "" || want == "auto" {
@@ -277,12 +303,12 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 			return pickResult{}, "żadne dostępne urządzenie nie ma modelu, który się zmieści"
 		}
 	} else {
-		models = append([]string{want}, st.Settings.Fallbacks[want]...)
+		models = []string{want}
 	}
 
 	for i, model := range models {
 		best, bs := "", -1.0
-		var headForShard *cand
+		var headForShard *candRef
 		var headSize int64
 		for _, c := range cands {
 			for _, m := range c.r.Models {
@@ -355,7 +381,72 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 			}
 		}
 	}
-	return pickResult{}, "brak urządzenia, na którym zmieści się „" + models[0] + "” (ani wariant zapasowy)"
+	if want != "" && want != "auto" {
+		if !degradeOK {
+			return pickResult{}, "czekam na mocniejsze urządzenia dla „" + want + "”, potem mniejszy model"
+		}
+		return s.ladder(st, cands, want, purpose)
+	}
+	return pickResult{}, "brak urządzenia, na którym zmieści się „" + models[0] + "”"
+}
+
+// ladder – „drabina”: modele zapasowe z ustawień, potem coraz mniejsze modele tego samego
+// przeznaczenia, które mieszczą się na dostępnych urządzeniach (na końcu model awaryjny).
+func (s *Scheduler) ladder(st *State, cands []candRef, primary, purpose string) (pickResult, string) {
+	type opt struct {
+		name string
+		size int64
+	}
+	seen := map[string]bool{primary: true}
+	var order []string
+	for _, f := range st.Settings.Fallbacks[primary] {
+		if !seen[f] {
+			seen[f] = true
+			order = append(order, f)
+		}
+	}
+	var rest []opt
+	for _, c := range cands {
+		for _, m := range c.r.Models {
+			if seen[m.Name] {
+				continue
+			}
+			ps := modelPurposes(m.Name, st.Settings.ModelPurposes)
+			if hasPurpose(ps, "embedding") || !(hasPurpose(ps, purpose) || purpose == "chat" || purpose == "code") {
+				continue
+			}
+			seen[m.Name] = true
+			rest = append(rest, opt{m.Name, m.Size})
+		}
+	}
+	sort.Slice(rest, func(a, b int) bool { return rest[a].size > rest[b].size })
+	for _, o := range rest {
+		order = append(order, o.name)
+	}
+	for _, model := range order {
+		best, bs := "", -1.0
+		for _, c := range cands {
+			for _, m := range c.r.Models {
+				if m.Name != model {
+					continue
+				}
+				fits := m.Source != "local" || m.Loaded || uint64(float64(m.Size)*1.15)+256<<20 <= c.r.RAMBudget
+				if fits {
+					if sc := nodeScore(c.r, m.Loaded, busyCount(st, c.id)); sc > bs {
+						best, bs = c.id, sc
+					}
+				}
+			}
+		}
+		if best != "" {
+			note := "mniejszy model: " + model + " zamiast " + primary
+			if model == st.Settings.EmergencyModel.Name {
+				note = "model awaryjny: " + model + " (mocniejsze urządzenia niedostępne)"
+			}
+			return pickResult{node: best, model: model, note: note}, ""
+		}
+	}
+	return pickResult{}, "żadne dostępne urządzenie nie ma modelu, który się zmieści – czekam"
 }
 
 func (s *Scheduler) jobs(st *State, reports map[string]*Report, alive func(string) bool, grace bool) []schedAction {
@@ -417,8 +508,20 @@ func (s *Scheduler) jobs(st *State, reports map[string]*Report, alive func(strin
 				continue
 			}
 			// uwzględnij przydziały z tej samej rundy
-			res, why := s.pick(st, j, reportsWithReserve(reports, reserved), alive)
+			wait := st.Settings.DegradeWaitSec
+			if j.WaitSec > 0 {
+				wait = j.WaitSec
+			}
+			since, blocked := s.blockedSince[id]
+			degradeOK := !j.Strict && blocked && now.Sub(since) >= time.Duration(wait)*time.Second
+			res, why := s.pick(st, j, reportsWithReserve(reports, reserved), alive, degradeOK)
 			if res.node == "" {
+				if !blocked {
+					s.blockedSince[id] = now
+				}
+				if j.Strict {
+					why += " (tylko pełny model – czekam do skutku)"
+				}
 				if j.Status != "paused" || s.pausedNoted[id] != why {
 					s.pausedNoted[id] = why
 					w := why
@@ -436,6 +539,7 @@ func (s *Scheduler) jobs(st *State, reports map[string]*Report, alive func(strin
 				continue
 			}
 			delete(s.pausedNoted, id)
+			delete(s.blockedSince, id)
 			reserved[res.node]++
 			s.lastProgress[id] = now
 			r := res
@@ -447,6 +551,9 @@ func (s *Scheduler) jobs(st *State, reports map[string]*Report, alive func(strin
 				x.Status, x.Node, x.RPC, x.Split = "running", r.node, r.rpc, r.split
 				if r.model != "" {
 					x.RunModel = r.model
+				}
+				if r.tool != "" {
+					x.Tool = r.tool
 				}
 				if x.Started.IsZero() {
 					x.Started = time.Now()
@@ -988,4 +1095,9 @@ func planCluster(st *State, reports map[string]*Report, alive func(string) bool,
 	p.Devices = devs
 	p.OK = true
 	return p
+}
+
+type candRef struct {
+	id string
+	r  *Report
 }
