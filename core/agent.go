@@ -34,6 +34,7 @@ type Report struct {
 	Name        string               `json:"name"`
 	HTTP        string               `json:"http"`
 	MAC         string               `json:"mac,omitempty"`
+	Update      UpdateStatus         `json:"update"`
 	AppVersion  string               `json:"appVersion"`
 	Metrics     Metrics              `json:"metrics"`
 	Accepting   bool                 `json:"accepting"`
@@ -80,11 +81,12 @@ type Agent struct {
 	lastM          Metrics
 	rtt            map[string]float64
 	pulling        map[string]bool
+	upd            *updater
 	lastOrphanScan time.Time
 }
 
 func newAgent(cfg *Config, cl *Cluster, self NodeInfo) *Agent {
-	a := &Agent{cfg: cfg, cl: cl, self: self, mc: newMetricsCollector(), be: newBackend(cfg),
+	a := &Agent{cfg: cfg, cl: cl, self: self, mc: newMetricsCollector(), be: newBackend(cfg), upd: newUpdater(),
 		active: map[string]context.CancelFunc{}, rtt: map[string]float64{}, pulling: map[string]bool{}, accepting: true}
 	a.dl = newDownloader(cfg, a.be)
 	a.svc = newServiceRunner(a)
@@ -280,6 +282,9 @@ func (a *Agent) buildReport() *Report {
 		}
 	}
 	r.Downloads = a.dl.List()
+	var rel *Release
+	a.cl.View(func(s *State) { rel = s.channelRelease() })
+	r.Update = a.upd.status(rel)
 	r.Caps = a.svc.Caps()
 	var specs []ServiceSpec
 	a.cl.View(func(st *State) { specs = append(specs, st.Settings.Services...) })

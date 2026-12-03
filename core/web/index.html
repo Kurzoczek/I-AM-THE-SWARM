@@ -179,11 +179,13 @@ function showGate(g){
 // ---------- prośby o dołączenie (widoczne na każdym panelu) ----------
 function drawWakeBar(){
   const box=$("#wakeBar"); if(!box||!S) return;
+  const nOut = can("operator") ? nodes().filter(n=>{ const r=rep(n.id); return r&&alive(n.id)&&r.update&&r.update.available; }).length : 0;
+  const upBar = nOut && !(S.state.updateRun||{}).active && store.get("updHidden","")!==((S.state.update||{}).beta||{}).tag ? `<div class="banner warn" style="margin:10px 16px 0"><div class="dot"></div><div style="flex:1">⬆ Jest nowa wersja aplikacji dla ${nOut} urządz.</div><button class="b" onclick="TAB='urzadzenia';buildNav();render(true)">Urządzenia → Aktualizacje</button> <button class="b2" onclick="store.set('updHidden',((S.state.update||{}).beta||{}).tag);drawWakeBar()">Później</button></div>` : "";
   const noUsers = can("admin") && S.state.users && !Object.keys(S.state.users).length && !store.get("noUsersHidden",false);
   const reqs=can("operator")?Object.values(S.state.wakeRequests||{}).filter(w=>w.status==="pending"):[];
   box.innerHTML=reqs.map(w=>`<div class="banner warn" style="margin:10px 16px 0"><div class="dot"></div><div style="flex:1">📶 <b>${esc(w.name||nodeName(w.id))}</b> (${platIcon(w.platform)}) wróciło do sieci i prosi o zgodę na dołączenie do roju.</div>
     <button class="b" onclick="wakeDo('${w.id}','approve')">Zgoda</button> <button class="b2" onclick="wakeDo('${w.id}','always')">Zawsze zezwalaj</button> <button class="b2" onclick="wakeDo('${w.id}','reject')">Odmowa</button></div>`).join("")
-   +(noUsers?`<div class="banner warn" style="margin:10px 16px 0"><div class="dot"></div><div style="flex:1">🔐 Załóż konto administratora z hasłem – wtedy do panelu z innych urządzeń logujesz się kontem, a nie kluczem roju.</div><button class="b" onclick="TAB='ustawienia';buildNav();render(true)">Ustawienia → Konta</button> <button class="b2" onclick="store.set('noUsersHidden',true);drawWakeBar()">Później</button></div>`:"");
+   +upBar+(noUsers?`<div class="banner warn" style="margin:10px 16px 0"><div class="dot"></div><div style="flex:1">🔐 Załóż konto administratora z hasłem – wtedy do panelu z innych urządzeń logujesz się kontem, a nie kluczem roju.</div><button class="b" onclick="TAB='ustawienia';buildNav();render(true)">Ustawienia → Konta</button> <button class="b2" onclick="store.set('noUsersHidden',true);drawWakeBar()">Później</button></div>`:"");
 }
 async function wakeDo(id,action){ try{ await api("/api/wake",{json:{id,action}}); toast({approve:"Zgoda wysłana",always:"To urządzenie będzie dołączać bez pytania",reject:"Odmówiono",forget:"Usunięto z „zawsze zezwalaj”"}[action]); refresh(); }catch(e){ toast(e.message); } }
 
@@ -220,7 +222,7 @@ function buildNav(){
 let refreshing=false;
 async function refresh(){
   if(refreshing) return; refreshing=true;
-  try{ const first=!S; S = await api("/api/state"); if(first) buildNav(); render(false); drawWakeBar(); }catch(e){ if(S){ S._stale=true; } renderBannerOnly(e.message); }
+  try{ const first=!S; S = await api("/api/state"); if(first) buildNav(); render(false); drawWakeBar(); if(TAB==="urzadzenia") drawUpdates(); }catch(e){ if(S){ S._stale=true; } renderBannerOnly(e.message); }
   refreshing=false;
 }
 
@@ -628,17 +630,38 @@ function updModels(){
 let DEV_OPEN = null;
 function vUrzadzenia(){
   $("#main").innerHTML = bannerHTML()+`<div class="row" style="margin-bottom:12px"><h3 style="margin:0;flex:3">Urządzenia</h3><div style="flex:0 0 auto"><button class="b" onclick="addDevice()">+ Dodaj urządzenie</button></div></div>
-  <div id="devList"></div><div id="devEdit"></div>`;
-  updDevList(); if(DEV_OPEN) editDevice(DEV_OPEN);
+  <div id="updBox"></div><div id="devList"></div><div id="devEdit"></div>`;
+  updDevList(); drawUpdates(); if(DEV_OPEN) editDevice(DEV_OPEN);
 }
+function drawUpdates(){
+  const box=$("#updBox"); if(!box||!S) return;
+  const st=S.state.settings, u=S.state.update||{}, run=S.state.updateRun||{};
+  const rel=st.updateChannel==="stable"?u.stable:u.beta;
+  const outd=nodes().filter(n=>{ const r=rep(n.id); return r&&alive(n.id)&&r.update&&r.update.available; });
+  const busy=nodes().filter(n=>{ const r=rep(n.id); return r&&r.update&&r.update.state; });
+  box.innerHTML=`<div class="card" style="margin-bottom:14px"><div class="row"><h3 style="flex:3;margin:0">Aktualizacje</h3>
+   <div style="flex:0 0 auto;display:flex;gap:6px">${can("operator")?`<button class="b2" onclick="updAct('check')">Sprawdź teraz</button>`:""}
+   ${can("operator")&&outd.length&&!run.active?`<button class="b" onclick="updAct('all')">⬆ Aktualizuj wszystkie (${outd.length})</button>`:""}
+   ${can("operator")&&run.active?`<button class="b2" onclick="updAct('stop')">Przerwij kolejkę</button>`:""}</div></div>
+   <p class="small" style="margin:8px 0 0">${rel?`Najnowsze wydanie (${st.updateChannel==="stable"?"stabilne":"beta"}): <b>${esc(rel.tag)}</b> · ${fmtT(rel.published)}`:"Brak informacji o wydaniach"}${u.checked&&!u.checked.startsWith("0001")?` · sprawdzono ${fmtT(u.checked)}`:""}${u.error?` · <span style="color:var(--err)">${esc(u.error)}</span>`:""}</p>
+   ${run.active?`<p class="small">Aktualizacja po kolei do ${esc(run.tag)}: teraz <b>${esc(run.current?nodeName(run.current):"—")}</b>, w kolejce ${(run.queue||[]).length}, gotowe ${(run.done||[]).length}${(run.failed||[]).length?`, nieudane ${run.failed.length}`:""}</p>`:""}
+   ${outd.length?`<p class="small muted">Do aktualizacji: ${outd.map(n=>esc(n.name)).join(", ")}. Urządzenia aktualizują się po kolei, koordynator na końcu – rój cały czas działa.</p>`:rel?`<p class="small muted">Wszystkie działające urządzenia mają najnowszą wersję.</p>`:""}
+   ${busy.map(n=>{const x=rep(n.id).update; return `<div class="small">${esc(n.name)}: ${({downloading:"pobieranie "+Math.round((x.progress||0)*100)+"%",installing:"instalowanie…",error:"błąd: "+esc(x.error||"")})[x.state]||esc(x.state)}</div>`}).join("")}
+   ${can("admin")?`<div class="row" style="margin-top:8px"><div><label>Kanał</label><select id="u_ch" onchange="updSet()"><option value="beta" ${st.updateChannel!=="stable"?"selected":""}>beta – najnowsze wersje do testów</option><option value="stable" ${st.updateChannel==="stable"?"selected":""}>stabilne – tylko zatwierdzone</option></select></div>
+     <div><label>Nowa wersja</label><select id="u_auto" onchange="updSet()"><option value="notify" ${st.updateAuto!=="install"?"selected":""}>tylko pokaż, zainstaluję sam</option><option value="install" ${st.updateAuto==="install"?"selected":""}>instaluj automatycznie (po kolei)</option></select></div></div>`:""}</div>`;
+}
+async function updAct(action,node){ try{ await api("/api/updates",{json:{action,node}}); toast({check:"Sprawdzono",all:"Aktualizacja ruszyła – po kolei",node:"Aktualizacja urządzenia ruszyła",stop:"Kolejka przerwana"}[action]); refresh(); }catch(e){ toast(e.message); } }
+async function updSet(){ if(await saveSettings(st=>{ st.updateChannel=$("#u_ch").value; st.updateAuto=$("#u_auto").value; })) toast("Zapisano"); }
+function verOf(r){ if(!r) return "—"; const u=r.update||{}; return esc(r.appVersion+(u.build?" ("+u.build+")":""))+(u.available?` <span class="badge warn" title="dostępna ${esc(u.available)}">⬆ ${esc(u.available)}</span>`:""); }
 function updDevList(){
   const box=$("#devList"); if(!box) return;
-  box.innerHTML = `<div class="card"><table><tr><th>Urządzenie</th><th>Rola</th><th>Stan</th><th>Zasoby dla klastra</th><th>Test</th><th></th></tr>${nodes().map(n=>{const r=rep(n.id);
+  box.innerHTML = `<div class="card"><table><tr><th>Urządzenie</th><th>Rola</th><th>Stan</th><th>Zasoby dla klastra</th><th>Test</th><th>Wersja</th><th></th></tr>${nodes().map(n=>{const r=rep(n.id);
    return `<tr><td><b>${esc(n.name)}</b><div class="small muted">${platIcon(n.platform)} · ${esc(n.http)}</div></td>
     <td>${n.id===S.info.leaderId?"👑 koordynator":(S.state.voters||[]).includes(n.id)?"rada":"agent"}</td>
     <td>${alive(n.id)?(r.accepting?"dostępne":"pauza: "+esc(r.reason)):"rozłączone"}</td>
     <td class="small">${r?`${fmtB(r.ramBudget)} RAM · ${r.threads} wątków · ${r.slots} zad. naraz · tryb ${r.limits.mode==="auto"?"auto":"ręczny"}`:"—"}</td>
     <td class="small">${r&&r.bench?`${r.bench.gflops.toFixed(1)} GFLOPS · ${r.bench.memGBs.toFixed(1)} GB/s`:"—"}</td>
+    <td class="small">${verOf(r)}${r&&r.update&&r.update.available&&alive(n.id)&&can("operator")?` <button class="b2" style="padding:2px 8px" onclick="updAct('node','${n.id}')">Aktualizuj</button>`:""}</td>
     <td style="white-space:nowrap">${can("operator")?`<button class="b2" onclick="editDevice('${n.id}')">Zarządzaj</button>`:""}${!alive(n.id)&&n.mac&&can("operator")?` <button class="b2" onclick="nodeAct('${n.id}','wol')" title="Wake-on-LAN">⏻ Obudź</button>`:""}</td></tr>`}).join("")}</table></div>`;
 }
 async function manage(id,action){

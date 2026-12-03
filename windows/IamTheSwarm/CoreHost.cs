@@ -23,6 +23,10 @@ public sealed class CoreHost : IDisposable
 
     /// <summary>Rdzeń zakończył się kodem 64 – zamknięcie aplikacji zdalnie z panelu roju.</summary>
     public event Action? QuitRequested;
+
+    /// <summary>Rdzeń pobrał aktualizację (kod 76) – aplikacja podmienia pliki i uruchamia się ponownie.</summary>
+    public event Action? UpdateReady;
+    public static string UpdateDir => Path.Combine(AppDir, "update");
     private volatile bool _stopping;
     private Thread? _watch;
     private readonly IntPtr _job;
@@ -107,6 +111,8 @@ public sealed class CoreHost : IDisposable
                 var rpc = Path.Combine(llamaDir, "rpc-server.exe");
                 if (File.Exists(ls)) psi.Environment["SWARM_LLAMA_SERVER"] = ls;
                 if (File.Exists(rpc)) psi.Environment["SWARM_RPC_SERVER"] = rpc;
+                psi.Environment["SWARM_SHELL"] = "windows";
+                psi.Environment["SWARM_UPDATE_DIR"] = UpdateDir;
 
                 var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
                 p.OutputDataReceived += (_, e) => { if (e.Data != null) Log(e.Data); };
@@ -120,6 +126,7 @@ public sealed class CoreHost : IDisposable
                 p.WaitForExit();
                 Log($"=== rdzeń zakończył działanie (kod {p.ExitCode}) ===");
                 if (p.ExitCode == 64) { _stopping = true; QuitRequested?.Invoke(); break; }
+                if (p.ExitCode == 76) { _stopping = true; UpdateReady?.Invoke(); break; }
                 if (p.ExitCode == 75) { AutoStart = false; backoff = 500; } // zdalny restart
             }
             catch (Exception ex)

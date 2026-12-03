@@ -49,6 +49,7 @@ public sealed class MainForm : Form
         BuildTray();
         ListenForShowRequests();
         _host.QuitRequested += () => { try { BeginInvoke(new Action(ExitApp)); } catch { } };
+        _host.UpdateReady += () => { try { BeginInvoke(new Action(ApplyUpdate)); } catch { } };
         Load += async (_, _) => await InitAsync();
         FormClosing += OnFormClosing;
         Shown += (_, _) => { if (_startHidden) Hide(); };
@@ -177,6 +178,51 @@ public sealed class MainForm : Form
     private static void OpenExternal(string target)
     {
         try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch { }
+    }
+
+    /// <summary>
+    /// Aktualizacja: rozpakowanie ZIP z wydania, podmiana plików obok exe (działający exe da się
+    /// przemianować), uruchomienie nowej wersji i zamknięcie tej. Przy błędzie – powrót do pracy.
+    /// </summary>
+    private void ApplyUpdate()
+    {
+        string? renamed = null;
+        var exe = Environment.ProcessPath ?? "";
+        try
+        {
+            var ready = Path.Combine(CoreHost.UpdateDir, "ready.json");
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(ready));
+            var zip = doc.RootElement.GetProperty("file").GetString() ?? "";
+            var tag = doc.RootElement.TryGetProperty("tag", out var t) ? t.GetString() : "";
+            File.Delete(ready);
+            var staging = Path.Combine(CoreHost.UpdateDir, "new");
+            if (Directory.Exists(staging)) Directory.Delete(staging, true);
+            System.IO.Compression.ZipFile.ExtractToDirectory(zip, staging);
+            var target = AppContext.BaseDirectory;
+            renamed = exe + ".old";
+            if (File.Exists(renamed)) File.Delete(renamed);
+            File.Move(exe, renamed); // działający plik można przemianować
+            foreach (var src in Directory.GetFiles(staging, "*", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(staging, src);
+                var dst = Path.Combine(target, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                File.Copy(src, dst, overwrite: true);
+            }
+            Directory.Delete(staging, true);
+            try { File.Delete(zip); } catch { }
+            _tray.ShowBalloonTip(3000, "I am THE SWARM", $"Zainstalowano {tag} – uruchamianie nowej wersji…", ToolTipIcon.Info);
+            Process.Start(new ProcessStartInfo(exe, "--after-update") { UseShellExecute = false });
+            _exiting = true;
+            _tray.Visible = false;
+            Application.Exit();
+        }
+        catch (Exception ex)
+        {
+            try { if (renamed != null && File.Exists(renamed) && !File.Exists(exe)) File.Move(renamed, exe); } catch { }
+            _tray.ShowBalloonTip(5000, "I am THE SWARM", "Aktualizacja nieudana: " + ex.Message, ToolTipIcon.Warning);
+            _host.Start(); // wracamy do pracy na obecnej wersji
+        }
     }
 
     private static bool IsAutostart()

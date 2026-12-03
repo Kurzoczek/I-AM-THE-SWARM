@@ -190,6 +190,8 @@ class SwarmService : Service() {
                     env["TMPDIR"] = cacheDir.absolutePath
                     env["SWARM_STATUS_FILE"] = File(filesDir, "status.json").absolutePath
                     env["SWARM_DEFAULT_BASE"] = defaultBase(this)
+                    env["SWARM_SHELL"] = "android"
+                    env["SWARM_UPDATE_DIR"] = Updater.updateDir(this).apply { mkdirs() }.absolutePath
                     if (llama.exists()) env["SWARM_LLAMA_SERVER"] = llama.absolutePath
                     if (rpc.exists()) env["SWARM_RPC_SERVER"] = rpc.absolutePath
                     val p = pb.start()
@@ -206,6 +208,10 @@ class SwarmService : Service() {
                         break
                     }
                     if (code == 75) { backoff = 500L } // zdalny restart – od razu
+                    if (code == 76) { // rdzeń pobrał aktualizację – instalujemy (rdzeń wraca do pracy, dopóki system nie podmieni aplikacji)
+                        Updater.installPending(this)
+                        backoff = 500L
+                    }
                 } catch (e: Exception) {
                     appendLog("Błąd uruchamiania rdzenia: ${e.message}\n")
                 }
