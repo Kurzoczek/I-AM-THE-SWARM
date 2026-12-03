@@ -65,6 +65,11 @@ type Cluster struct {
 	kickCh  chan struct{}
 	penalty func() time.Duration
 	started time.Time
+
+	emergency       bool       // jestem koordynatorem z przejęcia awaryjnego
+	leaderGroup     GroupScore // siła grupy mojego koordynatora (dla rozstrzygania po awarii sieci)
+	leaderEmergency bool
+	resolve         func(id string) string // świeży adres urządzenia z wykrywania UDP
 }
 
 type metaFile struct {
@@ -348,8 +353,8 @@ func (c *Cluster) campaignEx(transfer bool) {
 	quorumLost := time.Since(c.lastLeaderContact) > 15*time.Second
 	peers := map[string]string{}
 	for id, n := range c.st.Nodes {
-		if id != c.self.ID && n.HTTP != "" {
-			peers[id] = n.HTTP
+		if addr := c.addrLocked(id, n.HTTP); id != c.self.ID && addr != "" {
+			peers[id] = addr
 		}
 	}
 	voters := append([]string(nil), c.st.Voters...)
@@ -473,8 +478,9 @@ func (c *Cluster) votersReachable(voters []string, peers map[string]string, key 
 func (c *Cluster) becomeLeaderLocked(emergency bool, electorate []string) {
 	c.role = roleLeader
 	c.leaderID = c.self.ID
-	c.leaderHTTP = c.self.HTTP
+	c.leaderHTTP = selfHTTP()
 	c.becameLeaderAt = time.Now()
+	c.emergency = emergency
 	c.lastLeaderContact = time.Now()
 	c.ackTerm, c.ackVer, c.ackTime, c.inflight = map[string]uint64{}, map[string]uint64{}, map[string]time.Time{}, map[string]bool{}
 	for k, r := range c.reports { // raporty od poprzedniego koordynatora: liczymy świeżość od teraz
@@ -485,10 +491,11 @@ func (c *Cluster) becomeLeaderLocked(emergency bool, electorate []string) {
 	c.st.fix()
 	if c.st.Nodes[c.self.ID] == nil {
 		n := c.self
+		n.HTTP = selfHTTP()
 		n.Joined = time.Now()
 		c.st.Nodes[c.self.ID] = &n
 	} else {
-		c.st.Nodes[c.self.ID].HTTP = c.self.HTTP
+		c.st.Nodes[c.self.ID].HTTP = selfHTTP()
 		c.st.Nodes[c.self.ID].Name = c.self.Name
 	}
 	if emergency {
@@ -536,12 +543,18 @@ type appendReq struct {
 	LeaderHTTP string             `json:"leaderHttp"`
 	StateGz    []byte             `json:"stateGz,omitempty"`
 	Reports    map[string]*Report `json:"reports,omitempty"`
+	Group      GroupScore         `json:"group"`
+	Emergency  bool               `json:"emergency,omitempty"`
 }
 type appendResp struct {
 	Term    uint64 `json:"term"`
 	Ok      bool   `json:"ok"`
 	StTerm  uint64 `json:"stTerm"`
 	Version uint64 `json:"version"`
+	// koordynator, którego słucha odpowiadający (rozstrzyganie po awarii sieci)
+	LeaderID        string     `json:"leaderId,omitempty"`
+	LeaderGroup     GroupScore `json:"leaderGroup"`
+	LeaderEmergency bool       `json:"leaderEmergency,omitempty"`
 }
 
 func (c *Cluster) stateGzLocked() []byte {
@@ -568,11 +581,13 @@ func (c *Cluster) replicateLocked() {
 			reports[k] = v
 		}
 	}
+	group := c.groupScoreLocked()
 	for id, n := range c.st.Nodes {
-		if id == c.self.ID || n.HTTP == "" || c.inflight[id] {
+		addr := c.addrLocked(id, n.HTTP)
+		if id == c.self.ID || addr == "" || c.inflight[id] {
 			continue
 		}
-		req := appendReq{Term: c.term, Leader: c.self.ID, LeaderHTTP: c.self.HTTP, Reports: reports}
+		req := appendReq{Term: c.term, Leader: c.self.ID, LeaderHTTP: selfHTTP(), Reports: reports, Group: group, Emergency: c.emergency}
 		if c.ackTerm[id] != c.st.Term || c.ackVer[id] != c.st.Version {
 			req.StateGz = c.stateGzLocked()
 		}
@@ -584,6 +599,18 @@ func (c *Cluster) replicateLocked() {
 			defer c.mu.Unlock()
 			c.inflight[id] = false
 			if err != nil {
+				return
+			}
+			if r.Term > c.term && c.role == roleLeader && r.LeaderID != "" && r.LeaderID != c.self.ID &&
+				(c.emergency || r.LeaderEmergency) && c.groupScoreLocked().better(r.LeaderGroup) {
+				// Po awarii sieci: druga grupa jest słabsza – to ona dołączy do nas (jej stan zostanie scalony).
+				c.term = r.Term + 1
+				c.saveMetaLocked()
+				c.st.addEvent("warn", "Wykryto drugą grupę urządzeń po awarii sieci – łączę roje")
+				c.st.Version++
+				c.st.Term = c.term
+				c.dirty = true
+				c.notifyLocked()
 				return
 			}
 			if r.Term > c.term {
@@ -619,8 +646,32 @@ func (c *Cluster) handleAppend(req appendReq) appendResp {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	myResp := func() appendResp {
+		r := appendResp{Term: c.term, Ok: false, StTerm: c.st.Term, Version: c.st.Version}
+		if c.role == roleLeader {
+			r.LeaderID, r.LeaderGroup, r.LeaderEmergency = c.self.ID, c.groupScoreLocked(), c.emergency
+		} else {
+			r.LeaderID, r.LeaderGroup, r.LeaderEmergency = c.leaderID, c.leaderGroup, c.leaderEmergency
+		}
+		return r
+	}
 	if req.Term < c.term {
-		return appendResp{Term: c.term, Ok: false, StTerm: c.st.Term, Version: c.st.Version}
+		return myResp()
+	}
+	if c.role == roleFollower && c.leaderID != "" && req.Leader != c.leaderID && time.Since(c.lastLeaderContact) < 3*time.Second &&
+		(c.leaderEmergency || req.Emergency) && c.leaderGroup.better(req.Group) {
+		// po awarii sieci zgłasza się koordynator słabszej grupy – zostajemy przy swoim
+		return myResp()
+	}
+	if c.role == roleLeader && req.Leader != c.self.ID && (c.emergency || req.Emergency) && c.groupScoreLocked().better(req.Group) {
+		// drugi koordynator po awarii sieci, ale moja grupa jest silniejsza
+		c.term = req.Term + 1
+		c.saveMetaLocked()
+		c.st.Version++
+		c.st.Term = c.term
+		c.dirty = true
+		c.notifyLocked()
+		return myResp()
 	}
 	if req.Term > c.term {
 		c.term = req.Term
@@ -632,9 +683,15 @@ func (c *Cluster) handleAppend(req appendReq) appendResp {
 	}
 	changedLeader := c.leaderID != req.Leader
 	c.leaderID, c.leaderHTTP = req.Leader, req.LeaderHTTP
+	c.leaderGroup, c.leaderEmergency = req.Group, req.Emergency
+	c.emergency = false
 	c.lastLeaderContact = time.Now()
 	c.resetElectionLocked()
 	if newSt != nil {
+		if old := c.st; old.Leader != "" && newSt.Leader != old.Leader && newSt.Leader == req.Leader {
+			// zmiana koordynatora: wysyłamy nasz poprzedni stan do scalenia (nic nie ginie)
+			go c.sendMerge(old, req.LeaderHTTP)
+		}
 		c.st = newSt
 		c.dirty = true
 		c.notifyLocked()
@@ -836,4 +893,14 @@ func (c *Cluster) handleTimeoutNow(term uint64) bool {
 		go c.campaignEx(true)
 	}
 	return ok
+}
+
+// addrLocked – adres urządzenia: świeży z wykrywania UDP (np. po zmianie IP przez router), inaczej zapisany.
+func (c *Cluster) addrLocked(id, stored string) string {
+	if c.resolve != nil {
+		if a := c.resolve(id); a != "" {
+			return a
+		}
+	}
+	return stored
 }

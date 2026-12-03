@@ -85,6 +85,9 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/internal/file/", a.auth(a.handleServeFile))
 	mux.HandleFunc("/internal/speed", a.auth(a.handleSpeed))
 	mux.HandleFunc("/internal/model-file", a.auth(a.handleModelFile))
+	a.testRoutes(mux)
+	mux.HandleFunc("/internal/merge", a.auth(a.leaderOnly(a.handleMerge)))
+	mux.HandleFunc("/internal/file-adopt", a.auth(a.leaderOnly(a.handleFileAdopt)))
 	mux.HandleFunc("/internal/model-source", a.auth(a.leaderOnly(func(w http.ResponseWriter, r *http.Request) {
 		var q struct{ Name, URL string }
 		readJSON(r, &q)
@@ -106,6 +109,10 @@ func (a *App) routes() http.Handler {
 func (a *App) auth(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cfg := a.cfg.Snapshot()
+		if testBlocked(r) {
+			httpErr(w, 503, "test: brak sieci")
+			return
+		}
 		if !cfg.SetupDone || !keyOK(r, cfg.ClusterKey) {
 			httpErr(w, 401, "Brak lub zły klucz klastra")
 			return
@@ -163,7 +170,7 @@ func (a *App) handleHello(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{
 		"app": "I am THE SWARM", "version": appVersion, "setupDone": cfg.SetupDone, "name": cfg.Name,
 		"clusterName": cfg.ClusterName, "platform": platformName(), "arch": runtime.GOARCH,
-		"local": isLocalRequest(r), "self": a.self.ID, "http": a.self.HTTP,
+		"local": isLocalRequest(r), "self": a.self.ID, "http": selfHTTP(),
 	}
 	if isLocalRequest(r) && cfg.SetupDone {
 		out["key"] = cfg.ClusterKey // na własnym urządzeniu logujemy automatycznie
@@ -601,7 +608,7 @@ func (a *App) joinCode() string {
 		}
 	})
 	if len(addrs) == 0 {
-		addrs = []string{a.self.HTTP}
+		addrs = []string{selfHTTP()}
 	}
 	return makeJoinCode(cfg.ClusterName, addrs, cfg.ClusterKey)
 }
@@ -701,7 +708,7 @@ func (a *App) handleJobAction(w http.ResponseWriter, r *http.Request) {
 				j.Status, j.Error, j.Node, j.Attempts, j.Updated = "queued", "", "", 0, time.Now()
 			}
 		case "delete":
-			delete(st.Jobs, id)
+			st.delJob(id)
 		}
 	})
 	if err != nil {
@@ -731,6 +738,9 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		if q.KeepJobs < 10 {
 			q.KeepJobs = 150
 		}
+		if q.OrphanFiles == "" {
+			q.OrphanFiles = "adopt"
+		}
 		if q.DegradeWaitSec < 1 {
 			q.DegradeWaitSec = 60
 		}
@@ -744,6 +754,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 			q.ModelSources = map[string]string{}
 		}
 		st.Settings = q
+		st.SettingsAt = time.Now()
 		st.addEvent("info", "Zmieniono ustawienia klastra")
 	})
 	if err != nil {
@@ -803,7 +814,7 @@ func (a *App) handleFiles(w http.ResponseWriter, r *http.Request) {
 			a.cl.proxyToLeader(w, r)
 			return
 		}
-		a.cl.Apply(func(st *State) { delete(st.Files, id) })
+		a.cl.Apply(func(st *State) { st.delFile(id) }) // urządzenia same skasują swoje kopie z dysku
 		writeJSON(w, 200, map[string]any{"ok": true})
 	default:
 		http.NotFound(w, r)
@@ -1098,7 +1109,7 @@ func (a *App) handleJoin(w http.ResponseWriter, r *http.Request) {
 		st.Nodes[n.ID] = &cp
 		st.addEvent("ok", "Dołączyło urządzenie "+n.Name+" ("+n.Platform+")")
 	})
-	writeJSON(w, 200, joinResp{LeaderID: a.self.ID, LeaderHTTP: a.self.HTTP, ClusterName: cname})
+	writeJSON(w, 200, joinResp{LeaderID: a.self.ID, LeaderHTTP: selfHTTP(), ClusterName: cname})
 }
 
 func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {

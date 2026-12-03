@@ -99,7 +99,7 @@ func broadcastAddrs() []string {
 
 func (d *Discovery) send(port int) {
 	cfg := d.app.cfg.Snapshot()
-	b := Beacon{ID: d.app.self.ID, Name: cfg.Name, HTTP: d.app.self.HTTP, Setup: cfg.SetupDone, Platform: platformName()}
+	b := Beacon{ID: d.app.self.ID, Name: cfg.Name, HTTP: selfHTTP(), Setup: cfg.SetupDone, Platform: platformName()}
 	if cfg.SetupDone {
 		b.Tag = clusterTag(cfg.ClusterKey)
 		b.ClusterName = cfg.ClusterName
@@ -119,7 +119,7 @@ func (d *Discovery) send(port int) {
 }
 
 func (d *Discovery) listen(ctx context.Context, port int) {
-	pc, err := net.ListenPacket("udp4", fmt.Sprintf(":%d", port))
+	pc, err := listenUDPShared(fmt.Sprintf(":%d", port))
 	if err != nil {
 		logf("Wykrywanie UDP niedostępne (%v) – użyj ręcznego adresu", err)
 		return
@@ -187,7 +187,7 @@ func (d *Discovery) mdns(ctx context.Context) {
 		if !ok || !strings.EqualFold(name, mdnsName) || (qtype != 1 && qtype != 255) {
 			continue
 		}
-		ip := net.ParseIP(strings.Split(d.app.self.HTTP, ":")[0]).To4()
+		ip := net.ParseIP(strings.Split(selfHTTP(), ":")[0]).To4()
 		if ip == nil {
 			continue
 		}
@@ -242,4 +242,15 @@ func buildMDNSAnswer(name string, ip net.IP) []byte {
 	b = append(b, 0, 4)
 	b = append(b, ip...)
 	return b
+}
+
+// AddrOf – aktualny adres urządzenia z rozgłoszeń UDP tego samego roju (świeższe niż 15 s).
+func (d *Discovery) AddrOf(id string) string {
+	tag := clusterTag(d.app.cfg.Snapshot().ClusterKey)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if f := d.found[id]; f != nil && f.Tag == tag && time.Since(f.Seen) < 15*time.Second {
+		return f.HTTP
+	}
+	return ""
 }

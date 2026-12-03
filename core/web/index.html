@@ -507,7 +507,7 @@ function updFilesTable(){
   t.innerHTML=`<tr><th>Plik</th><th>Rozmiar</th><th>Kopie na</th><th>Zadanie</th><th>Data</th><th></th></tr>`+(fs.map(f=>{
     const pend=(f.targets||[]).filter(x=>!(f.replicas||[]).includes(x));
     const j=f.job&&S.state.jobs[f.job];
-    return `<tr><td><b>${esc(f.name)}</b><div class="small muted">${f.kind==="upload"?"wgrany":"wynik"}</div></td><td>${fmtB(f.size)}</td>
+    return `<tr><td><b>${esc(f.name)}</b><div class="small muted">${f.kind==="upload"?"wgrany":"wynik"}${f.found?' · <span class="badge warn" title="plik był na dysku, ale nie w spisie roju (np. po zaniku prądu albo awarii sieci)">odnaleziony</span>':""}</div></td><td>${fmtB(f.size)}</td>
     <td>${(f.replicas||[]).map(r=>`<span class="badge ${alive(r)?"ok":"err"}">${esc(nodeName(r))}</span>`).join(" ")}${pend.length?`<div class="small muted">kopiowanie na: ${pend.map(nodeName).map(esc).join(", ")}</div>`:""}</td>
     <td class="small">${j?esc(j.title):"—"}</td><td class="small">${fmtT(f.created)}</td>
     <td style="white-space:nowrap"><a class="b2" style="text-decoration:none;color:var(--text);padding:5px 10px;border:1px solid var(--line);border-radius:8px" href="/api/files/${f.id}/download?key=${encodeURIComponent(KEY)}">⬇</a>
@@ -701,6 +701,8 @@ function vUstawienia(){
    <div><label>Kopie pliku modelu klastra (urządzenia)</label><input id="s_copies" type="number" min="1" value="${st.modelCopies||2}"></div></div>
    <label class="check"><input type="checkbox" id="s_em_on" ${(st.emergencyModel||{}).enabled?"checked":""}> Model awaryjny na każdym urządzeniu (gdy zostaną tylko słabe urządzenia)</label>
    <div class="row"><div><label>Nazwa modelu awaryjnego</label><input id="s_em_name" value="${esc((st.emergencyModel||{}).name||"")}"></div><div><label>Adres pobierania</label><input id="s_em_url" value="${esc((st.emergencyModel||{}).url||"")}"></div></div>
+   <div class="row"><div><label>Pliki w „Wyniki”, o których rój nie wie (np. po zaniku prądu)</label><select id="s_orph">${[["adopt","pokaż w panelu jako „odnalezione”"],["delete","usuwaj automatycznie"],["keep","zostaw bez zmian"]].map(([v,t])=>`<option value="${v}" ${(st.orphanFiles||"adopt")===v?"selected":""}>${t}</option>`).join("")}</select></div></div>
+   <p class="muted small">Po awarii sieci każda grupa urządzeń pracuje dalej osobno. Po powrocie sieci roje łączą się same: zadania, wyniki i pliki z obu stron zostają, a podwójnie policzone wyniki są usuwane z dysków.</p>
    <button class="b" id="s_save" style="margin-top:8px">Zapisz</button></div>
   <div class="card"><h3>Wygląd</h3>
    <p class="muted small">Własne tło jest zapisywane tylko w tej przeglądarce.</p>
@@ -711,7 +713,7 @@ function vUstawienia(){
    <pre id="keyBox">••••••••</pre><div class="row"><button class="b2" id="keyShow">Pokaż</button><button class="b2" id="logout">Wyloguj z tej przeglądarki</button></div>
    <h3 style="margin-top:16px">Stan techniczny</h3><div class="kv small"><span>Kadencja</span><span>${S.info.term}</span><span>Wersja stanu</span><span>${S.info.version}</span><span>Rola tego urządzenia</span><span>${S.info.role}</span><span>Rada</span><span>${(S.state.voters||[]).map(nodeName).map(esc).join(", ")}</span></div>
   </div></div>`;
-  $("#s_save").onclick=async()=>{ try{ await api("/api/settings",{method:"PUT",json:{...st,clusterName:$("#s_name").value,outputPolicy:$("#s_pol").value,outputNode:$("#s_onode").value,maxVoters:+$("#s_mv").value,keepJobs:+$("#s_keep").value,emergencyTakeover:$("#s_em").checked,allowSharding:$("#s_sh").checked,degradeWaitSec:+$("#s_wait").value||60,modelCopies:+$("#s_copies").value||2,emergencyModel:{enabled:$("#s_em_on").checked,name:$("#s_em_name").value.trim(),url:$("#s_em_url").value.trim()}}}); toast("Zapisano"); }catch(e){ toast(e.message); } };
+  $("#s_save").onclick=async()=>{ try{ await api("/api/settings",{method:"PUT",json:{...st,clusterName:$("#s_name").value,outputPolicy:$("#s_pol").value,outputNode:$("#s_onode").value,maxVoters:+$("#s_mv").value,keepJobs:+$("#s_keep").value,emergencyTakeover:$("#s_em").checked,allowSharding:$("#s_sh").checked,degradeWaitSec:+$("#s_wait").value||60,modelCopies:+$("#s_copies").value||2,orphanFiles:$("#s_orph").value,emergencyModel:{enabled:$("#s_em_on").checked,name:$("#s_em_name").value.trim(),url:$("#s_em_url").value.trim()}}}); toast("Zapisano"); }catch(e){ toast(e.message); } };
   $("#bgFile").onchange=e=>{ const f=e.target.files[0]; if(!f) return; const rd=new FileReader(); rd.onload=()=>{ const img=new Image(); img.onload=()=>{ const cv=document.createElement("canvas"); const sc=Math.min(1,1920/img.width); cv.width=img.width*sc; cv.height=img.height*sc; cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height); store.set("bgImage",cv.toDataURL("image/jpeg",0.82)); applyBg(); toast("Ustawiono tło"); }; img.src=rd.result; }; rd.readAsDataURL(f); };
   $("#bgDark").oninput=e=>{ store.set("bgDark",+e.target.value); applyBg(); };
   $("#bgReset").onclick=()=>{ store.set("bgImage",""); applyBg(); };

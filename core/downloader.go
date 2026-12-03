@@ -3,6 +3,7 @@ package main
 // Pobieranie plików z internetu (modele, dowolne pliki) z możliwością wznowienia.
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -24,7 +25,7 @@ type DownloadInfo struct {
 	Path    string    `json:"path"`
 	Total   int64     `json:"total"`
 	Done    int64     `json:"done"`
-	Speed   float64   `json:"speed"` // B/s
+	Speed   float64   `json:"speed"`  // B/s
 	Status  string    `json:"status"` // pobieranie | gotowe | błąd | anulowane
 	Error   string    `json:"error,omitempty"`
 	Started time.Time `json:"started"`
@@ -32,15 +33,63 @@ type DownloadInfo struct {
 }
 
 type Downloader struct {
-	cfg *Config
-	be  *Backend
-	mu  sync.Mutex
-	m   map[string]*DownloadInfo
+	cfg     *Config
+	be      *Backend
+	mu      sync.Mutex
+	m       map[string]*DownloadInfo
 	onModel func(name, url string)
 }
 
 func newDownloader(cfg *Config, be *Backend) *Downloader {
-	return &Downloader{cfg: cfg, be: be, m: map[string]*DownloadInfo{}}
+	d := &Downloader{cfg: cfg, be: be, m: map[string]*DownloadInfo{}}
+	d.load()
+	return d
+}
+
+// ---------- lista pobrań na dysku: po zaniku prądu przerwane pobieranie rusza samo ----------
+
+func (d *Downloader) listPath() string {
+	return filepath.Join(d.cfg.Snapshot().Dirs.Cache, "downloads.json")
+}
+
+func (d *Downloader) saveLocked() {
+	if d.cfg.Snapshot().Dirs.Cache == "" {
+		return
+	}
+	b, _ := json.Marshal(d.m)
+	p := d.listPath()
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	os.WriteFile(p+".tmp", b, 0o644)
+	os.Rename(p+".tmp", p)
+}
+
+func (d *Downloader) load() {
+	if d.cfg.Snapshot().Dirs.Cache == "" {
+		return
+	}
+	b, err := os.ReadFile(d.listPath())
+	if err != nil {
+		return
+	}
+	var m map[string]*DownloadInfo
+	if json.Unmarshal(b, &m) != nil {
+		return
+	}
+	for id, x := range m {
+		if x.Status == "pobieranie" {
+			x.cancel = make(chan struct{})
+			x.Speed = 0
+			x.Error = "wznowione po ponownym uruchomieniu"
+			d.m[id] = x
+			go func(x *DownloadInfo) {
+				time.Sleep(5 * time.Second) // chwila na sieć po starcie
+				logf("Wznawiam pobieranie %s", x.Name)
+				d.run(x)
+			}(x)
+		} else if time.Since(x.Started) < 7*24*time.Hour {
+			d.m[id] = x
+		}
+	}
 }
 
 func (d *Downloader) List() []*DownloadInfo {
@@ -89,6 +138,7 @@ func (d *Downloader) Start(rawURL, dir, name string) (*DownloadInfo, error) {
 		Status: "pobieranie", Started: time.Now(), cancel: make(chan struct{})}
 	d.mu.Lock()
 	d.m[info.ID] = info
+	d.saveLocked()
 	d.mu.Unlock()
 	go d.run(info)
 	return info, nil
@@ -97,6 +147,7 @@ func (d *Downloader) Start(rawURL, dir, name string) (*DownloadInfo, error) {
 func (d *Downloader) set(info *DownloadInfo, fn func(x *DownloadInfo)) {
 	d.mu.Lock()
 	fn(info)
+	d.saveLocked()
 	d.mu.Unlock()
 }
 
