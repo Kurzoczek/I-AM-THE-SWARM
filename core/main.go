@@ -22,6 +22,9 @@ func main() {
 	adv := flag.String("advertise", "", "adres IP widoczny dla innych urządzeń (domyślnie wykrywany)")
 	name := flag.String("name", "", "nazwa urządzenia")
 	showVer := flag.Bool("version", false, "pokaż wersję")
+	wake := flag.Bool("wake", false, "tylko poproś koordynatora o zgodę na dołączenie (kod wyjścia 0 = zgoda)")
+	wakeTimeout := flag.Duration("wake-timeout", 9*time.Minute, "jak długo czekać na zgodę w trybie -wake")
+	autostart := flag.Bool("autostart", false, "uruchomienie automatyczne (system, logowanie, Wi‑Fi) – w trybie „zapytaj” czeka na zgodę")
 	flag.Parse()
 	if *showVer {
 		fmt.Println("I am THE SWARM", appVersion)
@@ -44,6 +47,9 @@ func main() {
 			c.Name = *name
 		}
 	})
+	if *wake {
+		os.Exit(runWakeCLI(cfg.Snapshot(), *dataDir, *wakeTimeout))
+	}
 	snap := cfg.Snapshot()
 	ip := snap.Advertise
 	if ip == "" {
@@ -77,7 +83,12 @@ func main() {
 	fmt.Printf("  Panel z innych urządzeń: http://%s\n", self.HTTP)
 	if snap.SetupDone {
 		fmt.Printf("  Koordynator (gdy działa mDNS): http://%s:%d\n", mdnsName, snap.HTTPPort)
-		app.startServices()
+		if *autostart && snap.AutoJoin != "auto" {
+			fmt.Println("  Uruchomienie automatyczne – czekam na zgodę na dołączenie do roju")
+			go app.runGate()
+		} else {
+			app.startServices()
+		}
 	} else {
 		fmt.Println("  Pierwsze uruchomienie – otwórz panel i przejdź kreator.")
 	}

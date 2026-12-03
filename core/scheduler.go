@@ -92,6 +92,7 @@ func (s *Scheduler) tick() {
 			}
 			st.pruneJobs()
 			st.pruneTombs()
+			st.pruneWake()
 		})
 	}
 }
@@ -110,7 +111,11 @@ func (s *Scheduler) nodeEvents(st *State, reports map[string]*Report, alive func
 		if prev != a && !grace {
 			name := n.Name
 			if a {
-				out = append(out, func(st *State) { st.addEvent("ok", "Urządzenie "+name+" jest znowu dostępne") })
+				nid := id
+				out = append(out, func(st *State) {
+					st.addEvent("ok", "Urządzenie "+name+" jest znowu dostępne")
+					delete(st.WakeRequests, nid)
+				})
 			} else {
 				out = append(out, func(st *State) { st.addEvent("warn", "Urządzenie "+name+" rozłączone") })
 			}

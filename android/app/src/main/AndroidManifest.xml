@@ -51,6 +51,14 @@
                 android:value="Domowy klaster obliczeniowy: urządzenie stale liczy zadania i koordynuje pracę innych urządzeń w sieci Wi-Fi." />
         </service>
 
+        <service
+            android:name=".WakeJobService"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
+
+        <receiver android:name=".NetReceiver" android:exported="false" />
+        <receiver android:name=".WakeActionReceiver" android:exported="false" />
+
         <receiver
             android:name=".BootReceiver"
             android:exported="true">

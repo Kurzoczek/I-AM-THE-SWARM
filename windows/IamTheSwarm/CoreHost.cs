@@ -17,6 +17,9 @@ public sealed class CoreHost : IDisposable
     public static string LogPath => Path.Combine(AppDir, "swarm.log");
 
     private Process? _proc;
+
+    /// <summary>Rdzeń uruchomiony automatycznie – w trybie „zapytaj” czeka na zgodę na dołączenie.</summary>
+    public volatile bool AutoStart;
     private volatile bool _stopping;
     private Thread? _watch;
     private readonly IntPtr _job;
@@ -87,7 +90,7 @@ public sealed class CoreHost : IDisposable
             try
             {
                 var core = PrepareCore();
-                var psi = new ProcessStartInfo(core, $"-port {Port}")
+                var psi = new ProcessStartInfo(core, $"-port {Port}" + (AutoStart ? " -autostart" : ""))
                 {
                     UseShellExecute = false,
                     CreateNoWindow = true,

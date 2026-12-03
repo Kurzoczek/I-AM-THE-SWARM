@@ -81,6 +81,7 @@ type Config struct {
 	Advertise   string      `json:"advertise"` // ręczny adres IP (puste = auto)
 	Seeds       []string    `json:"seeds"`     // znane adresy innych węzłów host:port
 	SetupDone   bool        `json:"setupDone"`
+	AutoJoin    string      `json:"autoJoin"` // ask | auto | off – samoczynne dołączanie po starcie / połączeniu z Wi‑Fi
 	Dirs        Dirs        `json:"dirs"`
 	Limits      Limits      `json:"limits"`
 	Llama       LlamaConfig `json:"llama"`
@@ -173,6 +174,9 @@ func loadConfig(dataDir string) (*Config, error) {
 	}
 	if c.Limits.Slots == 0 {
 		c.Limits.Slots = 1
+	}
+	if c.AutoJoin == "" {
+		c.AutoJoin = "ask"
 	}
 	if c.Tools == nil {
 		c.Tools = []Tool{}

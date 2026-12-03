@@ -3,7 +3,7 @@ Description=I am THE SWARM – rdzeń roju
 After=network-online.target
 
 [Service]
-ExecStart=/usr/lib/iamtheswarm/swarm-core
+ExecStart=/usr/lib/iamtheswarm/swarm-core -autostart
 Restart=always
 RestartSec=3
 

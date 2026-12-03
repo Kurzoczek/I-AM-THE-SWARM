@@ -86,7 +86,8 @@ type Settings struct {
 	ModelReplicas     map[string]int      `json:"modelReplicas"`  // dodatkowe modele do kopiowania (nazwa → liczba kopii)
 	ModelSources      map[string]string   `json:"modelSources"`   // skąd pobrano model (dociąganie z internetu)
 	EmergencyModel    EmergencyModel      `json:"emergencyModel"` // mały model na każdym urządzeniu
-	OrphanFiles       string              `json:"orphanFiles"`    // adopt | delete | keep – pliki, o których rój nie wie
+	OrphanFiles       string              `json:"orphanFiles"`
+	WakeAutoApprove   []string            `json:"wakeAutoApprove"` // urządzenia dołączające bez pytania    // adopt | delete | keep – pliki, o których rój nie wie
 	ModelPurposes     map[string][]string `json:"modelPurposes"` // model → chat/code/vision/embedding (ręcznie)
 	APIOpenLAN        bool                `json:"apiOpenLan"`  // API AI bez klucza z sieci domowej
 	OllamaPort        int                 `json:"ollamaPort"`  // 0 = wyłączone; np. 11434
@@ -117,6 +118,7 @@ type State struct {
 	RoutineRun map[string]time.Time `json:"routineRun"`
 	Deleted    map[string]Tomb      `json:"deleted"`    // ślady usunięć (scalanie rojów, kasowanie plików z dysków)
 	SettingsAt time.Time            `json:"settingsAt"` // kiedy ostatnio zmieniono ustawienia
+	WakeRequests map[string]*WakeReq `json:"wakeRequests"` // urządzenia proszące o zgodę na dołączenie
 }
 
 func newState(name string) *State {
@@ -154,6 +156,9 @@ func (s *State) fix() {
 	}
 	if s.RoutineRun == nil {
 		s.RoutineRun = map[string]time.Time{}
+	}
+	if s.WakeRequests == nil {
+		s.WakeRequests = map[string]*WakeReq{}
 	}
 	if s.Deleted == nil {
 		s.Deleted = map[string]Tomb{}
