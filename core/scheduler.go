@@ -942,34 +942,34 @@ func planCluster(st *State, reports map[string]*Report, alive func(string) bool,
 		p.Reason = fmt.Sprintf("za mało pamięci: model potrzebuje ok. %s, urządzenia mają %s – dołącz więcej urządzeń albo wybierz mniejszy model", humanBytes(need), humanBytes(total))
 		return p
 	}
-	// „napełnianie”: udział wg szybkości, ale nie więcej niż wolna pamięć urządzenia
+	// Liczenie idzie warstwa po warstwie przez kolejne urządzenia, więc czas tokenu to SUMA
+	// czasów części. Najszybciej: najpierw zapełnić najszybsze urządzenia, wolniejsze dokładać
+	// tylko wtedy, gdy brakuje pamięci (mniej urządzeń = też mniej przeskoków przez Wi‑Fi).
+	order := make([]int, len(devs))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool { return devs[order[a]].Speed > devs[order[b]].Speed })
 	rest := need
-	capped := make([]bool, len(devs))
-	for iter := 0; iter < len(devs) && rest > 0; iter++ {
-		sum := 0.0
-		for i, d := range devs {
-			if !capped[i] {
-				sum += d.Speed
-			}
-		}
-		if sum == 0 {
+	for _, i := range order {
+		if rest == 0 {
 			break
 		}
-		left := rest
-		for i := range devs {
-			if capped[i] {
-				continue
-			}
-			want := uint64(float64(left) * devs[i].Speed / sum)
-			room := devs[i].Mem - devs[i].Bytes
-			if want >= room {
-				want = room
-				capped[i] = true
-			}
-			devs[i].Bytes += want
-			rest -= want
+		take := devs[i].Mem
+		if take > rest {
+			take = rest
+		}
+		devs[i].Bytes = take
+		rest -= take
+	}
+	// urządzenia bez przydziału nie biorą udziału
+	var used []PlanDev
+	for _, d := range devs {
+		if d.Bytes > 64<<20 {
+			used = append(used, d)
 		}
 	}
+	devs = used
 	var weightSum float64
 	for _, d := range devs {
 		weightSum += float64(d.Bytes)
