@@ -56,14 +56,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # gotowe kompilacje ggml-org: wybierają najlepszy wariant CPU w locie (także stare procesory bez AVX)
+          gh api "repos/ggml-org/llama.cpp/releases/tags/$LLAMA_TAG" --jq '.assets[].name' > llama-assets.txt || true
+          grep -i ubuntu llama-assets.txt || echo "(brak plików ubuntu w wydaniu $LLAMA_TAG)"
           for ar in x64:amd64 arm64:arm64; do
             src=${ar%:*}; dst=${ar#*:}
-            mkdir -p "llz-$dst" "llama-$dst"
-            if gh release download "$LLAMA_TAG" -R ggml-org/llama.cpp -p "llama-*-bin-ubuntu-$src.zip" -D "llz-$dst" 2>/dev/null; then
-              unzip -q llz-$dst/*.zip -d "llz-$dst/x"
+            mkdir -p "llz-$dst/x" "llama-$dst"
+            # tylko wersja CPU (bez vulkan/rocm/sycl) – .zip albo .tar.gz
+            name=$(grep -E "bin-ubuntu-$src\.(zip|tar\.gz)$" llama-assets.txt | head -1)
+            if [ -n "$name" ] && gh release download "$LLAMA_TAG" -R ggml-org/llama.cpp -p "$name" -D "llz-$dst"; then
+              case "$name" in
+                *.zip) unzip -q "llz-$dst/$name" -d "llz-$dst/x" ;;
+                *) tar -xzf "llz-$dst/$name" -C "llz-$dst/x" ;;
+              esac
               bin=$(dirname "$(find "llz-$dst/x" -type f -name llama-server | head -1)")
               cp -a "$bin"/. "llama-$dst"/
-              ls "llama-$dst" | head -40
+              echo "Wbudowany silnik $dst: $name"; ls "llama-$dst" | head -40
             else
               echo "::warning::Brak gotowego llama.cpp dla $dst – paczka bez wbudowanego silnika"
             fi
