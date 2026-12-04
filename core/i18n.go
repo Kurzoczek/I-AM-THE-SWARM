@@ -148,7 +148,7 @@ func loadCatalog(lang string) *trCatalog {
 			if i < len(holes) {
 				n, _ := strconv.Atoi(holes[i][1])
 				p.order = append(p.order, n)
-				expr += "(.+?)"
+				expr += "(.*?)"
 			}
 		}
 		re, err := regexp.Compile(expr + "$")

@@ -1,0 +1,23 @@
+2332	cancelled
+2333	mains
+2334	downloading
+2335	blocked
+2336	optional
+2337	automatic
+2338	any
+2339	tutorials
+2340	swarm key
+2341	administrator
+2342	operator
+2343	{0} · {1}
+2344	{0} – {1}
+2345	{0} · {1} cores · threads for the cluster: {2}
+2346	({0})
+2347	👤 {0}
+2348	log out
+2349	running
+2350	done
+2351	failed
+2352	paused
+2353	waiting
+2354	computing

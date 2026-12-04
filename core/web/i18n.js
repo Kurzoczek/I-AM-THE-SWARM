@@ -26,7 +26,7 @@
       if(!/\{\d+\}/.test(k)){ exact.set(k,v); continue; }
       const parts=k.split(/\{\d+\}/), holes=[...k.matchAll(/\{(\d+)\}/g)].map(m=>+m[1]);
       let lit=""; for(const p of parts) if(p.length>lit.length) lit=p;
-      const re=new RegExp("^"+parts.map(p=>p.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("([\\s\\S]+?)")+"$");
+      const re=new RegExp("^"+parts.map(p=>p.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("([\\s\\S]*?)")+"$");
       patterns.push({re,lit,holes,out:v});
     }
   }
@@ -48,7 +48,7 @@
       // „▾ Nagłówek”, „• Pozycja (148 MB)”, „Tekst:” – symbol z przodu albo dopisek z tyłu nie przeszkadza
       const m=/^([^\p{L}\d„"(]+)([\s\S]*?)$/u.exec(core);
       if(m&&m[2]){ const x=tr(m[2],depth+1); if(x!==m[2]) res=lead+m[1]+x+trail; }
-      if(res===s){ const m2=/^([\s\S]*?\S)(\s*[:.…]|\s+\([^()]*\))$/u.exec(core);
+      if(res===s){ const m2=/^([\s\S]*?\S)(\s*[:.…;,·]|\s+\([^()]*\))$/u.exec(core);
         if(m2){ const x=tr(m2[1],depth+1); if(x!==m2[1]) res=lead+x+tr(m2[2],depth+1)+trail; } }
     }
     if(s.length<3000) cache.set(s,res);
@@ -67,14 +67,16 @@
       const out=tr(v); if(out!==v){ n.__trOut=out; n.nodeValue=out; }
       return;
     }
-    if(n.nodeType!==1||n.closest(SKIP)) return;
+    if(n.nodeType!==1) return;
+    if(n.matches("textarea,input")&&!n.closest("[data-notr]")) for(const a of ATTRS){ const v=n.getAttribute(a); if(v){ const o=tr(v); if(o!==v) n.setAttribute(a,o); } }
+    if(n.closest(SKIP)) return;
     for(const a of ATTRS){ const v=n.getAttribute(a); if(v){ const o=tr(v); if(o!==v) n.setAttribute(a,o); } }
     if(n.tagName==="INPUT"&&(n.type==="button"||n.type==="submit")&&n.value){ const o=tr(n.value); if(o!==n.value) n.value=o; }
     if(n.tagName==="OPTION"||n.tagName==="OPTGROUP"){ if(n.label&&n.tagName==="OPTGROUP") n.label=tr(n.label); }
-    const w=document.createTreeWalker(n,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,{acceptNode:x=>x.nodeType===1&&x.matches(SKIP)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
+    const w=document.createTreeWalker(n,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,{acceptNode:x=>{ if(x.nodeType===1&&x.matches(SKIP)){ if(x.matches("textarea")&&!x.closest("[data-notr]")) for(const a of ATTRS){ const v=x.getAttribute(a); if(v){ const o=tr(v); if(o!==v) x.setAttribute(a,o); } } return NodeFilter.FILTER_REJECT; } return NodeFilter.FILTER_ACCEPT; }});
     let x; while((x=w.nextNode())){
       if(x.nodeType===3) trNode(x);
-      else for(const a of ATTRS){ const v=x.getAttribute(a); if(v){ const o=tr(v); if(o!==v) x.setAttribute(a,o); } }
+      else if(!x.matches("textarea")||!x.closest("[data-notr]")) for(const a of ATTRS){ const v=x.getAttribute(a); if(v){ const o=tr(v); if(o!==v) x.setAttribute(a,o); } }
     }
   }
   let observer=null;

@@ -5,8 +5,10 @@ const PL=/[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]|\b(i|w|z|na|do|nie|się|jest|lu
 function add(s,src){
   s=s.replace(/\s+/g,' ').trim();
   if(s.length<2||!/[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]{2}/.test(s)) return;
-  if(!PL.test(s)&&!/^[A-ZŁŚŻ][a-ząćęłńóśźż]{3,}$/.test(s)) return;
-  if(/^[\w.#\-\[\]=:"' ]+$/.test(s)&&!/ /.test(s)) { if(!/[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/.test(s) && !/^[A-ZŁŚŻ][a-ząćęłńóśźż]+$/.test(s)) return; }
+  const EN=/\b(the|and|of|is|for|with|this|that|you|your|are|from|not|or)\b/i;
+  const PLEND=/[a-ząćęłńóśźż]{2,}(ych|ami|ach|anie|enie|ości|ów|ego|emu|nych|owe|owy|owa|owe|ne|ny|na|nie|ki|ka|ko|ia|ie|ują|ać|eć|ić|yć)\b/;
+  if(!PL.test(s)&&!/^[A-ZŁŚŻ][a-ząćęłńóśźż]{3,}$/.test(s)&&!(/ /.test(s)&&PLEND.test(s)&&!EN.test(s))&&!(/^[a-ząćęłńóśźż]{5,}$/.test(s)&&PLEND.test(s))) return;
+  if(/^[\w.#\-\[\]=:"' ]+$/.test(s)&&!/ /.test(s)) { if(!/[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/.test(s) && !/^[A-ZŁŚŻ][a-ząćęłńóśźż]+$/.test(s) && !/^[a-z]{5,}(ych|ami|ach|anie|enie|ości|ego|emu|nych|owe|owy|owa|cznie|nie|ane|one)$/.test(s)) return; }
   if(/^(function|const|let|var|return|if)\b|=>|[{};]\s*$|\(\)\s*\{|document\.|\$\(/.test(s)) return;
   if(!out.has(s)) out.set(s,src);
 }

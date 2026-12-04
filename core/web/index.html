@@ -298,7 +298,7 @@ function goTab(t,anchor){ TAB=t; store.set("tab",TAB); if(location.pathname!==ta
 // wybór języka panelu (w tej przeglądarce); „automatycznie” = język systemu / urządzenia
 function langPicker(){
   const cur=I18N.saved();
-  return `<select id="langSel" data-notr title="Język / Language" style="width:auto;margin:0 0 0 6px;padding:3px 6px;align-self:center" onchange="I18N.set(this.value)">
+  return `<select id="langSel" data-notr title="${esc(t("Język"))}${I18N.lang==="en"?"":" / Language"}" style="width:auto;margin:0 0 0 6px;padding:3px 6px;align-self:center" onchange="I18N.set(this.value)">
    <option value="" ${cur?"":"selected"}>🌐 ${esc(I18N.LANGS.find(x=>x[0]===I18N.lang)[1])} (auto)</option>
    ${I18N.LANGS.map(([c,n])=>`<option value="${c}" ${cur===c?"selected":""}>${esc(n)}</option>`).join("")}</select>`;
 }
@@ -372,7 +372,7 @@ function sxSections(){
   const main=$("#main"); if(!main) return [];
   return [...main.querySelectorAll(".card")].filter(c=>!c.closest(".sxnav")&&!c.closest(".modal")&&!c.classList.contains("stat")&&sxHeader(c)&&!(c.parentElement&&c.parentElement.closest(".card.sect")));
 }
-function sxTitle(card){ const h=sxHeader(card), t=h.tagName==="H3"?h:h.querySelector(":scope > h3"); return (t.textContent||"").replace(/\s+/g," ").trim().slice(0,60); }
+function sxTitle(card){ const h=sxHeader(card), t=h.tagName==="H3"?h:h.querySelector(":scope > h3"); return I18N.tr((t.textContent||"").replace(/\s+/g," ").trim()).slice(0,60); }
 function sectionize(){
   if(sxBusy) return; const main=$("#main"); if(!main||!SX_TABS.includes(TAB)) return;
   sxBusy=true;
