@@ -283,11 +283,9 @@ func fileTail(path string, n int) string {
 	return strings.Join(lines, "\n")
 }
 
-var dnsNext atomic.Uint32
-
 // setupResolver – Android (i systemy bez /etc/resolv.conf): rdzeń Go pytał localhost:53 i nie
 // rozwiązywał nazw (aktualizacje, Hugging Face). Używamy serwerów DNS sieci podanych przez
-// aplikację (SWARM_DNS), a w zapasie publicznych; kolejne próby idą do kolejnych serwerów.
+// aplikację (SWARM_DNS, bez adresów lokalnych), a w zapasie publicznych.
 func setupResolver() {
 	_, err := os.Stat("/etc/resolv.conf")
 	if err == nil && !isAndroid() && os.Getenv("SWARM_DNS") == "" {
@@ -295,20 +293,25 @@ func setupResolver() {
 	}
 	var servers []string
 	for _, s := range strings.Split(os.Getenv("SWARM_DNS"), ",") {
-		if s = strings.TrimSpace(s); s != "" {
-			if net.ParseIP(strings.Split(s, "%")[0]) != nil {
-				s = net.JoinHostPort(s, "53")
-			}
-			servers = append(servers, s)
+		s = strings.TrimSpace(s)
+		ip := net.ParseIP(strings.Split(s, "%")[0])
+		if ip == nil || ip.IsLoopback() || ip.IsUnspecified() {
+			continue // [::1]:53 i 127.0.0.1:53 na telefonie nie odpowiadają
 		}
+		servers = append(servers, net.JoinHostPort(s, "53"))
 	}
-	servers = append(servers, "1.1.1.1:53", "8.8.8.8:53", "9.9.9.9:53")
-	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+	servers = append(servers, "1.1.1.1:53", "8.8.8.8:53", "9.9.9.9:53", "[2606:4700:4700::1111]:53")
+	net.DefaultResolver = dnsResolver(servers)
+}
+
+// dnsResolver – pytania DNS po TCP do kolejnych serwerów: przy UDP „połączenie” udaje się zawsze
+// i odmowa wychodzi dopiero przy odczycie, więc nie dałoby się przejść do następnego serwera.
+func dnsResolver(servers []string) *net.Resolver {
+	return &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		d := net.Dialer{Timeout: 3 * time.Second}
 		var last error
-		start := int(dnsNext.Add(1))
-		for i := range servers {
-			c, err := d.DialContext(ctx, network, servers[(start+i)%len(servers)])
+		for _, s := range servers {
+			c, err := d.DialContext(ctx, "tcp", s)
 			if err == nil {
 				return c, nil
 			}
