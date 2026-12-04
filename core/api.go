@@ -509,8 +509,12 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 		a.handleLocalModelDelete(w, r)
 		return
 	}
-	if sub == "models/move" {
-		a.handleModelsMove(w, r)
+	if sub == "models/storage" {
+		a.handleModelsStorage(w, r)
+		return
+	}
+	if sub == "models/pick" {
+		a.handleModelsPick(w, r)
 		return
 	}
 	if sub == "update" {

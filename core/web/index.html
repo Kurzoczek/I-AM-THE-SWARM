@@ -1554,7 +1554,7 @@ async function editDevice(id){
    <div class="grid" style="margin-top:10px">
     <div><h3>Ogólne i foldery</h3>
       <label>Nazwa urządzenia</label><input id="e_name" value="${esc(c.name)}">
-      <label>Modele</label><div class="row" style="flex-wrap:nowrap"><input id="e_dm" value="${esc(c.dirs.models)}" readonly style="flex:3;opacity:.8"><button class="b2" style="flex:0 0 auto" onclick="closeModal();modelsMoveDialog('${id}')">Zmień i przenieś…</button></div>
+      <label>Modele</label><div class="row" style="flex-wrap:nowrap"><input id="e_dm" value="${esc(c.dirs.models)}" readonly style="flex:3;opacity:.8"><button class="b2" style="flex:0 0 auto" onclick="closeModal();goTab('ustawienia','mdirBox')">Przenieś…</button></div>
       <label>Wyniki zadań</label><input id="e_do" value="${esc(c.dirs.outputs)}">
       <label>Pobrane / zapisane z czatu</label><input id="e_dd" value="${esc(c.dirs.downloads)}">
       <label>Pamięć podręczna</label><input id="e_dc" value="${esc(c.dirs.cache)}">
@@ -1608,45 +1608,88 @@ async function editDevice(id){
 }
 
 // ---------- Ustawienia klastra ----------
-// ---------- miejsce zapisu modeli (każde urządzenie osobno) ----------
-async function drawModelDirs(){
-  const box=$("#mdirBox"); if(!box) return;
-  const ns=nodes().filter(n=>alive(n.id));
-  const rows=await Promise.all(ns.map(async n=>{ try{ return [n,await api(`/api/node/${n.id}/local/models/move`)]; }catch(e){ return [n,{error:e.message}]; } }));
+// ---------- Gdzie są przechowywane modele (jak w YuE2 Studio; każde urządzenie osobno) ----------
+const STOR={};   // nid → {d, picked, error, asking, typing}
+let STOR_T=0;
+async function storLoad(nid){
+  const x=STOR[nid]||(STOR[nid]={});
+  try{ x.d=await api(`/api/node/${nid}/local/models/storage`); x.loadErr=null; }catch(e){ x.loadErr=e.message; }
+}
+async function drawModelDirs(reload=true){
   if(!$("#mdirBox")) return;
-  $("#mdirBox").innerHTML=`<h3>Miejsce zapisu modeli</h3>
-   <p class="small muted">Każde urządzenie trzyma modele we własnym folderze. Możesz go zmienić i od razu przenieść pobrane modele – np. na większy dysk albo kartę pamięci.</p>
-   <div style="overflow:auto"><table><tr><th>Urządzenie</th><th>Folder modeli</th><th>Zajęte / wolne</th><th></th></tr>${rows.map(([n,d])=>d.error?`<tr><td>${esc(n.name)}</td><td colspan="3" class="small" style="color:var(--warn)">${esc(d.error)}</td></tr>`:
-     `<tr><td>${esc(n.name)}<div class="small muted">${platIcon(n.platform)}</div></td><td class="small" style="word-break:break-all"><code>${esc(d.dir)}</code>${d.job&&d.job.state==="przenoszenie"?`<div class="bar"><i style="width:${d.job.total?Math.round(d.job.done/d.job.total*100):0}%"></i></div><div class="small">przenoszenie… ${esc(d.job.current||"")}</div>`:""}</td>
-      <td class="small" style="white-space:nowrap">${fmtB(d.size)} / ${fmtB(d.free)}</td><td>${can("operator")?`<button class="b2" onclick="modelsMoveDialog('${n.id}')">Zmień…</button>`:""}</td></tr>`).join("")}</table></div>
-   ${nodes().some(n=>!alive(n.id))?`<p class="small muted">Rozłączone urządzenia (${nodes().filter(n=>!alive(n.id)).map(n=>esc(n.name)).join(", ")}) zmienisz, gdy wrócą do sieci.</p>`:""}`;
-  if(rows.some(([,d])=>d.job&&d.job.state==="przenoszenie")&&TAB==="ustawienia") setTimeout(drawModelDirs,2000);
+  const ns=nodes().filter(n=>alive(n.id));
+  if(reload) await Promise.all(ns.map(n=>storLoad(n.id)));
+  const box=$("#mdirBox"); if(!box) return;
+  const off=nodes().filter(n=>!alive(n.id));
+  box.innerHTML=`<style>#mdirBox .row>button{flex:0 0 auto}</style><h3>📁 Gdzie są przechowywane modele</h3>
+   <p class="small muted">Modele mogą leżeć w wybranym przez ciebie folderze, także na innym dysku (również NTFS, exFAT i USB) albo na karcie pamięci. Pliki naprawdę tam są: aplikacja zapisuje, gdzie jest folder, i tam je czyta i zapisuje — bez żadnych dowiązań. Wyniki, pobrane pliki i ustawienia zostają tam, gdzie są.</p>
+   ${ns.map(n=>storNodeHTML(n)).join("")}
+   ${off.length?`<p class="small muted">Rozłączone urządzenia (${off.map(n=>esc(n.name)).join(", ")}) zmienisz, gdy wrócą do sieci.</p>`:""}`;
+  clearTimeout(STOR_T);
+  if(ns.some(n=>STOR[n.id]?.d?.move?.running)&&TAB==="ustawienia") STOR_T=setTimeout(()=>drawModelDirs(),1000);
 }
-async function modelsMoveDialog(nid){
-  let d; try{ d=await api(`/api/node/${nid}/local/models/move`); }catch(e){ toast(e.message); return; }
-  const sug=d.suggestions||[];
-  modal(`<h3>Folder modeli – ${esc(nodeName(nid))}</h3>
-   <p class="small">Teraz: <code>${esc(d.dir)}</code> · modele zajmują <b>${fmtB(d.size)}</b>, wolne ${fmtB(d.free)}.</p>
-   ${sug.length?`<label>Proponowane miejsca</label>${sug.map(x=>{ const low=x.free<d.size*1.05&&x.free!==d.free; return `<label class="check" style="${low?"opacity:.5":""}"><input type="radio" name="mdS" value="${esc(x.path)}" ${low?'data-low="1"':""}> <span><b>${esc(x.label)}</b> – wolne ${fmtB(x.free)}${low?' <span style="color:var(--warn)">(za mało miejsca na przeniesienie modeli)</span>':""}<br><code class="small">${esc(x.path)}</code></span></label>`; }).join("")}`:""}
-   <label>Albo wpisz własny folder (pełna ścieżka)</label><input id="mdP" placeholder="${d.os==="windows"?"D:\\\\Modele":d.android?"/storage/emulated/0/Swarm/Modele":"/mnt/dysk/Modele"}">
-   <label class="check"><input type="checkbox" id="mdMove" ${d.size>0?"checked":""}> Przenieś pobrane modele (${fmtB(d.size)}) do nowego folderu</label>
-   <p class="small muted">Na czas przenoszenia urządzenie nie bierze zadań, a załadowany model zostaje zwolniony. Na ten sam dysk przenosiny są natychmiastowe; na inny – pliki są kopiowane, a oryginały usuwane dopiero po udanym skopiowaniu. Bez zaznaczenia modele zostaną w starym folderze (rój będzie widział tylko te z nowego).${d.android?" Na karcie pamięci najprościej wybrać folder aplikacji – nie wymaga dodatkowych uprawnień, ale znika przy odinstalowaniu aplikacji.":""}</p>
-   <div class="row" style="margin-top:10px"><button class="b" id="mdGo">Zmień folder</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
-  document.querySelectorAll('input[name="mdS"]').forEach(r=>r.onchange=()=>{ $("#mdP").value=r.value; });
-  $("#mdGo").onclick=async()=>{
-    const dir=$("#mdP").value.trim(); if(!dir){ toast("Wybierz albo wpisz folder"); return; }
-    const move=$("#mdMove").checked;
-    try{ await api(`/api/node/${nid}/local/models/move`,{json:{dir,move}}); closeModal();
-      toast(move?"Przenoszenie modeli ruszyło – postęp w Ustawienia → Miejsce zapisu modeli":"Folder modeli zmieniony",7000);
-      if(TAB!=="ustawienia") goTab("ustawienia","mdirBox"); else drawModelDirs();
-    }catch(e){ toast(e.message,9000); }
-  };
+function storNodeHTML(n){
+  const x=STOR[n.id]||{}, nid=n.id;
+  const head=`<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:8px"><b>${esc(n.name)}</b> <span class="small muted">${platIcon(n.platform)}</span>`;
+  if(x.loadErr) return head+`<div class="small" style="color:var(--warn)">${esc(x.loadErr)}</div></div>`;
+  if(!x.d) return head+`<div class="small muted">Wczytywanie…</div></div>`;
+  const st=x.d.storage, mv=x.d.move||{}, op=can("operator");
+  let h=head+`<div class="small" style="word-break:break-all;font-family:monospace;margin-top:2px">${esc(st.directory)}</div>
+    <div class="small muted">Wolne ${fmtB(st.free)} z ${fmtB(st.total)} na tym dysku · pobrane modele zajmują ${fmtB(st.used)}</div>`;
+  if(mv.running){
+    const pct=mv.total>0?Math.round(mv.done/mv.total*100):0;
+    h+=`<div class="row" style="margin-top:6px;justify-content:space-between;flex-wrap:nowrap"><span class="small">⏳ Przenoszę modele: ${fmtB(mv.done)} z ${fmtB(mv.total)}</span>${op?`<button class="b2" onclick="storCancel('${nid}')">Anuluj</button>`:""}</div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="small muted">Silnik jest zatrzymany na czas przenoszenia plików i uruchamia się ponownie przy następnym zadaniu.</div>`;
+  } else if(x.picked){
+    const p=x.picked, tight=p.free>0&&p.copy>p.free;
+    h+=`<div style="margin-top:6px;border:1px solid var(--acc);border-radius:8px;padding:8px">
+      <div class="small" style="overflow-wrap:anywhere">${p.copy>0?`Modele trafią do ${esc(p.directory)}: do skopiowania ${fmtB(p.copy)}, wolne tam ${fmtB(p.free)}.`:`Modele trafią do ${esc(p.directory)}: to ten sam dysk, więc nic nie jest kopiowane.`}</div>
+      ${tight?`<div class="small" style="color:var(--err)">Za mało tam miejsca.</div>`:""}
+      <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="b2" onclick="storUnpick('${nid}')">Anuluj</button><button class="b" ${tight?"disabled":""} onclick="storStart('${nid}',STOR['${nid}'].picked.path)">Przenieś</button></div></div>`;
+  } else if(x.typing){
+    const d=x.d, sug=d.suggestions||[];
+    h+=`<div style="margin-top:6px;border:1px solid var(--line);border-radius:8px;padding:8px">
+      ${sug.length?`<div class="small muted">Inne dyski i karty pamięci:</div>${sug.map(s=>`<div><a href="#" class="small" onclick="event.preventDefault();$('#stp_${nid}').value=${esc(JSON.stringify(s.path))}">${esc(s.label)}</a> <span class="small muted">– wolne ${fmtB(s.free)} · <code>${esc(s.path)}</code></span></div>`).join("")}`:""}
+      <label>Folder (pełna ścieżka)</label><input id="stp_${nid}" placeholder="${d.os==="windows"?"D:\\\\":d.android?"/storage/emulated/0":"/mnt/dysk"}">
+      <div class="small muted">Modele trafią do folderu „IamTheSwarm Modele” w środku.</div>
+      <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="b2" onclick="storUntype('${nid}')">Anuluj</button><button class="b" onclick="storPick('${nid}',$('#stp_${nid}').value)">Dalej</button></div></div>`;
+  } else if(op){
+    h+=`<div class="row" style="margin-top:6px"><button class="b2" ${x.asking?"disabled":""} onclick="storChoose('${nid}')">${x.asking?"⏳":"📁"} Przenieś do innego folderu</button>
+      ${st.chosen?`<button class="b2" onclick="storStart('${nid}',null)">↩ Z powrotem do folderu aplikacji</button>`:""}</div>`;
+  }
+  if(!mv.running){
+    const went=(mv.moved||[]).filter(f=>!f.error), stayed=(mv.moved||[]).filter(f=>f.error);
+    if(went.length) h+=`<div class="small" style="color:var(--ok);margin-top:4px">Przeniesiono: modele.</div>`;
+    stayed.forEach(f=>{ h+=`<div class="small" style="color:var(--warn);margin-top:4px;word-break:break-word">Modele zostały na miejscu: ${esc(f.error)}</div>`; });
+  }
+  if(x.error) h+=`<div class="small" style="color:var(--err);margin-top:4px;word-break:break-word">${esc(x.error)}</div>`;
+  return h+`</div>`;
 }
+function storRedraw(){ drawModelDirs(false); }
+async function storGuard(nid,work){ const x=STOR[nid]; x.error=null; try{ await work(x); }catch(e){ x.error=e.message; } storRedraw(); }
+function storChoose(nid){
+  const x=STOR[nid];
+  if(!x.d.picker){ x.typing=true; x.error=null; storRedraw(); setTimeout(()=>$("#stp_"+nid)?.focus(),50); return; }
+  x.asking=true; storRedraw();
+  storGuard(nid,async x=>{ try{ const r=await api(`/api/node/${nid}/local/models/pick`,{json:{}}); if(r.picked) x.picked=r; } finally{ x.asking=false; } });
+}
+function storPick(nid,path){
+  path=(path||"").trim(); if(!path){ toast("Wpisz folder"); return; }
+  storGuard(nid,async x=>{ const r=await api(`/api/node/${nid}/local/models/pick`,{json:{path}}); if(r.picked){ x.picked=r; x.typing=false; } });
+}
+function storUnpick(nid){ STOR[nid].picked=null; storRedraw(); }
+function storUntype(nid){ STOR[nid].typing=false; storRedraw(); }
+function storStart(nid,directory){
+  storGuard(nid,async x=>{ const r=await api(`/api/node/${nid}/local/models/storage`,{json:{directory}}); x.picked=null; x.d.move=r.move; });
+  setTimeout(()=>drawModelDirs(),400);
+}
+function storCancel(nid){ storGuard(nid,async()=>{ await api(`/api/node/${nid}/local/models/storage`,{json:{cancel:true}}); }); }
 function vUstawienia(){
   const st=S.state.settings;
   if(!can("admin")){ $("#main").innerHTML=bannerHTML()+`<div class="grid">${accountCard()}</div>`; return; }
   $("#main").innerHTML = bannerHTML()+`<div class="grid">${accountCard()}${usersCard()}${securityCard(st)}
-  <div class="card" id="mdirBox" style="grid-column:1/-1"><h3>Miejsce zapisu modeli</h3><div class="muted small">Wczytywanie…</div></div>
+  <div class="card" id="mdirBox" style="grid-column:1/-1"><h3>📁 Gdzie są przechowywane modele</h3><div class="muted small">Wczytywanie…</div></div>
   <div class="card"><h3>Rój</h3>
    <label>Nazwa roju</label><input id="s_name" value="${esc(st.clusterName)}">
    <label>Gdzie zapisywać pliki wynikowe (domyślnie)</label>

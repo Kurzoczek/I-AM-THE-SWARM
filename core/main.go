@@ -60,6 +60,7 @@ func main() {
 		os.Exit(runWakeCLI(cfg.Snapshot(), *dataDir, *wakeTimeout))
 	}
 	snap := cfg.Snapshot()
+	sweepModelsMove(snap)
 	ip := snap.Advertise
 	if ip == "" {
 		ip = localIP()

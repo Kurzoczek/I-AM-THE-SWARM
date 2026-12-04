@@ -110,3 +110,16 @@ func sysDiskFree(path string) uint64 {
 	}
 	return free
 }
+
+func sysDiskTotal(path string) uint64 {
+	p, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		return 0
+	}
+	var free, total uint64
+	r, _, _ := procGetDiskFreeSpaceExW.Call(uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&free)), uintptr(unsafe.Pointer(&total)), 0)
+	if r == 0 {
+		return 0
+	}
+	return total
+}

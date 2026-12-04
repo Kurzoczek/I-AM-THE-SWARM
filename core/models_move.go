@@ -1,14 +1,23 @@
 package main
 
-// Zmiana miejsca zapisu modeli na urządzeniu – z przeniesieniem już pobranych modeli.
-// Na tym samym dysku pliki są tylko przemianowywane (natychmiast), na inny dysk – kopiowane
-// z postępem, a oryginał usuwany dopiero po udanym skopiowaniu.
+// Gdzie są przechowywane modele – przeniesienie folderu modeli na inny dysk.
+// Działa tak jak „Gdzie są przechowywane modele” w YuE2 Studio (wersja Debian):
+//   • w wybranym folderze powstaje własny folder aplikacji („IamTheSwarm Modele”), żeby nie mieszać plików;
+//   • pliki naprawdę tam są – aplikacja zapisuje nowe miejsce w konfiguracji, bez dowiązań;
+//   • na tym samym dysku folder jest tylko przemianowany, na inny – kopiowany obok (.arriving),
+//     sprawdzany plik po pliku i dopiero potem publikowany; aplikacja przełącza się na niego,
+//     a stara kopia znika na końcu (.leaving). Przerwane lub nieudane przenosiny zostawiają folder
+//     tam, gdzie był, nadal w użyciu;
+//   • na czas przenosin silnik jest zatrzymany; urządzenie nie bierze zadań;
+//   • „Z powrotem do folderu aplikacji” przenosi modele do domyślnego folderu.
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -18,49 +27,48 @@ import (
 	"time"
 )
 
+const (
+	modelsHome = "IamTheSwarm Modele" // własny folder aplikacji w folderze wybranym przez użytkownika
+	stagedSfx  = ".arriving"
+	leavingSfx = ".leaving"
+)
+
 var modelsMoving atomic.Bool
 
-type moveJob struct {
-	State   string    `json:"state"` // przenoszenie | gotowe | błąd
-	From    string    `json:"from"`
-	To      string    `json:"to"`
-	Total   int64     `json:"total"`
-	Done    int64     `json:"done"`
-	Current string    `json:"current"`
-	Error   string    `json:"error,omitempty"`
-	Skipped []string  `json:"skipped,omitempty"`
-	Updated time.Time `json:"updated"`
+type movedFolder struct {
+	Name  string `json:"name"`
+	Bytes int64  `json:"bytes"`
+	Error string `json:"error,omitempty"`
+}
+
+// modelsMove – stan przenosin (jak w studiu: running, folder, postęp, wynik).
+type modelsMove struct {
+	Running bool          `json:"running"`
+	Folder  string        `json:"folder,omitempty"`
+	Done    int64         `json:"done"`
+	Total   int64         `json:"total"`
+	Moved   []movedFolder `json:"moved"`
+	Error   string        `json:"error,omitempty"`
 }
 
 var (
-	moveMu  sync.Mutex
-	moveCur *moveJob
+	moveMu     sync.Mutex
+	moveState  modelsMove
+	moveCancel atomic.Bool
 )
 
-func moveSet(fn func(j *moveJob)) {
+func moveNow() modelsMove {
 	moveMu.Lock()
 	defer moveMu.Unlock()
-	if moveCur != nil {
-		fn(moveCur)
-		moveCur.Updated = time.Now()
-	}
+	m := moveState
+	m.Moved = append([]movedFolder(nil), moveState.Moved...)
+	return m
 }
 
-func moveGet() *moveJob {
-	moveMu.Lock()
-	defer moveMu.Unlock()
-	if moveCur == nil {
-		return nil
-	}
-	cp := *moveCur
-	return &cp
-}
-
-// dirSize – łączny rozmiar plików w folderze.
 func dirSize(p string) int64 {
 	var n int64
 	filepath.Walk(p, func(_ string, info os.FileInfo, err error) error {
-		if err == nil && !info.IsDir() {
+		if err == nil && info.Mode().IsRegular() {
 			n += info.Size()
 		}
 		return nil
@@ -68,99 +76,73 @@ func dirSize(p string) int64 {
 	return n
 }
 
-// freeAt – wolne miejsce dla ścieżki, która może jeszcze nie istnieć (bez tworzenia folderów).
-func freeAt(p string) uint64 {
-	for p != "" {
+// existing – najbliższy istniejący folder ścieżki (bez tworzenia czegokolwiek).
+func existing(p string) string {
+	for {
 		if st, err := os.Stat(p); err == nil && st.IsDir() {
-			return sysDiskFree(p)
+			return p
 		}
 		parent := filepath.Dir(p)
 		if parent == p {
-			break
+			return p
 		}
 		p = parent
 	}
-	return 0
 }
 
-type dirChoice struct {
-	Path  string `json:"path"`
-	Label string `json:"label"`
-	Free  uint64 `json:"free"`
-}
+func freeAt(p string) uint64 { return sysDiskFree(existing(p)) }
 
-// modelDirSuggestions – proponowane miejsca: inne dyski, karty pamięci, foldery domowe.
-func modelDirSuggestions(cur string) []dirChoice {
-	home, _ := os.UserHomeDir()
-	var out []dirChoice
-	add := func(p, label string) {
-		p = filepath.Clean(p)
-		if p == filepath.Clean(cur) {
-			return
-		}
-		for _, x := range out {
-			if x.Path == p {
-				return
-			}
-		}
-		if f := freeAt(p); f > 0 {
-			out = append(out, dirChoice{Path: p, Label: label, Free: f})
-		}
+// homeIn – folder modeli w folderze wybranym przez użytkownika: własny folder aplikacji w środku.
+func homeIn(picked string) string {
+	if strings.EqualFold(filepath.Base(picked), modelsHome) {
+		return picked
 	}
-	switch {
-	case isAndroid():
-		add("/storage/emulated/0/Swarm/Modele", "pamięć telefonu – folder Swarm")
-		if ents, err := os.ReadDir("/storage"); err == nil {
-			for _, e := range ents {
-				n := e.Name()
-				if n == "emulated" || n == "self" || !e.IsDir() {
-					continue
-				}
-				// karta SD: folder aplikacji działa bez dodatkowych uprawnień
-				add("/storage/"+n+"/Android/data/pl.iamtheswarm.app/files/Modele", "karta pamięci "+n+" (folder aplikacji – usuwany razem z aplikacją)")
-				add("/storage/"+n+"/Swarm/Modele", "karta pamięci "+n+" – folder Swarm (wymaga dostępu do plików)")
-			}
-		}
-	case runtime.GOOS == "windows":
-		for c := 'C'; c <= 'Z'; c++ {
-			root := string(c) + `:\`
-			if _, err := os.Stat(root); err == nil {
-				add(root+`IamTheSwarm\Modele`, "dysk "+string(c)+":")
-			}
-		}
-		add(filepath.Join(home, "Documents", "IamTheSwarm", "Modele"), "Dokumenty")
-	case runtime.GOOS == "darwin":
-		add(filepath.Join(home, "IamTheSwarm", "Modele"), "folder domowy")
-		if ents, err := os.ReadDir("/Volumes"); err == nil {
-			for _, e := range ents {
-				add(filepath.Join("/Volumes", e.Name(), "IamTheSwarm", "Modele"), "dysk "+e.Name())
-			}
-		}
-	default:
-		add(filepath.Join(home, "Modele"), "folder domowy")
-		user := filepath.Base(home)
-		for _, base := range []string{"/mnt", "/media/" + user, "/run/media/" + user, "/media"} {
-			if ents, err := os.ReadDir(base); err == nil {
-				for _, e := range ents {
-					if e.IsDir() && e.Name() != user {
-						add(filepath.Join(base, e.Name(), "IamTheSwarm", "Modele"), "dysk "+e.Name())
-					}
-				}
-			}
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Free > out[j].Free })
-	return out
+	return filepath.Join(picked, modelsHome)
 }
 
-// handleModelsMove – /api/local/models/move. GET: obecny folder, rozmiar, propozycje, postęp.
-// POST {dir, move}: zmiana folderu modeli; move=true przenosi pobrane modele.
-func (a *App) handleModelsMove(w http.ResponseWriter, r *http.Request) {
-	cfg := a.cfg.Snapshot()
-	cur := filepath.Clean(cfg.Dirs.Models)
+func defaultModelsDir() string { return defaultDirs().Models }
+
+// sameDisk – czy oba miejsca są na jednym dysku (wtedy nic nie trzeba kopiować).
+func sameDisk(a, b string) bool {
+	ea, eb := existing(a), existing(b)
+	probe := filepath.Join(ea, ".test-dysku-"+newID())
+	if os.WriteFile(probe, nil, 0o644) != nil {
+		return false
+	}
+	defer os.Remove(probe)
+	moved := filepath.Join(eb, filepath.Base(probe))
+	if os.Rename(probe, moved) != nil {
+		return false
+	}
+	os.Rename(moved, probe)
+	return true
+}
+
+func bytesToCopy(cur, home string) int64 {
+	if sameDisk(cur, home) {
+		return 0
+	}
+	return dirSize(cur)
+}
+
+// storageInfo – gdzie są modele, ile jest miejsca i ile zajmują.
+func (a *App) storageInfo() map[string]any {
+	cur := filepath.Clean(a.cfg.Snapshot().Dirs.Models)
+	def := filepath.Clean(defaultModelsDir())
+	chosen := ""
+	if cur != def {
+		chosen = cur
+	}
+	return map[string]any{"directory": cur, "chosen": chosen, "default": def,
+		"free": freeAt(cur), "total": sysDiskTotal(existing(cur)), "used": dirSize(cur)}
+}
+
+// handleModelsStorage – /api/local/models/storage: GET stan; POST {directory} rozpoczyna przenosiny
+// (pusta ścieżka = z powrotem do folderu aplikacji); POST {cancel:true} przerywa.
+func (a *App) handleModelsStorage(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {
-		writeJSON(w, 200, map[string]any{"dir": cur, "size": dirSize(cur), "free": freeAt(cur),
-			"suggestions": modelDirSuggestions(cur), "job": moveGet(), "os": runtime.GOOS, "android": isAndroid()})
+		writeJSON(w, 200, map[string]any{"storage": a.storageInfo(), "move": moveNow(), "suggestions": modelDirSuggestions(),
+			"os": runtime.GOOS, "android": isAndroid(), "picker": canPickFolder() && fromThisDevice(r)})
 		return
 	}
 	if a.identity(r).Level < lvlOperator {
@@ -168,72 +150,91 @@ func (a *App) handleModelsMove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var q struct {
-		Dir  string `json:"dir"`
-		Move bool   `json:"move"`
+		Directory *string `json:"directory"`
+		Cancel    bool    `json:"cancel"`
 	}
 	if err := readJSON(r, &q); err != nil {
 		httpErr(w, 400, err.Error())
 		return
 	}
-	to := strings.TrimSpace(q.Dir)
-	if strings.HasPrefix(to, "~") {
-		home, _ := os.UserHomeDir()
-		to = filepath.Join(home, strings.TrimPrefix(to, "~"))
-	}
-	if !filepath.IsAbs(to) {
-		httpErr(w, 400, "podaj pełną ścieżkę folderu (np. /home/ja/Modele albo D:\\Modele)")
+	if q.Cancel {
+		moveCancel.Store(true)
+		writeJSON(w, 200, map[string]any{"move": moveNow()})
 		return
 	}
-	to = filepath.Clean(to)
-	if to == cur {
-		httpErr(w, 400, "to jest obecny folder modeli")
+	if moveNow().Running {
+		httpErr(w, 409, "modele są już przenoszone")
 		return
 	}
-	sep := string(os.PathSeparator)
-	if q.Move && (strings.HasPrefix(to, cur+sep) || strings.HasPrefix(cur, to+sep)) {
-		httpErr(w, 400, "nowy folder nie może leżeć wewnątrz obecnego (ani odwrotnie)")
+	a.ag.mu.Lock()
+	busy := len(a.ag.active)
+	a.ag.mu.Unlock()
+	if busy > 0 {
+		httpErr(w, 409, "urządzenie liczy zadania – przenieś modele, gdy skończy")
 		return
 	}
-	if modelsMoving.Load() {
-		httpErr(w, 409, "przenoszenie modeli już trwa")
-		return
-	}
-	if err := os.MkdirAll(to, 0o755); err != nil {
-		httpErr(w, 400, "nie można utworzyć folderu: "+err.Error())
-		return
-	}
-	test := filepath.Join(to, ".zapis-test")
-	if err := os.WriteFile(test, []byte("ok"), 0o644); err != nil {
-		httpErr(w, 400, "brak prawa zapisu w tym folderze"+androidHint()+": "+err.Error())
-		return
-	}
-	os.Remove(test)
-	// pobierania do starego folderu: wstrzymujemy je i wznawiamy w nowym miejscu po przenosinach
-	var resume []*DownloadInfo
 	for _, d := range a.ag.dl.List() {
-		if d.Status == "pobieranie" && strings.HasPrefix(filepath.Clean(d.Path), cur+sep) {
-			resume = append(resume, d)
-		}
-	}
-	if !q.Move {
-		a.cfg.Update(func(c *Config) { c.Dirs.Models = to })
-		logf("Folder modeli zmieniony na %s (bez przenoszenia)", to)
-		writeJSON(w, 200, map[string]any{"ok": true, "dir": to})
-		return
-	}
-	size := dirSize(cur)
-	if !sameDevice(cur, to) {
-		if free := freeAt(to); free > 0 && uint64(size) > free {
-			httpErr(w, 400, fmt.Sprintf("za mało miejsca: modele zajmują %s, a w nowym miejscu wolne jest %s", fmtBytes(size), fmtBytes(int64(free))))
+		if d.Status == "pobieranie" && d.Dir != "downloads" {
+			httpErr(w, 409, "trwa pobieranie modelu „"+d.Name+"” – przenieś modele, gdy się skończy albo gdy je anulujesz")
 			return
 		}
 	}
-	modelsMoving.Store(true)
+	cur := filepath.Clean(a.cfg.Snapshot().Dirs.Models)
+	var target string
+	if q.Directory == nil || strings.TrimSpace(*q.Directory) == "" {
+		target = filepath.Clean(defaultModelsDir()) // z powrotem do folderu aplikacji
+	} else {
+		home, err := checkPlace(cur, strings.TrimSpace(*q.Directory))
+		if err != nil {
+			httpErr(w, 400, err.Error())
+			return
+		}
+		if ents, _ := os.ReadDir(home); len(ents) > 0 {
+			httpErr(w, 400, home+" już istnieje i nie jest pusty – usuń go albo wybierz inny folder")
+			return
+		}
+		target = home
+		need, free := bytesToCopy(cur, home), freeAt(home)
+		if free > 0 && uint64(need) > free {
+			httpErr(w, 400, fmt.Sprintf("za mało tam miejsca: do skopiowania %s, wolne %s", fmtBytes(need), fmtBytes(int64(free))))
+			return
+		}
+	}
+	if target == cur {
+		httpErr(w, 400, "modele już są w tym folderze")
+		return
+	}
 	moveMu.Lock()
-	moveCur = &moveJob{State: "przenoszenie", From: cur, To: to, Total: size, Updated: time.Now()}
+	moveState = modelsMove{Running: true, Folder: "Modele"}
 	moveMu.Unlock()
-	go a.runModelsMove(cur, to, resume)
-	writeJSON(w, 200, moveGet())
+	moveCancel.Store(false)
+	modelsMoving.Store(true)
+	go a.runModelsMove(cur, target)
+	writeJSON(w, 200, map[string]any{"move": moveNow()})
+}
+
+// checkPlace – wybrany folder: pełna ścieżka, poza obecnym folderem modeli, z prawem zapisu.
+func checkPlace(cur, picked string) (string, error) {
+	if strings.HasPrefix(picked, "~") {
+		h, _ := os.UserHomeDir()
+		picked = filepath.Join(h, strings.TrimPrefix(picked, "~"))
+	}
+	if !filepath.IsAbs(picked) {
+		return "", fmt.Errorf("podaj pełną ścieżkę folderu (np. /mnt/dysk albo D:\\)")
+	}
+	home := filepath.Clean(homeIn(filepath.Clean(picked)))
+	if strings.HasPrefix(home, cur+string(os.PathSeparator)) {
+		return "", fmt.Errorf("ten folder leży wewnątrz obecnego folderu modeli")
+	}
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		return "", fmt.Errorf("nie można utworzyć %s: %v%s", home, err, androidHint())
+	}
+	probe := filepath.Join(home, ".zapis-test")
+	if err := os.WriteFile(probe, []byte("ok"), 0o644); err != nil {
+		return "", fmt.Errorf("nie można zapisywać w %s: %v%s", home, err, androidHint())
+	}
+	os.Remove(probe)
+	return home, nil
 }
 
 func androidHint() string {
@@ -243,81 +244,92 @@ func androidHint() string {
 	return ""
 }
 
-func (a *App) runModelsMove(from, to string, resume []*DownloadInfo) {
+func (a *App) runModelsMove(cur, target string) {
 	defer modelsMoving.Store(false)
-	a.ag.be.Stop() // model w pamięci korzysta z pliku – zwalniamy go na czas przenoszenia
-	for _, d := range resume {
-		a.ag.dl.Cancel(d.ID)
+	a.ag.be.Stop() // silnik trzyma pliki modeli – zatrzymany na czas przenosin, wczyta model przy następnym zapytaniu
+	bytes := dirSize(cur)
+	moveMu.Lock()
+	moveState.Total = bytes
+	moveMu.Unlock()
+	err := a.moveModelsTo(cur, target)
+	res := movedFolder{Name: "Modele", Bytes: bytes}
+	if err != nil {
+		res.Error = err.Error()
 	}
-	if len(resume) > 0 { // poczekaj, aż pobierania zwolnią pliki
-		for i := 0; i < 50 && a.downloadsActiveIn(from); i++ {
-			time.Sleep(100 * time.Millisecond)
-		}
+	moveMu.Lock()
+	moveState = modelsMove{Moved: []movedFolder{res}}
+	moveMu.Unlock()
+	if err == nil {
+		logf("Modele przeniesione do %s", target)
+		a.event("ok", a.cfg.Snapshot().Name+": modele przeniesione do "+target)
+	} else {
+		logf("Modele zostały na miejscu: %v", err)
 	}
-	defer func() {
-		for _, d := range resume { // dokończ pobierania w nowym folderze (wznawia od pliku .part)
-			modelsMoving.Store(false)
-			if _, err := a.ag.dl.Start(d.URL, "models", d.Name); err != nil {
-				logf("Nie wznowiono pobierania %s: %v", d.Name, err)
-			} else {
-				a.ag.dl.Forget(d.ID)
-			}
-		}
-	}()
-	ents, err := os.ReadDir(from)
-	if err != nil && !os.IsNotExist(err) {
-		moveSet(func(j *moveJob) { j.State, j.Error = "błąd", err.Error() })
-		return
-	}
-	var skipped []string
-	for _, e := range ents {
-		src, dst := filepath.Join(from, e.Name()), filepath.Join(to, e.Name())
-		moveSet(func(j *moveJob) { j.Current = e.Name() })
-		if _, err := os.Stat(dst); err == nil {
-			// taki model już jest w nowym miejscu – zostawiamy oba, użytkownik zdecyduje
-			skipped = append(skipped, e.Name())
-			moveSet(func(j *moveJob) { j.Done += dirSize(src) })
-			continue
-		}
-		if err := os.Rename(src, dst); err == nil { // ten sam dysk – natychmiast
-			moveSet(func(j *moveJob) { j.Done += dirSize(dst) })
-			continue
-		}
-		if err := copyTree(src, dst, func(n int64) { moveSet(func(j *moveJob) { j.Done += n }) }); err != nil {
-			os.RemoveAll(dst) // niedokończona kopia – oryginał zostaje
-			moveSet(func(j *moveJob) {
-				j.State, j.Error = "błąd", "kopiowanie „"+e.Name()+"”: "+err.Error()+" – modele, których nie przeniesiono, zostały w starym folderze"
-			})
-			a.cfg.Update(func(c *Config) { c.Dirs.Models = from })
-			return
-		}
-		os.RemoveAll(src)
-	}
-	a.cfg.Update(func(c *Config) { c.Dirs.Models = to })
-	if len(skipped) == 0 {
-		os.Remove(from) // usuń pusty stary folder (nie usuwa, jeśli coś w nim zostało)
-	}
-	moveSet(func(j *moveJob) { j.State, j.Current, j.Skipped = "gotowe", "", skipped })
-	msg := fmt.Sprintf("Modele przeniesione do %s", to)
-	if len(skipped) > 0 {
-		msg += fmt.Sprintf(" (%d pominięto – już były w nowym miejscu; zostały też w starym folderze %s)", len(skipped), from)
-	}
-	logf("%s", msg)
-	a.event("ok", a.cfg.Snapshot().Name+": "+msg)
 }
 
-// copyTree – kopiuje plik albo folder z postępem (bajty przekazywane do progress).
-func copyTree(src, dst string, progress func(int64)) error {
+// moveModelsTo – najpierw cały folder w nowym miejscu, potem przełączenie, na końcu usunięcie starego.
+func (a *App) moveModelsTo(cur, target string) error {
+	if st, err := os.Stat(target); err == nil && st.IsDir() {
+		if ents, _ := os.ReadDir(target); len(ents) > 0 {
+			return fmt.Errorf("%s już istnieje i nie jest pusty (zostawiły go przerwane przenosiny albo inna instalacja) – usuń go albo wybierz inny folder", target)
+		}
+		os.Remove(target)
+	}
+	os.MkdirAll(filepath.Dir(target), 0o755)
+	if _, err := os.Stat(cur); os.IsNotExist(err) { // nie ma jeszcze żadnych modeli – samo przełączenie
+		if err := os.MkdirAll(target, 0o755); err != nil {
+			return err
+		}
+		a.cfg.Update(func(c *Config) { c.Dirs.Models = target })
+		return nil
+	}
+	if os.Rename(cur, target) == nil { // ten sam dysk
+		a.cfg.Update(func(c *Config) { c.Dirs.Models = target })
+		return nil
+	}
+	staged := target + stagedSfx
+	os.RemoveAll(staged)
+	var done int64
+	if err := copyVerified(cur, staged, &done); err != nil {
+		os.RemoveAll(staged)
+		if moveCancel.Load() {
+			return fmt.Errorf("przerwano na twoje życzenie")
+		}
+		return err
+	}
+	if err := os.Rename(staged, target); err != nil {
+		os.RemoveAll(staged)
+		return fmt.Errorf("nie można opublikować %s: %v", target, err)
+	}
+	a.cfg.Update(func(c *Config) { c.Dirs.Models = target })
+	aside := cur + leavingSfx
+	if err := os.Rename(cur, aside); err != nil {
+		return fmt.Errorf("modele przeniesione, ale starej kopii w %s nie udało się usunąć – usuń ją sam", cur)
+	}
+	if err := os.RemoveAll(aside); err != nil {
+		return fmt.Errorf("modele przeniesione, ale starej kopii w %s nie udało się usunąć – usuń ją sam", aside)
+	}
+	return nil
+}
+
+// copyVerified – kopia drzewa plik po pliku z postępem; każdy plik sprawdzany co do rozmiaru.
+// Dowiązanie w środku zatrzymuje kopiowanie (taki folder nie jest przenoszony).
+func copyVerified(src, dst string, done *int64) error {
 	return filepath.Walk(src, func(p string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
+		if moveCancel.Load() {
+			return fmt.Errorf("przerwano")
+		}
 		rel, _ := filepath.Rel(src, p)
 		t := filepath.Join(dst, rel)
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%s jest dowiązaniem do innego miejsca – folder z dowiązaniem nie jest przenoszony", p)
+		}
 		if info.IsDir() {
 			return os.MkdirAll(t, 0o755)
 		}
-		os.MkdirAll(filepath.Dir(t), 0o755)
 		in, err := os.Open(p)
 		if err != nil {
 			return err
@@ -327,52 +339,203 @@ func copyTree(src, dst string, progress func(int64)) error {
 		if err != nil {
 			return err
 		}
-		buf := make([]byte, 1<<20)
+		buf := make([]byte, 4<<20)
 		for {
+			if moveCancel.Load() {
+				out.Close()
+				return fmt.Errorf("przerwano")
+			}
 			n, rerr := in.Read(buf)
 			if n > 0 {
 				if _, werr := out.Write(buf[:n]); werr != nil {
 					out.Close()
-					return werr
+					return fmt.Errorf("zapis %s: %v", t, werr)
 				}
-				progress(int64(n))
+				*done += int64(n)
+				moveMu.Lock()
+				moveState.Done = *done
+				moveMu.Unlock()
 			}
 			if rerr == io.EOF {
 				break
 			}
 			if rerr != nil {
 				out.Close()
-				return rerr
+				return fmt.Errorf("odczyt %s: %v", p, rerr)
 			}
 		}
+		out.Sync()
 		if err := out.Close(); err != nil {
 			return err
+		}
+		if st, err := os.Stat(t); err != nil || st.Size() != info.Size() {
+			return fmt.Errorf("%s skopiował się niepełny", t)
 		}
 		os.Chtimes(t, info.ModTime(), info.ModTime())
 		return nil
 	})
 }
 
-// sameDevice – czy oba foldery są na tym samym dysku (wtedy przenosiny nie zajmują miejsca).
-func sameDevice(a, b string) bool {
-	ta := filepath.Join(a, ".test-dysku")
-	if os.WriteFile(ta, nil, 0o644) != nil {
-		return false
+// sweepModelsMove – przy starcie: porządek po przerwanych przenosinach (.leaving – stara kopia
+// folderu, który już się przeniósł; .arriving – niedokończona kopia, nigdy nieużywana).
+func sweepModelsMove(cfg Config) {
+	for _, p := range []string{filepath.Clean(cfg.Dirs.Models), filepath.Clean(defaultModelsDir())} {
+		os.RemoveAll(p + leavingSfx)
+		os.RemoveAll(p + stagedSfx)
 	}
-	defer os.Remove(ta)
-	tb := filepath.Join(b, ".test-dysku")
-	if err := os.Rename(ta, tb); err != nil {
-		return false
-	}
-	os.Rename(tb, ta)
-	return true
 }
 
-func (a *App) downloadsActiveIn(dir string) bool {
-	for _, d := range a.ag.dl.List() {
-		if d.Status == "pobieranie" && strings.HasPrefix(filepath.Clean(d.Path), dir+string(os.PathSeparator)) {
-			return true
+// ---------- wybór folderu ----------
+
+type dirChoice struct {
+	Path  string `json:"path"`
+	Label string `json:"label"`
+	Free  uint64 `json:"free"`
+}
+
+// modelDirSuggestions – inne dyski i karty pamięci (dla urządzeń bez okna wyboru folderu).
+func modelDirSuggestions() []dirChoice {
+	home, _ := os.UserHomeDir()
+	var out []dirChoice
+	add := func(p, label string) {
+		for _, x := range out {
+			if x.Path == p {
+				return
+			}
+		}
+		if st, err := os.Stat(p); err == nil && st.IsDir() {
+			out = append(out, dirChoice{Path: p, Label: label, Free: sysDiskFree(p)})
 		}
 	}
-	return false
+	switch {
+	case isAndroid():
+		add("/storage/emulated/0", "pamięć telefonu")
+		if ents, err := os.ReadDir("/storage"); err == nil {
+			for _, e := range ents {
+				if n := e.Name(); e.IsDir() && n != "emulated" && n != "self" {
+					add("/storage/"+n+"/Android/data/pl.iamtheswarm.app/files", "karta pamięci "+n+" – folder aplikacji (bez dodatkowych uprawnień)")
+					add("/storage/"+n, "karta pamięci "+n+" (wymaga dostępu do plików)")
+				}
+			}
+		}
+	case runtime.GOOS == "windows":
+		for c := 'C'; c <= 'Z'; c++ {
+			add(string(c)+`:\`, "dysk "+string(c)+":")
+		}
+	case runtime.GOOS == "darwin":
+		add(home, "folder domowy")
+		if ents, err := os.ReadDir("/Volumes"); err == nil {
+			for _, e := range ents {
+				add(filepath.Join("/Volumes", e.Name()), "dysk "+e.Name())
+			}
+		}
+	default:
+		add(home, "folder domowy")
+		user := filepath.Base(home)
+		for _, base := range []string{"/mnt", "/media/" + user, "/run/media/" + user} {
+			if ents, err := os.ReadDir(base); err == nil {
+				for _, e := range ents {
+					add(filepath.Join(base, e.Name()), "dysk "+e.Name())
+				}
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Free > out[j].Free })
+	return out
+}
+
+// canPickFolder – czy na tym urządzeniu da się otworzyć systemowe okno wyboru folderu.
+func canPickFolder() bool {
+	switch {
+	case isAndroid():
+		return false
+	case runtime.GOOS == "windows", runtime.GOOS == "darwin":
+		return true
+	}
+	return lookOK("kdialog") || lookOK("zenity") || lookOK("yad")
+}
+
+func lookOK(b string) bool { _, err := exec.LookPath(b); return err == nil }
+
+var pickMu sync.Mutex
+
+// pickFolder – systemowe okno wyboru folderu na ekranie tego urządzenia ("" = anulowano).
+func pickFolder(title, start string) (string, error) {
+	if !pickMu.TryLock() {
+		return "", fmt.Errorf("okno wyboru folderu jest już otwarte")
+	}
+	defer pickMu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+	var cmd *exec.Cmd
+	switch {
+	case runtime.GOOS == "windows":
+		ps := `Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description='` +
+			strings.ReplaceAll(title, "'", "") + `'; $d.ShowNewFolderButton=$true; $d.SelectedPath='` + strings.ReplaceAll(start, "'", "") +
+			`'; $f=New-Object System.Windows.Forms.Form; $f.TopMost=$true; if($d.ShowDialog($f) -eq 'OK'){[Console]::Out.Write($d.SelectedPath)}`
+		cmd = exec.CommandContext(ctx, "powershell", "-NoProfile", "-STA", "-Command", ps)
+		hideWindow(cmd)
+	case runtime.GOOS == "darwin":
+		cmd = exec.CommandContext(ctx, "osascript", "-e", `POSIX path of (choose folder with prompt "`+strings.ReplaceAll(title, `"`, "'")+`")`)
+	case lookOK("kdialog"):
+		cmd = exec.CommandContext(ctx, "kdialog", "--title", title, "--getexistingdirectory", start)
+	case lookOK("zenity"):
+		cmd = exec.CommandContext(ctx, "zenity", "--file-selection", "--directory", "--title="+title, "--filename="+start+"/")
+	default:
+		cmd = exec.CommandContext(ctx, "yad", "--file", "--directory", "--title="+title, "--filename="+start+"/")
+	}
+	out, err := cmd.Output()
+	if err != nil {
+		if ee, ok := err.(*exec.ExitError); ok && ee.ExitCode() == 1 {
+			return "", nil // anulowano
+		}
+		return "", fmt.Errorf("okno wyboru folderu się nie otworzyło: %v", err)
+	}
+	p := strings.TrimSpace(string(out))
+	if len(p) > 3 {
+		p = strings.TrimRight(p, `/\`)
+	}
+	return p, nil
+}
+
+// handleModelsPick – /api/local/models/pick {path?}: folder wybrany w oknie (albo podany) –
+// gdzie trafią modele, ile miejsca jest tam i ile trzeba skopiować. Nic się nie przenosi.
+func (a *App) handleModelsPick(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Path string `json:"path"`
+	}
+	readJSON(r, &q)
+	cur := filepath.Clean(a.cfg.Snapshot().Dirs.Models)
+	picked := strings.TrimSpace(q.Path)
+	if picked == "" {
+		if !canPickFolder() || !fromThisDevice(r) {
+			httpErr(w, 400, "okno wyboru folderu działa tylko na samym urządzeniu – wpisz ścieżkę")
+			return
+		}
+		p, err := pickFolder("Folder na modele roju", filepath.Dir(cur))
+		if err != nil {
+			httpErr(w, 500, err.Error())
+			return
+		}
+		if p == "" {
+			writeJSON(w, 200, map[string]any{"picked": false})
+			return
+		}
+		picked = p
+	}
+	if strings.HasPrefix(picked, "~") {
+		h, _ := os.UserHomeDir()
+		picked = filepath.Join(h, strings.TrimPrefix(picked, "~"))
+	}
+	if !filepath.IsAbs(picked) {
+		httpErr(w, 400, "podaj pełną ścieżkę folderu")
+		return
+	}
+	home := homeIn(filepath.Clean(picked))
+	if home == cur {
+		httpErr(w, 400, "modele już są w tym folderze")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"picked": true, "path": picked, "directory": home,
+		"free": freeAt(home), "total": sysDiskTotal(existing(home)), "copy": bytesToCopy(cur, home)})
 }

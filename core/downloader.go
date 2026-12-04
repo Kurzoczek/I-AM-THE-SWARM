@@ -108,14 +108,6 @@ func (d *Downloader) List() []*DownloadInfo {
 	return out
 }
 
-// Forget – usuwa wpis z listy pobrań (np. pobieranie wznowione w nowym folderze modeli).
-func (d *Downloader) Forget(id string) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	delete(d.m, id)
-	d.saveLocked()
-}
-
 func (d *Downloader) Cancel(id string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

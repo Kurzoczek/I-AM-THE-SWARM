@@ -143,3 +143,11 @@ func sysDiskFree(path string) uint64 {
 	}
 	return st.Bavail * uint64(st.Bsize)
 }
+
+func sysDiskTotal(path string) uint64 {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(path, &st); err != nil {
+		return 0
+	}
+	return st.Blocks * uint64(st.Bsize)
+}
