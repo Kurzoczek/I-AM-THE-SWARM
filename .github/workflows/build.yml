@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 env:
-  LLAMA_TAG: b8064        # wersja llama.cpp wbudowywana w aplikacje
+  LLAMA_TAG: b12988       # wersja llama.cpp wbudowywana w aplikacje (gemma4 od b8637)
 
 jobs:
   # ---------- rdzeń roju (Go) dla wszystkich systemów i architektur ----------

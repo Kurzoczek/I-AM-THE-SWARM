@@ -4,7 +4,7 @@
 # do aplikacji jako lib*.so. Wymaga Android NDK (zmienna ANDROID_NDK_HOME lub
 # ANDROID_NDK_LATEST_HOME – na GitHub Actions ustawiona automatycznie) oraz cmake.
 set -euo pipefail
-TAG="${LLAMA_TAG:-b8064}"
+TAG="${LLAMA_TAG:-b12988}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ABI="${1:-arm64-v8a}"
 OUT="$ROOT/android/app/src/main/jniLibs/$ABI"
@@ -32,10 +32,14 @@ cmake -S "$WORK/src" -B "$WORK/build-$ABI" \
   -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-29 \
   -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
   -DGGML_NATIVE=OFF $EXTRA \
-  -DGGML_OPENMP=OFF -DGGML_RPC=ON -DLLAMA_CURL=OFF \
+  -DGGML_OPENMP=OFF -DGGML_RPC=ON -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF \
+  -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF \
   -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF
-cmake --build "$WORK/build-$ABI" --config Release -j"$(nproc 2>/dev/null || echo 4)" --target llama-server rpc-server
+# nazwa celu rpc-servera bywała różna w kolejnych wersjach llama.cpp (rpc-server, ggml-rpc-server)
+RPC_T=$(grep -ohP 'set\(TARGET \K[A-Za-z0-9_-]*rpc-server' "$WORK/src/tools/rpc/CMakeLists.txt" "$WORK/src/examples/rpc/CMakeLists.txt" 2>/dev/null | head -1)
+RPC_T=${RPC_T:-rpc-server}
+cmake --build "$WORK/build-$ABI" --config Release -j"$(nproc 2>/dev/null || echo 4)" --target llama-server "$RPC_T"
 cp "$WORK/build-$ABI/bin/llama-server" "$OUT/libllama_server.so"
-cp "$WORK/build-$ABI/bin/rpc-server" "$OUT/librpc_server.so"
+cp "$WORK/build-$ABI/bin/$RPC_T" "$OUT/librpc_server.so"
 "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip "$OUT/libllama_server.so" "$OUT/librpc_server.so" || true
 ls -la "$OUT"

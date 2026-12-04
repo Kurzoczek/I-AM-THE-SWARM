@@ -324,7 +324,11 @@ func (b *Backend) waitReady(ctx context.Context, port int, exited chan struct{},
 			b.mu.Lock()
 			lp := b.logPath
 			b.mu.Unlock()
-			return "", "", fmt.Errorf("llama-server zakończył działanie:\n%s", fileTail(lp, 40))
+			tail := fileTail(lp, 40)
+			if m := reUnknownArch.FindStringSubmatch(tail); m != nil {
+				return "", "", requestError{fmt.Errorf("wbudowany silnik (llama.cpp %s) nie zna architektury modelu „%s” – potrzebna nowsza wersja aplikacji albo silnika (Narzędzia → Programy → llama.cpp)", llamaTag, m[1])}
+			}
+			return "", "", fmt.Errorf("llama-server zakończył działanie:\n%s", tail)
 		case <-time.After(500 * time.Millisecond):
 		}
 		resp, err := http.Get(url + "/health")
@@ -662,7 +666,7 @@ func useBundledLlama() {
 			}
 		}
 		if os.Getenv("SWARM_RPC_SERVER") == "" {
-			for _, n := range []string{"rpc-server", "llama-rpc-server"} {
+			for _, n := range []string{"rpc-server", "ggml-rpc-server", "llama-rpc-server"} {
 				if p := filepath.Join(d, n+ext); fileExists(p) {
 					os.Setenv("SWARM_RPC_SERVER", p)
 				}
@@ -675,6 +679,8 @@ func fileExists(p string) bool {
 	st, err := os.Stat(p)
 	return err == nil && !st.IsDir()
 }
+
+var reUnknownArch = regexp.MustCompile(`unknown model architecture: '([^']+)'`)
 
 // requestError – silnik odrzucił samo zapytanie (np. za długa rozmowa, obraz dla modelu bez mmproj):
 // ponowienie na tym samym modelu nic nie da, więc zadanie kończy się od razu z czytelnym błędem.

@@ -601,7 +601,8 @@ func (a *Agent) runChat(ctx context.Context, j *Job) {
 		if ctx.Err() != nil {
 			return
 		}
-		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: true})
+		var rejected requestError // np. silnik nie zna architektury modelu – ponawianie nic nie da
+		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: !errors.As(err, &rejected)})
 		return
 	}
 	var body map[string]any

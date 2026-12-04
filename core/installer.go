@@ -64,7 +64,7 @@ var gpuWords = []string{"cuda", "cudart", "cublas", "vulkan", "rocm", "hip", "sy
 var instCatalog = []instPkg{
 	{ID: "llama", Name: "llama.cpp (silnik modeli językowych)", For: "czat, modele językowe i multimodalne, dzielenie modelu (rpc-server)",
 		Desc: "Silnik, którym rój uruchamia modele .gguf. Aplikacje na Androida, Windows x64, Linux x64 i macOS mają go wbudowanego – instalacja przydaje się tam, gdzie go brakuje (np. Linux ARM).",
-		Bins: []string{"llama-server", "rpc-server"}, Repo: "ggml-org/llama.cpp", Size: "~30–60 MB",
+		Bins: []string{"llama-server", "rpc-server", "ggml-rpc-server"}, Repo: "ggml-org/llama.cpp", Size: "~30–60 MB",
 		Exact: map[string]string{
 			"linux/amd64": `bin-ubuntu-x64\.(zip|tar\.gz)$`, "linux/arm64": `bin-ubuntu-arm64\.(zip|tar\.gz)$`,
 			"windows/amd64": `bin-win-cpu-x64\.zip$`, "windows/arm64": `bin-win-cpu-arm64\.zip$`,
@@ -174,7 +174,7 @@ func addToolPaths(cfg Config) {
 			if strings.HasPrefix(info.Name(), "llama-server") && os.Getenv("SWARM_LLAMA_SERVER") == "" {
 				os.Setenv("SWARM_LLAMA_SERVER", p)
 			}
-			if strings.HasPrefix(info.Name(), "rpc-server") && os.Getenv("SWARM_RPC_SERVER") == "" {
+			if (strings.HasPrefix(info.Name(), "rpc-server") || strings.HasPrefix(info.Name(), "ggml-rpc-server")) && os.Getenv("SWARM_RPC_SERVER") == "" {
 				os.Setenv("SWARM_RPC_SERVER", p)
 			}
 		}

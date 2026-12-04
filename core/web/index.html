@@ -407,6 +407,7 @@ function vPulpit(){
    <div class="card stat"><div class="v">${allModels().length}</div><div class="l">modeli w roju</div></div>
    <div class="card stat"><div class="v">${poolText()}</div><div class="l">pula mocy (RAM udostępniany innym · łączne GFLOPS)</div></div>
   </div>
+  ${can("admin")?`<div class="row" style="justify-content:flex-end;margin:-4px 0 8px"><a class="b2" href="/ustawienia" style="text-decoration:none;color:var(--text);padding:6px 12px;border-radius:8px;border:1px solid var(--line)" onclick="event.preventDefault();goTab('ustawienia','modeBox')">⚙ Tryb pracy urządzeń (Automatyczny / Ręczny / ⚠ Wymuś)</a></div>`:""}
   <div class="grid">${ns.map(n=>nodeCard(n,shares)).join("")}</div>
   <div class="card" style="margin-top:14px"><h3>Ostatnie zdarzenia</h3>${eventsHTML(8)}</div>`;
 }
@@ -1921,8 +1922,8 @@ async function setDevMode(id,mode){
 function vUstawienia(){
   const st=S.state.settings;
   if(!can("admin")){ $("#main").innerHTML=bannerHTML()+`<div class="grid">${accountCard()}</div>`; return; }
-  $("#main").innerHTML = bannerHTML()+`<div class="grid">${accountCard()}${usersCard()}${securityCard(st)}
-  <div class="card" style="grid-column:1/-1" id="modeBox">${modeBoxHTML()}</div>
+  $("#main").innerHTML = bannerHTML()+`<div class="grid"><div class="card" style="grid-column:1/-1" id="modeBox">${modeBoxHTML()}</div>
+  ${accountCard()}${usersCard()}${securityCard(st)}
   <div class="card" id="mdirBox" style="grid-column:1/-1"><h3>📁 Gdzie są przechowywane modele</h3><div class="muted small">Wczytywanie…</div></div>
   <div class="card"><h3>Rój</h3>
    <label>Nazwa roju</label><input id="s_name" value="${esc(st.clusterName)}">

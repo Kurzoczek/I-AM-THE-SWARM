@@ -401,7 +401,7 @@ func (a *App) handleDetect(w http.ResponseWriter, r *http.Request) {
 	res := detectResult{Defaults: cfg}
 	res.Defaults.ClusterKey = ""
 	res.LlamaServer = findBinary("llama-server")
-	res.RPCServer = findBinary("rpc-server", "llama-rpc-server")
+	res.RPCServer = findBinary("rpc-server", "ggml-rpc-server", "llama-rpc-server")
 	if os.Getenv("SWARM_LLAMA_SERVER") != "" {
 		res.LlamaServer, res.App = "@wbudowany", true
 	}

@@ -109,6 +109,7 @@ public sealed class CoreHost : IDisposable
                 var llamaDir = Path.Combine(AppContext.BaseDirectory, "llama");
                 var ls = Path.Combine(llamaDir, "llama-server.exe");
                 var rpc = Path.Combine(llamaDir, "rpc-server.exe");
+                if (!File.Exists(rpc)) rpc = Path.Combine(llamaDir, "ggml-rpc-server.exe"); // nowsze llama.cpp
                 if (File.Exists(ls)) psi.Environment["SWARM_LLAMA_SERVER"] = ls;
                 if (File.Exists(rpc)) psi.Environment["SWARM_RPC_SERVER"] = rpc;
                 psi.Environment["SWARM_SHELL"] = "windows";

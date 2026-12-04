@@ -11,7 +11,7 @@ install -m755 "$BIN" "$PKG/usr/lib/iamtheswarm/swarm-core"
 if [ -n "$LLAMA" ] && [ -f "$LLAMA/llama-server" ]; then
   mkdir -p "$PKG/usr/lib/iamtheswarm/llama"
   cp -a "$LLAMA"/. "$PKG/usr/lib/iamtheswarm/llama/"
-  chmod 755 "$PKG/usr/lib/iamtheswarm/llama/"llama-* "$PKG/usr/lib/iamtheswarm/llama/"rpc-server 2>/dev/null || true
+  chmod 755 "$PKG/usr/lib/iamtheswarm/llama/"llama-* "$PKG/usr/lib/iamtheswarm/llama/"*rpc-server 2>/dev/null || true
 fi
 install -m755 "$ROOT/linux/iamtheswarm" "$PKG/usr/bin/iamtheswarm"
 install -m755 "$ROOT/linux/iamtheswarm-tray" "$PKG/usr/bin/iamtheswarm-tray"
