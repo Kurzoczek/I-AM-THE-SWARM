@@ -171,7 +171,7 @@ const HELP = [
     <h4>Zarządzanie urządzeniem</h4>
     ${hul([
       "<b>↻ Uruchom ponownie</b>, <b>⏸ Wstrzymaj pracę</b>, <b>⏹ Zamknij aplikację</b>, <b>📜 Dziennik</b>, <b>👑 Uczyń koordynatorem</b>, <b>⛓ Odłącz od roju</b> (z pytaniem: działaj dalej jako osobny rój albo zakończ).",
-      "<b>Ogólne i foldery</b> – nazwa, foldery modeli, wyników, pobranych plików i pamięci podręcznej.",
+      "<b>Ogólne i foldery</b> – nazwa, foldery wyników, pobranych plików i pamięci podręcznej. Folder modeli zmienisz przyciskiem <b>Zmień i przenieś…</b> (albo w " + hgo("ustawienia", "Ustawienia → Miejsce zapisu modeli", "mdirBox") + ") – razem z przeniesieniem pobranych modeli, np. na większy dysk albo kartę pamięci.",
       "<b>Zasoby i zachowanie</b> – tryb automatyczny (aplikacja sama dopasowuje się do baterii i temperatury) albo ręczne limity RAM, wątków, zadań naraz; rola w roju; co robić po połączeniu z Wi‑Fi (zapytaj o zgodę / dołącz sam / nie uruchamiaj).",
       "<b>Silnik LLM</b> – ścieżka llama-server (puste = wbudowany), kontekst, dodatkowe argumenty, trzymanie modelu w pamięci.",
       "<b>Dzielenie dużych modeli</b> – udostępnianie RAM innym (rpc-server).",
@@ -206,6 +206,7 @@ const HELP = [
       "<b>Rój</b> – nazwa roju, domyślny model, kanał aktualizacji (beta/stabilny) i tryb aktualizacji (tylko powiadamiaj / instaluj sam).",
       "<b>Ciągłość pracy</b> – ile sekund czekać na mocniejsze urządzenia, zanim rój użyje mniejszego modelu; liczba kopii modelu klastra; <b>model awaryjny</b> na każdym urządzeniu; co robić z plikami, o których rój nie wie.",
       "<b>Konta użytkowników</b> – logowanie hasłem z innych urządzeń. Role: <b>podgląd</b> (tylko ogląda), <b>użytkownik</b> (czat, zadania), <b>operator</b> (urządzenia, usługi, narzędzia), <b>administrator</b> (wszystko, w tym instalacja programów i klucze).",
+      "<b>Miejsce zapisu modeli</b> – folder modeli każdego urządzenia, zajęte i wolne miejsce; <b>Zmień…</b> proponuje inne dyski i karty pamięci i przenosi pobrane modele (na ten sam dysk natychmiast, na inny – kopiowanie z postępem, oryginał usuwany po udanej kopii; trwające pobierania dokończą się w nowym miejscu).",
       "<b>Bezpieczeństwo</b> – szyfrowanie komunikacji między urządzeniami (TLS z certyfikatami roju), szyfrowanie dzielenia modelu, panel bez logowania na samym urządzeniu. Certyfikat roju możesz zainstalować w przeglądarce, żeby HTTPS nie ostrzegał.",
       "<b>Klucz roju</b> – główny sekret roju. Zmiana odłącza urządzenia, które go nie znają.",
       "<b>Wygląd</b> – własne tło panelu (zapisywane tylko w tej przeglądarce)."])}

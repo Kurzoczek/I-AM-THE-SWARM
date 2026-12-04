@@ -192,6 +192,8 @@ func (a *Agent) adapt() {
 		accepting, reason = false, "praca wstrzymana zdalnie"
 	case a.draining.Load():
 		accepting, reason = false, "aktualizacja – kończy bieżące zadania"
+	case modelsMoving.Load():
+		accepting, reason = false, "przenosi modele do nowego folderu"
 	}
 	if L.Mode != "manual" && accepting {
 		if onBattery && m.Battery < L.MinBattery+20 {

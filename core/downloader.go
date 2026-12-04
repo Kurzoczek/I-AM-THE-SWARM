@@ -108,6 +108,14 @@ func (d *Downloader) List() []*DownloadInfo {
 	return out
 }
 
+// Forget – usuwa wpis z listy pobrań (np. pobieranie wznowione w nowym folderze modeli).
+func (d *Downloader) Forget(id string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	delete(d.m, id)
+	d.saveLocked()
+}
+
 func (d *Downloader) Cancel(id string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -117,6 +125,9 @@ func (d *Downloader) Cancel(id string) {
 }
 
 func (d *Downloader) Start(rawURL, dir, name string) (*DownloadInfo, error) {
+	if dir != "downloads" && modelsMoving.Load() {
+		return nil, fmt.Errorf("na tym urządzeniu trwa przenoszenie modeli do nowego folderu – spróbuj za chwilę")
+	}
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return nil, fmt.Errorf("nieprawidłowy adres")
