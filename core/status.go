@@ -136,6 +136,9 @@ func (a *App) handleLocalStatus(w http.ResponseWriter, r *http.Request) {
 	out["role"], out["leader"], out["alive"], out["total"] = role, leaderName, alive, total
 	out["running"], out["queued"], out["device"], out["update"], out["wake"] = running, queued, dev, update, wake
 	out["line"], out["jobs"], out["tooltip"], out["events"] = line, jobs, tooltip, events
+	if o := a.updateOffer(); o != nil { // „zapytaj o instalację” – aplikacja pokazuje pytanie
+		out["askUpdate"] = map[string]string{"tag": o.Tag, "name": o.Name}
+	}
 	out["panel"] = "http://127.0.0.1:" + fmt.Sprint(cfg.HTTPPort)
 	writeJSON(w, 200, out)
 }

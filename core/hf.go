@@ -15,6 +15,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -154,30 +155,68 @@ func (a *App) handleHFModels(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]map[string]any, 0, len(all))
 	for _, m := range all {
-		gated := false
-		switch g := m.Gated.(type) {
-		case bool:
-			gated = g
-		case string:
-			gated = g != "" && g != "false"
-		}
-		uncens := false
-		for _, t := range uncensoredTerms {
-			if strings.Contains(strings.ToLower(m.ID), t) {
-				uncens = true
-			}
-		}
-		lic := ""
-		for _, t := range m.Tags {
-			if strings.HasPrefix(t, "license:") {
-				lic = strings.TrimPrefix(t, "license:")
-			}
-		}
-		tr := assessTrust(trustInput{author: strings.Split(m.ID, "/")[0], downloads: m.Downloads, likes: m.Likes, created: m.CreatedAt, license: lic})
-		out = append(out, map[string]any{"id": m.ID, "downloads": m.Downloads, "likes": m.Likes, "pipeline": m.Pipeline,
-			"library": m.Library, "tags": m.Tags, "updated": m.LastModified, "gated": gated, "uncensored": uncens,
-			"gguf": containsStr(m.Tags, "gguf") || m.Library == "gguf", "trust": tr})
+		out = append(out, hfSummary(m))
 	}
+	writeJSON(w, 200, out)
+}
+
+// hfSummary – skrót o modelu dla panelu (lista wyników, producenci, aplikacje).
+func hfSummary(m hfModel) map[string]any {
+	gated := false
+	switch g := m.Gated.(type) {
+	case bool:
+		gated = g
+	case string:
+		gated = g != "" && g != "false"
+	}
+	uncens := false
+	for _, t := range uncensoredTerms {
+		if strings.Contains(strings.ToLower(m.ID), t) {
+			uncens = true
+		}
+	}
+	lic := ""
+	for _, t := range m.Tags {
+		if strings.HasPrefix(t, "license:") {
+			lic = strings.TrimPrefix(t, "license:")
+		}
+	}
+	tr := assessTrust(trustInput{author: strings.Split(m.ID, "/")[0], downloads: m.Downloads, likes: m.Likes, created: m.CreatedAt, license: lic})
+	return map[string]any{"id": m.ID, "downloads": m.Downloads, "likes": m.Likes, "pipeline": m.Pipeline,
+		"library": m.Library, "tags": m.Tags, "updated": m.LastModified, "gated": gated, "uncensored": uncens,
+		"gguf": containsStr(m.Tags, "gguf") || m.Library == "gguf", "trust": tr, "license": lic}
+}
+
+// handleHFBatch – /api/hf/batch?repos=a/b,c/d: skrót o kilku wskazanych modelach naraz
+// (polecane modele producentów i aplikacji). Brakujące repozytoria są oznaczane „missing”.
+func (a *App) handleHFBatch(w http.ResponseWriter, r *http.Request) {
+	var repos []string
+	for _, x := range strings.Split(r.URL.Query().Get("repos"), ",") {
+		if x = strings.Trim(strings.TrimSpace(x), "/"); validRepo(x) && len(repos) < 24 {
+			repos = append(repos, x)
+		}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	out := make([]map[string]any, len(repos))
+	var wg sync.WaitGroup
+	for i, repo := range repos {
+		wg.Add(1)
+		go func(i int, repo string) {
+			defer wg.Done()
+			var m hfModel
+			if err := a.hfGet(ctx, hfAPI+"/models/"+repo, &m); err != nil || m.ID == "" {
+				msg := "nie znaleziono"
+				if err != nil {
+					msg = err.Error()
+				}
+				out[i] = map[string]any{"id": repo, "missing": true, "error": msg}
+				return
+			}
+			out[i] = hfSummary(m)
+		}(i, repo)
+	}
+	wg.Wait()
 	writeJSON(w, 200, out)
 }
 
@@ -513,5 +552,5 @@ func (a *App) handleHFInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{"repo": repo, "author": m.Author, "downloads": m.Downloads, "downloadsAll": m.DownloadsAll,
 		"likes": m.Likes, "created": m.CreatedAt, "updated": m.LastModified, "license": in.license, "pipeline": m.Pipeline,
-		"discussions": disc.Count, "opinions": opinions, "security": m.Security, "trust": assessTrust(in)})
+		"discussions": disc.Count, "opinions": opinions, "security": m.Security, "trust": assessTrust(in), "tags": m.Tags})
 }

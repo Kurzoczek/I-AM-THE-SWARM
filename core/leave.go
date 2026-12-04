@@ -78,7 +78,7 @@ func (a *App) handleLeave(w http.ResponseWriter, r *http.Request) {
 	// 3) to urządzenie: nowy osobny rój albo koniec działania
 	go func() {
 		time.Sleep(800 * time.Millisecond)
-		a.shutdown()
+		a.shutdownAll()
 		os.Remove(filepath.Join(a.dataDir, "state.json"))
 		os.Remove(filepath.Join(a.dataDir, "meta.json"))
 		if q.Then == "continue" {

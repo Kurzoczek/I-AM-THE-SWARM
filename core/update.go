@@ -242,7 +242,13 @@ func (a *App) stepUpdateRun() {
 	if run.Current != "" {
 		r := reports[run.Current]
 		upToDate := r != nil && time.Since(r.ReceivedAt) < 20*time.Second && r.Update.Available == "" && r.Update.State == "" && time.Since(run.Started) > 15*time.Second
-		failed := (r != nil && r.Update.State == "error") || time.Since(run.Started) > 15*time.Minute
+		limit := 15 * time.Minute
+		a.cl.View(func(s *State) {
+			if s.Settings.UpdateRestart != "now" { // urządzenie najpierw kończy zadania
+				limit += time.Duration(maxInt(1, s.Settings.UpdateDrainMin)) * time.Minute
+			}
+		})
+		failed := (r != nil && r.Update.State == "error") || time.Since(run.Started) > limit
 		if !upToDate && !failed {
 			return
 		}
@@ -537,6 +543,12 @@ func (u *updater) install(a *App) {
 	logf("Aktualizacja do %s (%s)", rel.Tag, u.kind)
 	u.set(func(s *UpdateStatus) { s.State, s.Error, s.Progress = "downloading", "", 0 })
 
+	drain, drainMin, keepModels, services := a.updateRestartPolicy()
+	defer a.ag.draining.Store(false) // gdy aktualizacja się nie uda – wracamy do pracy
+	if drain && u.kind == "deb" {
+		u.set(func(s *UpdateStatus) { s.State = "draining" })
+		a.drainForUpdate(drainMin, nil)
+	}
 	if u.kind == "deb" {
 		// usługa systemowa (root) sama pobiera paczkę z repozytorium i ją instaluje
 		if err := os.WriteFile("/var/lib/iamtheswarm/update-request", []byte(rel.Tag+"\n"), 0o666); err != nil {
@@ -575,6 +587,10 @@ func (u *updater) install(a *App) {
 		fail(err)
 		return
 	}
+	if drain {
+		u.set(func(s *UpdateStatus) { s.State = "draining" })
+		a.drainForUpdate(drainMin, nil)
+	}
 	u.set(func(s *UpdateStatus) { s.State = "installing" })
 	switch u.kind {
 	case "android", "windows":
@@ -582,7 +598,8 @@ func (u *updater) install(a *App) {
 		os.WriteFile(filepath.Join(dir, "ready.json"), ready, 0o644)
 		logf("Pakiet %s gotowy – aplikacja go zainstaluje", rel.Tag)
 		time.Sleep(500 * time.Millisecond)
-		a.shutdown()
+		// cała aplikacja jest wymieniana (APK / folder Windows) – silnik nie może działać z plików, które znikną
+		a.shutdownAll()
 		os.Exit(exitUpdate)
 	default: // sam plik wykonywalny
 		exe, err := os.Executable()
@@ -600,10 +617,9 @@ func (u *updater) install(a *App) {
 			fail(fmt.Errorf("nie mogę podmienić pliku %s: %v", exe, err))
 			return
 		}
-		logf("Zaktualizowano plik rdzenia – ponowne uruchomienie")
+		logf("Zaktualizowano plik rdzenia – ponowne uruchomienie (modele i usługi: %s)", map[bool]string{true: "działają dalej", false: "uruchamiane od nowa"}[keepModels])
 		os.WriteFile(skipGateMarker(a.dataDir), []byte("update"), 0o644)
-		a.shutdown()
-		os.Exit(exitRestart)
+		a.restartKeep(exitRestart, keepModels, services)
 	}
 }
 
@@ -672,15 +688,6 @@ func downloadVerified(a RelAsset, dst string, progress func(float64)) error {
 }
 
 // handleLocalUpdate – /api/local/update (urządzenie): stan i „zainstaluj”.
-func (a *App) handleLocalUpdate(w http.ResponseWriter, r *http.Request) {
-	if r.Method == "POST" {
-		go a.ag.upd.install(a)
-	}
-	var rel *Release
-	a.cl.View(func(s *State) { rel = s.channelRelease() })
-	writeJSON(w, 200, a.ag.upd.status(rel))
-}
-
 // watchBinary – Linux: paczka .deb podmieniła plik rdzenia (aktualizacja z usługi albo apt) →
 // uruchamiamy się ponownie z nową wersją (systemd wznawia usługę).
 func (a *App) watchBinary() {
@@ -703,8 +710,8 @@ func (a *App) watchBinary() {
 		time.Sleep(3 * time.Second) // dpkg kończy instalację
 		logf("Zainstalowano nową wersję – ponowne uruchomienie")
 		os.WriteFile(skipGateMarker(a.dataDir), []byte("update"), 0o644)
-		a.shutdown()
-		os.Exit(exitRestart)
+		_, _, keepModels, services := a.updateRestartPolicy()
+		a.restartKeep(exitRestart, keepModels, services)
 	}
 }
 

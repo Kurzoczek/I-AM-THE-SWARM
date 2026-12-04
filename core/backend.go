@@ -41,8 +41,9 @@ type Backend struct {
 	cfg     *Config
 
 	mu        sync.Mutex
-	cmd       *exec.Cmd
+	proc      *os.Process // llama-server: uruchomiony tutaj albo przejęty po ponownym uruchomieniu aplikacji
 	exited    chan struct{}
+	logPath   string
 	port      int
 	model     string
 	rpcKey    string
@@ -54,7 +55,7 @@ type Backend struct {
 	externals []ModelInfo
 	scannedAt time.Time
 
-	rpcCmd     *exec.Cmd
+	rpcProc    *os.Process
 	rpcThreads int
 	rpcDone    chan struct{}
 }
@@ -232,7 +233,7 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 		rpcKey += "|ts=" + strings.Join(ts, ",")
 	}
 	b.mu.Lock()
-	if b.cmd != nil && b.model == model && b.rpcKey == rpcKey && b.threads == threads {
+	if b.proc != nil && b.model == model && b.rpcKey == rpcKey && b.threads == threads {
 		port, ready, exited := b.port, b.ready, b.exited
 		b.lastUse = time.Now()
 		b.mu.Unlock()
@@ -262,45 +263,32 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 	}
 	cmd := exec.Command(b.serverPath(), args...)
 	cmd.Env = withLibDir(os.Environ(), b.serverPath())
-	pr, pw := io.Pipe()
-	cmd.Stdout, cmd.Stderr = pw, pw
+	// dziennik do pliku, nie do potoku: silnik przeżyje ponowne uruchomienie aplikacji (np. po aktualizacji)
+	b.logPath = filepath.Join(cfg.Dirs.Cache, "llama-server.log")
+	os.MkdirAll(cfg.Dirs.Cache, 0o755)
+	logf_, _ := os.Create(b.logPath)
+	if logf_ != nil {
+		cmd.Stdout, cmd.Stderr = logf_, logf_
+	}
+	detach(cmd)
 	hideWindow(cmd)
-	if err := cmd.Start(); err != nil {
+	err := cmd.Start()
+	if logf_ != nil {
+		logf_.Close()
+	}
+	if err != nil {
 		b.mu.Unlock()
 		return "", "", fmt.Errorf("nie można uruchomić llama-server: %v", err)
 	}
 	exited := make(chan struct{})
-	b.cmd, b.exited, b.port, b.model, b.rpcKey, b.threads, b.ready, b.lastUse = cmd, exited, port, model, rpcKey, threads, false, time.Now()
-	b.logTail = nil
+	b.proc, b.exited, b.port, b.model, b.rpcKey, b.threads, b.ready, b.lastUse = cmd.Process, exited, port, model, rpcKey, threads, false, time.Now()
 	b.mu.Unlock()
 	go func() {
-		buf := make([]byte, 4096)
-		for {
-			n, err := pr.Read(buf)
-			if n > 0 {
-				b.mu.Lock()
-				for _, l := range strings.Split(string(buf[:n]), "\n") {
-					if strings.TrimSpace(l) != "" {
-						b.logTail = append(b.logTail, l)
-					}
-				}
-				if len(b.logTail) > 40 {
-					b.logTail = b.logTail[len(b.logTail)-40:]
-				}
-				b.mu.Unlock()
-			}
-			if err != nil {
-				return
-			}
-		}
-	}()
-	go func() {
 		cmd.Wait()
-		pw.Close()
 		close(exited)
 		b.mu.Lock()
-		if b.cmd == cmd {
-			b.cmd, b.ready = nil, false
+		if b.proc == cmd.Process {
+			b.proc, b.ready = nil, false
 		}
 		b.mu.Unlock()
 	}()
@@ -319,9 +307,9 @@ func (b *Backend) waitReady(ctx context.Context, port int, exited chan struct{},
 			return "", "", ctx.Err()
 		case <-exited:
 			b.mu.Lock()
-			tail := strings.Join(b.logTail, "\n")
+			lp := b.logPath
 			b.mu.Unlock()
-			return "", "", fmt.Errorf("llama-server zakończył działanie:\n%s", tail)
+			return "", "", fmt.Errorf("llama-server zakończył działanie:\n%s", fileTail(lp, 40))
 		case <-time.After(500 * time.Millisecond):
 		}
 		resp, err := http.Get(url + "/health")
@@ -339,10 +327,10 @@ func (b *Backend) waitReady(ctx context.Context, port int, exited chan struct{},
 }
 
 func (b *Backend) stopLocked() {
-	if b.cmd != nil && b.cmd.Process != nil {
-		b.cmd.Process.Kill()
+	if b.proc != nil {
+		b.proc.Kill()
 	}
-	b.cmd, b.ready, b.model = nil, false, ""
+	b.proc, b.ready, b.model = nil, false, ""
 }
 
 func (b *Backend) Stop() {
@@ -365,7 +353,7 @@ func (b *Backend) IdleCheck(busy bool) {
 	cfg := b.cfg.Snapshot()
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.cmd != nil && !busy && !cfg.Llama.KeepLoaded && time.Since(b.lastUse) > 10*time.Minute {
+	if b.proc != nil && !busy && !cfg.Llama.KeepLoaded && time.Since(b.lastUse) > 10*time.Minute {
 		logf("Zwalniam model %s (bezczynny)", b.model)
 		b.stopLocked()
 	}
@@ -376,7 +364,7 @@ func (b *Backend) IdleCheck(busy bool) {
 func (b *Backend) RPCRunning() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.rpcCmd != nil
+	return b.rpcProc != nil
 }
 
 func (b *Backend) EnsureRPC(enabled bool) {
@@ -390,14 +378,12 @@ func (b *Backend) EnsureRPC(enabled bool) {
 	if encRPC.Load() {
 		bind = "127.0.0.1"
 	}
-	if b.rpcCmd != nil && (!want || b.rpcBind != bind) {
-		if b.rpcCmd.Process != nil {
-			b.rpcCmd.Process.Kill()
-		}
-		b.rpcCmd = nil
+	if b.rpcProc != nil && (!want || b.rpcBind != bind) {
+		b.rpcProc.Kill()
+		b.rpcProc = nil
 	}
 	ensureRPCTunnelServer(want && bind == "127.0.0.1", cfg.Llama.RPCPort)
-	if !want || b.rpcCmd != nil {
+	if !want || b.rpcProc != nil {
 		return
 	}
 	b.rpcBind = bind
@@ -412,17 +398,18 @@ func (b *Backend) EnsureRPC(enabled bool) {
 	cacheDir := filepath.Join(cfg.Dirs.Cache, "rpc")
 	os.MkdirAll(cacheDir, 0o755)
 	cmd.Env = append(withLibDir(os.Environ(), rp), "LLAMA_CACHE="+cacheDir)
+	detach(cmd)
 	hideWindow(cmd)
 	if err := cmd.Start(); err != nil {
 		logf("rpc-server: %v", err)
 		return
 	}
-	b.rpcCmd = cmd
+	b.rpcProc = cmd.Process
 	go func() {
 		cmd.Wait()
 		b.mu.Lock()
-		if b.rpcCmd == cmd {
-			b.rpcCmd = nil
+		if b.rpcProc == cmd.Process {
+			b.rpcProc = nil
 		}
 		b.mu.Unlock()
 	}()

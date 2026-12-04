@@ -199,6 +199,13 @@ class SwarmService : Service() {
                     env["SWARM_DEFAULT_BASE"] = defaultBase(this)
                     env["SWARM_SHELL"] = "android"
                     env["SWARM_UPDATE_DIR"] = Updater.updateDir(this).apply { mkdirs() }.absolutePath
+                    // serwery DNS sieci – rdzeń (Go) na Androidzie nie ma /etc/resolv.conf
+                    try {
+                        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                        val dns = cm.getLinkProperties(cm.activeNetwork)?.dnsServers?.mapNotNull { it.hostAddress }?.joinToString(",")
+                        if (!dns.isNullOrEmpty()) env["SWARM_DNS"] = dns
+                    } catch (_: Exception) {
+                    }
                     if (llama.exists()) env["SWARM_LLAMA_SERVER"] = llama.absolutePath
                     if (rpc.exists()) env["SWARM_RPC_SERVER"] = rpc.absolutePath
                     val p = pb.start()
@@ -264,6 +271,7 @@ class SwarmService : Service() {
             val tip = j.optString("tooltip", line).removePrefix("I am THE SWARM\n")
             val nm = getSystemService(NotificationManager::class.java)
             nm.notify(NOTIF_ID, buildNotification(jobs.ifEmpty { line }, line, tip))
+            j.optJSONObject("askUpdate")?.let { askUpdate(nm, it.optString("tag")) }
             val evs = j.optJSONArray("events") ?: return
             if (first) return
             nm.createNotificationChannel(NotificationChannel(EVENTS, "Zdarzenia roju", NotificationManager.IMPORTANCE_DEFAULT))
@@ -282,6 +290,33 @@ class SwarmService : Service() {
                 try { nm.notify(eventNotifId, n) } catch (_: SecurityException) {}
             }
         } catch (_: Exception) {}
+    }
+
+    private var askedTag = ""
+
+    /** „Zapytaj o instalację”: powiadomienie z przyciskami (raz na wersję, dopóki działa usługa). */
+    private fun askUpdate(nm: NotificationManager, tag: String) {
+        if (tag.isEmpty() || tag == askedTag) return
+        askedTag = tag
+        nm.createNotificationChannel(NotificationChannel(EVENTS, "Zdarzenia roju", NotificationManager.IMPORTANCE_DEFAULT))
+        fun action(answer: String, label: String, code: Int): Notification.Action {
+            val i = Intent(this, UpdateAskReceiver::class.java).setAction(UpdateAskReceiver.ACTION).putExtra(UpdateAskReceiver.EXTRA, answer)
+            val pi = PendingIntent.getBroadcast(this, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            return Notification.Action.Builder(null, label, pi).build()
+        }
+        val text = "Zainstalować aktualizację na tym telefonie? Bieżące zadania zostaną najpierw dokończone."
+        val n = Notification.Builder(this, EVENTS)
+            .setSmallIcon(R.drawable.ic_notif)
+            .setContentTitle("Nowa wersja $tag")
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(PendingIntent.getActivity(this, 3, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .addAction(action("install", "Zainstaluj", 31))
+            .addAction(action("later", "Później", 32))
+            .addAction(action("skip", "Pomiń wersję", 33))
+            .setAutoCancel(true)
+            .build()
+        try { nm.notify(UpdateAskReceiver.NOTIF_ID, n) } catch (_: SecurityException) {}
     }
 
     // ---------- stan urządzenia dla rdzenia ----------

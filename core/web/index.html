@@ -183,7 +183,7 @@ function showGate(g){
 function drawWakeBar(){
   const box=$("#wakeBar"); if(!box||!S) return;
   const nOut = can("operator") ? nodes().filter(n=>{ const r=rep(n.id); return r&&alive(n.id)&&r.update&&r.update.available; }).length : 0;
-  const upBar = nOut && !(S.state.updateRun||{}).active && store.get("updHidden","")!==((S.state.update||{}).beta||{}).tag ? `<div class="banner warn" style="margin:10px 16px 0"><div class="dot"></div><div style="flex:1">⬆ Jest nowa wersja aplikacji dla ${nOut} urządz.</div><button class="b" onclick="TAB='urzadzenia';buildNav();render(true)">Urządzenia → Aktualizacje</button> <button class="b2" onclick="store.set('updHidden',((S.state.update||{}).beta||{}).tag);drawWakeBar()">Później</button></div>` : "";
+  const upBar = nOut && !(S.state.updateRun||{}).active && store.get("updHidden","")!==((S.state.update||{}).beta||{}).tag ? `<div class="banner warn" style="margin:10px 16px 0"><div class="dot"></div><div style="flex:1">⬆ Jest nowa wersja aplikacji dla ${nOut} urządz.</div>${rep(S.self)&&rep(S.self).update&&rep(S.self).update.available&&can("operator")?`<button class="b" onclick="updConfirm([S.self],()=>api('/api/local/update',{json:{action:'install'}}).then(()=>toast('Aktualizacja tego urządzenia ruszyła')).catch(e=>toast(e.message)))">⬆ Zainstaluj tutaj</button> `:""}<button class="b2" onclick="TAB='urzadzenia';buildNav();render(true)">Urządzenia → Aktualizacje</button> <button class="b2" onclick="store.set('updHidden',((S.state.update||{}).beta||{}).tag);api('/api/local/update',{json:{action:'later'}}).catch(()=>{});drawWakeBar()">Później</button></div>` : "";
   const noUsers = can("admin") && S.state.users && !Object.keys(S.state.users).length && !store.get("noUsersHidden",false);
   const reqs=can("operator")?Object.values(S.state.wakeRequests||{}).filter(w=>w.status==="pending"):[];
   box.innerHTML=reqs.map(w=>`<div class="banner warn" style="margin:10px 16px 0"><div class="dot"></div><div style="flex:1">📶 <b>${esc(w.name||nodeName(w.id))}</b> (${platIcon(w.platform)}) wróciło do sieci i prosi o zgodę na dołączenie do roju.</div>
@@ -534,17 +534,22 @@ async function uploadChatFile(item,signal){
   const data=await r.json().catch(()=>({}));
   if(!r.ok) throw new Error(data.error&&data.error.message||`Nie udało się wysłać ${item.file.name} (HTTP ${r.status})`);
   item.uploaded={id:data.id,name:data.name,size:data.size,kind:item.kind,mime:item.file.type||""};
+  if(item.file.size<=16*1024*1024) ATT_CACHE.set(data.id,item.file); // ten plik mamy już w przeglądarce
   return item.uploaded;
 }
 const ATT_CACHE=new Map(); // id → Blob (załączniki tej sesji – bez ponownego pobierania przy każdej wiadomości)
 async function chatFileBlob(id,signal){
   if(ATT_CACHE.has(id)) return ATT_CACHE.get(id);
-  const r=await fetch(`/api/files/${encodeURIComponent(id)}/view?key=${encodeURIComponent(KEY)}`,{signal});
-  if(!r.ok){
-    const e=new Error(r.status===404?"plik nie istnieje już w roju (usunięty albo rozmowa pochodzi z innego roju)":r.status===503?"żadne urządzenie z kopią pliku nie jest teraz dostępne":`HTTP ${r.status}`);
-    e.status=r.status; throw e;
+  let last="";
+  for(let i=0;i<3;i++){ // wpis pliku może jeszcze wędrować do tego urządzenia – krótko ponawiamy
+    const r=await fetch(`/api/files/${encodeURIComponent(id)}/view?key=${encodeURIComponent(KEY)}`,{signal});
+    if(r.ok){ const b=await r.blob(); if(b.size<=16*1024*1024) ATT_CACHE.set(id,b); return b; }
+    const j=await r.json().catch(()=>null);
+    last=(j&&j.error&&j.error.message)||(r.status===503?"żadne urządzenie z kopią pliku nie jest teraz dostępne":`HTTP ${r.status}`);
+    if(r.status!==404&&r.status!==503) break;
+    await new Promise(ok=>setTimeout(ok,1000));
   }
-  const b=await r.blob(); if(b.size<=16*1024*1024) ATT_CACHE.set(id,b); return b;
+  throw new Error(last);
 }
 function base64Of(buffer){
   const bytes=new Uint8Array(buffer); let binary="";
@@ -563,9 +568,10 @@ async function chatRequestMessages(signal){
       try{ blob=await chatFileBlob(f.id,signal); }
       catch(e){
         if(e.name==="AbortError") throw e;
-        // starsze wiadomości: brakujący załącznik nie blokuje rozmowy
-        if(i!==lastUser){ f.missing=true; text+=`\n\n[Załącznik „${f.name}” jest już niedostępny]`; continue; }
-        throw new Error(`Nie można odczytać załącznika „${f.name}”: ${e.message}`);
+        // brakujący załącznik nie blokuje rozmowy – pomijamy go i mówimy o tym
+        f.missing=true; text+=`\n\n[Załącznik „${f.name}” jest niedostępny]`;
+        if(i===lastUser) toast(`Pominięto załącznik „${f.name}”: ${e.message}`,8000);
+        continue;
       }
       if(f.kind==="image"){
         images.push({type:"image_url",image_url:{url:`data:${f.mime||blob.type||"image/png"};base64,${base64Of(await blob.arrayBuffer())}`}});
@@ -770,6 +776,7 @@ function vModele(){
   $("#main").innerHTML = bannerHTML()+`
   <div class="card" id="mcBox" style="margin-bottom:14px;border-color:var(--acc)"></div>
   <div class="card" id="mfBox" style="margin-bottom:14px"></div>
+  <div class="card" style="margin-bottom:14px" id="provBox"></div>
   <div class="card" style="margin-bottom:14px" id="hfBox"></div>
   <div class="card" style="margin-bottom:14px">
    <h3>Kategorie modeli</h3>
@@ -781,7 +788,8 @@ function vModele(){
    <div class="card"><h3>Pobierz model / plik na urządzenie</h3>
     <label>Urządzenie</label><select id="dlNode">${ns.map(n=>`<option value="${n.id}">${esc(n.name)}</option>`).join("")}</select>
     <div id="dlRec" class="small muted" style="margin-top:6px"></div>
-    <label>Adres pliku (np. link do .gguf z Hugging Face)</label><input id="dlUrl" placeholder="https://huggingface.co/…/resolve/main/model-Q4_K_M.gguf">
+    <label>Adres pliku (np. link do .gguf z Hugging Face)</label><input id="dlUrl" placeholder="https://huggingface.co/…/resolve/main/model-Q4_K_M.gguf" oninput="$('#dlCens').innerHTML=this.value.trim()?censorBadge(censorOf(this.value.trim().replace('https://huggingface.co/',''))):''">
+    <div id="dlCens" class="small" style="margin-top:4px"></div>
     <div class="row"><div><label>Folder</label><select id="dlDir"><option value="models">Modele</option><option value="downloads">Pobrane</option></select></div><div><label>Nazwa (opcjonalnie)</label><input id="dlName"></div></div>
     <div style="margin-top:10px"><button class="b" id="dlGo">Pobierz na to urządzenie</button> <a class="small" style="color:var(--acc2)" target="_blank" href="https://huggingface.co/models?library=gguf&sort=trending">szukaj modeli GGUF ↗</a></div>
     <div id="dlList" style="margin-top:10px"></div></div>
@@ -909,7 +917,7 @@ function drawModelCategories(){
       const downloadLabel=rs.ok?"Pobierz":"Pobierz mimo to";
       const downloadName=m.name+(m.category==="chat"||m.category==="text"?".gguf":".safetensors");
       return `<div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0">
-       <div><b>${esc(m.name)}</b> <span class="badge">${esc(m.provider)}</span></div>
+       <div><b>${esc(m.name)}</b> <span class="badge">${esc(m.provider)}</span> ${censorBadge(censorOf(m.url.replace("https://huggingface.co/",""),[],{chat:"text-generation",text:"text-generation",image:"text-to-image",video:"text-to-video",music:"text-to-audio",multimodal:"image-text-to-text"}[m.category]))}</div>
        <div class="small muted" style="margin-top:4px">Wielkość: ${fmtB(m.size)} · <span style="color:${rs.style==="ok"?"var(--ok)":"var(--warn)"}">${esc(rs.label)}</span></div>
        ${m.downloadable
          ? `<button class="b2" style="margin-top:8px" onclick="proposeModelDownload('${encodeURIComponent(m.url)}','${encodeURIComponent(downloadName)}')">${downloadLabel}</button>`
@@ -957,7 +965,7 @@ function drawHF(){
     <div><label>Licencja</label><select id="hf_lic">${[["","dowolna"],["apache-2.0","Apache 2.0"],["mit","MIT"],["llama3.1","Llama 3.1"],["llama3.2","Llama 3.2"],["gemma","Gemma"],["cc-by-4.0","CC BY 4.0"],["cc-by-nc-4.0","CC BY-NC 4.0 (niekomercyjna)"],["openrail","OpenRAIL"],["other","inna"]].map(([v,n])=>`<option value="${v}" ${f.license===v?"selected":""}>${n}</option>`).join("")}</select></div>
     <div><label>Autor / organizacja</label><input id="hf_author" value="${esc(f.author)}" placeholder="np. bartowski, ggml-org, speakleash"></div>
    </div>
-   <label class="check"><input type="checkbox" id="hf_unc" ${f.uncensored?"checked":""}> Tylko modele nieocenzurowane (uncensored / abliterated)</label>
+   <div class="row"><div><label>Cenzura</label><select id="hf_cens">${[["","dowolna"],["unc","🔓 tylko nieocenzurowane"],["cens","🔒 tylko z filtrem bezpieczeństwa"],["base","◐ tylko bazowe"]].map(([v,n])=>`<option value="${v}" ${(f.censor||"")===v?"selected":""}>${n}</option>`).join("")}</select></div><div style="flex:2"></div></div>
    <div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button class="b" onclick="hfSearch()">🔎 Szukaj w kategorii: ${esc(HF_TAG_PL[HF.tag]||HF.tag)}</button>
     ${can("admin")?`<button class="b2" onclick="hfTokenDialog()">Token Hugging Face…</button>`:""}<span class="small muted" id="hfInfo"></span></div>
    <div id="hfRes" style="margin-top:10px"></div>`;
@@ -968,14 +976,44 @@ function drawHFResults(){
   const box=$("#hfRes"); if(!box) return;
   if(HF.busy){ box.innerHTML=`<div class="muted small">Szukam na Hugging Face…</div>`; return; }
   if(!HF.results){ box.innerHTML=`<div class="muted small">Wybierz kategorię albo wpisz nazwę i naciśnij „Szukaj”.</div>`; return; }
-  if(!HF.results.length){ box.innerHTML=`<div class="muted small">Nic nie znaleziono – zmień filtry (np. format „dowolny”).</div>`; return; }
-  box.innerHTML=`<table><tr><th>Model · zaufanie</th><th>Kategoria</th><th>Pobrania (30 dni)</th><th>❤ Polubienia</th><th></th></tr>${HF.results.map(m=>`<tr>
-   <td><b>${esc(m.id)}</b> ${trustBadge(m.trust)} ${m.gguf?'<span class="badge ok">GGUF</span>':""}${m.uncensored?' <span class="badge warn">nieocenzurowany</span>':""}${m.gated?' <span class="badge err" title="trzeba zaakceptować licencję na stronie modelu i dodać token">licencja</span>':""}<div class="small muted">${esc(m.library||"")} · zmieniony ${fmtT(m.updated)}</div></td>
-   <td class="small">${esc(HF_TAG_PL[m.pipeline]||m.pipeline||"—")}</td><td class="small" title="pobrania w ostatnich 30 dniach">${Number(m.downloads||0).toLocaleString("pl-PL")}</td><td class="small" title="polubienia (opinie)">${m.likes||0}</td>
-   <td style="white-space:nowrap">${can("operator")?`<button class="b2" onclick="hfFiles('${esc(m.id)}')">Pliki / pobierz</button>`:""} <a class="small" href="https://huggingface.co/${esc(m.id)}" target="_blank" rel="noopener">strona ↗</a></td></tr>`).join("")}</table>`;
+  const cf=(HF.f&&HF.f.censor)||"";
+  const list=HF.results.filter(m=>!cf||censorOf(m.id,m.tags,m.pipeline).lvl===cf);
+  if(!list.length){ box.innerHTML=`<div class="muted small">Nic nie znaleziono – zmień filtry (np. format „dowolny” albo cenzura „dowolna”).</div>`; return; }
+  box.innerHTML=hfTable(list);
 }
+// tabela modeli z Hugging Face (wyszukiwarka, producenci, aplikacje)
+function hfTable(list,opts={}){
+  return `<div style="overflow:auto"><table><tr><th>Model · zaufanie · cenzura</th><th>Kategoria</th><th>Pobrania (30 dni)</th><th>❤</th><th></th></tr>${list.map(m=>{
+   if(m.missing) return `<tr><td colspan="5" class="small muted">${esc(m.id)} – ${esc(m.error||"brak na Hugging Face")}</td></tr>`;
+   const c=censorOf(m.id,m.tags,m.pipeline);
+   return `<tr>
+   <td><b>${esc(m.id)}</b> ${opts.unofficial?'<span class="badge err" title="repozytorium nie pochodzi od tej firmy">⚠ NIEOFICJALNE</span>':trustBadge(m.trust)} ${m.gguf?'<span class="badge ok">GGUF</span>':""} ${censorBadge(c)}${m.gated?' <span class="badge err" title="trzeba zaakceptować licencję na stronie modelu i dodać token">licencja</span>':""}${/nc|non-commercial/i.test(m.license||"")?' <span class="badge warn" title="licencja niekomercyjna">tylko niekomercyjnie</span>':""}<div class="small muted">${esc(m.library||"")}${m.license?" · "+esc(m.license):""} · zmieniony ${fmtT(m.updated)}${opts.note&&opts.note[m.id]?" · "+esc(opts.note[m.id]):""}</div></td>
+   <td class="small">${esc(HF_TAG_PL[m.pipeline]||m.pipeline||"—")}</td><td class="small" title="pobrania w ostatnich 30 dniach">${Number(m.downloads||0).toLocaleString("pl-PL")}</td><td class="small" title="polubienia">${m.likes||0}</td>
+   <td style="white-space:nowrap">${can("operator")?`<button class="b2" onclick="hfFiles('${esc(m.id)}')">Pliki / pobierz</button>`:""}${opts.gguf&&!m.gguf?` <button class="b2" title="wersje GGUF od społeczności (działają w roju)" onclick="hfGgufOf('${esc(m.id)}')">GGUF…</button>`:""} <a class="small" href="https://huggingface.co/${esc(m.id)}" target="_blank" rel="noopener">strona ↗</a></td></tr>`; }).join("")}</table></div>
+   <div class="small muted" style="margin-top:4px">Cenzura: 🔓 nieocenzurowany · 🔒 z filtrem bezpieczeństwa producenta · ◐ model bazowy · ❔ nieznane – ocena automatyczna po nazwie i tagach, najedź na znaczek po szczegóły.</div>`;
+}
+// ---------- cenzura modeli (ocena po nazwie i tagach) ----------
+const UNC_RE=/(uncensor|abliterat|unfilter|unalign|decensor|orthogonali|no-?refus|amoral|nsfw|\bdolphin|\blexi\b|heretic|jailbr)/i;
+const CN_RE=/(deepseek|qwen|glm|kimi|moonshot|\byi-|01-ai|baichuan|internlm|minimax|hunyuan|ernie|step-?\d|thudm|zai-org)/i;
+const CHAT_FAMILY=/(llama|gemma|qwen|mistral|mixtral|ministral|magistral|devstral|phi-?\d|deepseek|command|aya|gpt-oss|granite|bielik|olmo|smollm|falcon|glm|kimi|nemotron|hermes|internlm|yi-)/i;
+function censorOf(id,tags,pipeline){
+  tags=tags||[]; pipeline=pipeline||""; id=id||"";
+  const s=(id+" "+tags.join(" ")).toLowerCase(), author=id.split("/")[0].toLowerCase(), name=(id.split("/")[1]||id).toLowerCase();
+  if(UNC_RE.test(s)) return {lvl:"unc",label:"🔓 nieocenzurowany",why:"Nazwa lub tagi wskazują usunięty filtr odmów (np. abliteration, uncensored). Model odpowiada także na prośby, których oficjalne modele odmawiają – również o treści szkodliwe. Używasz na własną odpowiedzialność."};
+  const media=/(text-to-image|image-to-image|text-to-video|image-to-video|video-to-video|text-to-audio|text-to-speech|audio-to-audio|unconditional)/.test(pipeline)||/(ace.?step|music|stable.?audio|yue|heartmula|diffusion|sdxl|flux|wan2|ltx|hunyuan.?video|piper|tts)/.test(name);
+  if(media) return {lvl:"unk",label:"❔ filtr nieznany",why:"Modele obrazu, wideo, mowy i muzyki zwykle nie mają wbudowanych odmów – ograniczenia wynikają z danych treningowych i licencji (zakazane zastosowania)."};
+  if(pipeline&&!/(text-generation|text2text|image-text-to-text|video-text-to-text|audio-text-to-text|any-to-any|conversational|visual-question)/.test(pipeline))
+    return {lvl:"na",label:"– nie dotyczy",why:"Model nie prowadzi rozmowy (np. rozpoznawanie mowy, embeddingi, klasyfikacja) – cenzura go nie dotyczy."};
+  const cn=CN_RE.test(author+" "+name)?" Modele z Chin mają dodatkowo ograniczenia w tematach politycznych (np. Chiny, Tajwan).":"";
+  if(/(^|[-_.])(base|pt|pretrain(ed)?)([-_.]|$)/.test(name)&&!/(instruct|chat|-it\b|-it-|thinking)/.test(name))
+    return {lvl:"base",label:"◐ bazowy",why:"Model bazowy, bez dostrajania do rozmowy – zwykle nie odmawia, ale też słabo wykonuje polecenia (dokańcza tekst)."+cn};
+  if(/(instruct|chat|-it\b|-it-|_it\b|thinking|assistant|-r1|reason)/.test(name)||CHAT_FAMILY.test(name))
+    return {lvl:"cens",label:"🔒 z filtrem bezpieczeństwa",why:"Dostrojony model czatu z filtrem bezpieczeństwa producenta – odmawia części próśb."+cn+" Wersje nieocenzurowane znajdziesz, zaznaczając „Cenzura: tylko nieocenzurowane”."};
+  return {lvl:"unk",label:"❔ nieznane",why:"Nie da się ocenić po nazwie – sprawdź opis na stronie modelu."};
+}
+function censorBadge(c){ const cls={unc:"warn",cens:"",base:"",unk:"",na:""}[c.lvl]||""; return `<span class="badge ${cls}" title="${esc(c.why)} (ocena automatyczna)">${esc(c.label)}</span>`; }
 async function hfSearch(){
-  const f=HF.f; f.search=$("#hf_q").value.trim(); f.sort=$("#hf_sort").value; f.library=$("#hf_lib").value; f.language=$("#hf_lang").value; f.license=$("#hf_lic").value; f.author=$("#hf_author").value.trim(); f.uncensored=$("#hf_unc").checked;
+  const f=HF.f; f.search=$("#hf_q").value.trim(); f.sort=$("#hf_sort").value; f.library=$("#hf_lib").value; f.language=$("#hf_lang").value; f.license=$("#hf_lic").value; f.author=$("#hf_author").value.trim(); f.censor=$("#hf_cens").value; f.uncensored=f.censor==="unc";
   const p=new URLSearchParams({pipeline_tag:HF.tag,sort:f.sort,limit:"50"});
   if(f.search) p.set("search",f.search); if(f.library) p.set("library",f.library); if(f.language) p.set("language",f.language);
   if(f.license) p.set("license",f.license); if(f.author) p.set("author",f.author); if(f.uncensored) p.set("uncensored","1");
@@ -990,7 +1028,7 @@ async function hfFiles(repo){
   let info=null; try{ info=await api("/api/hf/info?repo="+encodeURIComponent(repo)); }catch(e){}
   const t=info&&info.trust;
   const infoHTML=info?`<div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0">
-    <div>${trustBadge(t)} <span class="small muted">ocena ${t?t.score:0} pkt</span></div>
+    <div>${trustBadge(t)} <span class="small muted">ocena ${t?t.score:0} pkt</span> ${(()=>{ const c=censorOf(repo,info.tags,info.pipeline); return censorBadge(c)+`<div class="small" style="margin-top:4px">${esc(c.why)}</div>`; })()}</div>
     <div class="small" style="margin-top:6px">⬇ ${Number(info.downloads||0).toLocaleString("pl-PL")} pobrań w ostatnich 30 dniach${info.downloadsAll?` · ${Number(info.downloadsAll).toLocaleString("pl-PL")} łącznie`:""} · ❤ ${info.likes||0} polubień · 💬 ${info.discussions||0} dyskusji · autor: <b>${esc(info.author||"")}</b>${info.license?" · licencja: "+esc(info.license):""} · zmieniony ${fmtT(info.updated)}</div>
     <ul class="small" style="margin:6px 0 0 18px">${(t&&t.reasons||[]).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
     ${(info.opinions||[]).length?`<details style="margin-top:6px"><summary class="small">Opinie społeczności – ostatnie dyskusje (${info.opinions.length})</summary>${info.opinions.map(o=>`<div class="small" style="margin:4px 0">${o.status==="closed"?"✔":"💬"} <a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.title)}</a> <span class="muted">· ${esc(o.author||"")} · ${fmtT(o.date)}${o.comments?` · ${o.comments} kom.`:""}</span></div>`).join("")}</details>`:`<div class="small muted" style="margin-top:6px">Brak dyskusji o tym modelu.</div>`}
@@ -1011,9 +1049,71 @@ function hfTokenDialog(){
   modal(`<h3>Token Hugging Face</h3><p class="small">Potrzebny tylko do modeli, które wymagają akceptacji licencji (np. Llama, Gemma). Utwórz token typu „Read” w ustawieniach konta Hugging Face i zaakceptuj licencję na stronie modelu.</p>
    <input id="hfTok" type="password" value="${esc(S.state.settings.hfToken||"")}" placeholder="hf_…"><div style="display:flex;gap:8px;margin-top:10px"><button class="b" onclick="saveSettings(st=>{st.hfToken=$('#hfTok').value.trim()}).then(()=>{closeModal();toast('Zapisano')})">Zapisz</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
 }
+// ---------- modele producentów i aplikacji ----------
+const PROVIDERS=[
+ {id:"google",name:"Google",authors:["google"],note:"Otwarte modele Gemma (czat, obraz + tekst), EmbeddingGemma, PaliGemma i inne. Modele Gemini nie są do pobrania."},
+ {id:"anthropic",name:"Anthropic",authors:[],closed:true,note:"Anthropic nie udostępnia wag swoich modeli (Claude) – działają tylko w usłudze Anthropic. Na Hugging Face nie ma oficjalnych modeli do pobrania.",unofficial:"claude",unofficialNote:"Modele innych autorów, w nazwie z „Claude” – zwykle dostrojone na odpowiedziach Claude albo podszywające się pod niego. To NIE są modele Anthropic."},
+ {id:"openai",name:"OpenAI",authors:["openai"],note:"Otwarte modele gpt-oss (rozumowanie, czat) oraz Whisper (rozpoznawanie mowy) i CLIP. Modele GPT z ChatGPT nie są do pobrania."},
+ {id:"meta",name:"Meta",authors:["meta-llama","facebook"],note:"Modele Llama (czat, obraz + tekst) i badawcze modele Meta. Większość wymaga akceptacji licencji na stronie modelu i tokenu Hugging Face."},
+ {id:"mistral",name:"Mistral AI",authors:["mistralai"],note:"Mistral, Ministral, Mistral Small, Magistral, Devstral, Voxtral, Pixtral – czat, kod, mowa i obraz."},
+ {id:"cohere",name:"Cohere",authors:["CohereLabs","CohereForAI"],note:"Command R / Command A i wielojęzyczne Aya (także po polsku). Licencje zwykle niekomercyjne – sprawdź przy modelu."},
+ {id:"deepseek",name:"DeepSeek",authors:["deepseek-ai"],note:"DeepSeek V3 / R1 i mniejsze wersje „distill” (oparte na Qwen i Llama) – te mniejsze zmieszczą się na komputerze domowym."},
+ {id:"skild",name:"Skild AI",authors:[],closed:true,note:"Skild AI tworzy modele sterujące robotami (Skild Brain, S1) i udostępnia je tylko przez swoją usługę – wag nie ma do pobrania.",unofficial:"skild",unofficialNote:"Repozytoria innych autorów z „Skild” w nazwie – nieoficjalne."},
+ {id:"ssi",name:"Safe Superintelligence ⚠",authors:[],closed:true,experimental:true,note:"Safe Superintelligence (SSI) nie opublikowała dotąd żadnego modelu, wag ani API. Wszystko, co w internecie podaje się za model SSI, jest nieoficjalne.",unofficial:"superintelligence",unofficialNote:"EKSPERYMENTALNE – repozytoria podające się za modele SSI albo związane z nazwą. Nie pochodzą od SSI, mogą być fałszywe lub szkodliwe. Na własną odpowiedzialność."}
+];
+const APP_MODELS=[
+ {id:"acestep",name:"ACE-Step (Python, ComfyUI, YuE2 Studio)",link:"https://github.com/ace-step/ACE-Step-1.5",note:"Muzyka z tekstu i opisu stylu (ACE Studio + StepFun, licencja MIT). Wersja 1.5: base, sft, turbo i XL (4B).",repos:["ACE-Step/acestep-v15-base","ACE-Step/acestep-v15-sft","ACE-Step/acestep-v15-xl-turbo-diffusers","ACE-Step/ACE-Step-v1-3.5B"],search:{search:"ACE-Step",author:"ACE-Step"}},
+ {id:"acestepcpp",name:"acestep.cpp (GGUF, procesor)",link:"https://github.com/ServeurpersoCom/acestep.cpp",note:"ACE-Step 1.5 w C++/GGML – działa na samym procesorze, także na słabszych komputerach. Potrzebuje plików .gguf.",search:{search:"ACE-Step-1.5-GGUF",library:"gguf"}},
+ {id:"audiocpp",name:"audio.cpp",link:"https://github.com/0xShug0/audio.cpp",note:"Silnik C++/GGML dla wielu modeli dźwięku: ACE-Step 1.5 (z XL), MiniMax Music 3, mowa (ASR/TTS), separacja wokalu.",repos:["CaptainArni/audio.cpp-gguf"],search:{search:"audio.cpp"}},
+ {id:"hotstep",name:"HOT-Step (HOT-Step-CPP, HOT-Step-9000)",link:"https://github.com/scragnog/HOT-Step-CPP",note:"Aplikacja do muzyki z ACE-Step 1.5, MiniMax Music 3 i StableStep (Stable Audio 3) na silniku GGML. Zwykle sama pobiera modele w Menedżerze modeli – tu pobierzesz je na dowolne urządzenie roju.",repos:["scragnog/HOT-Step-CPP-StableStep","FenomAI/MiniMax-Music3"],search:{search:"HOT-Step"}},
+ {id:"minimax",name:"MiniMax Music 3",link:"https://huggingface.co/MiniMaxAI/MiniMax-Music3",note:"Całe piosenki do 5 minut z wokalem (~11 mld parametrów, ok. 57 GB). Licencja MiniMax-Music3 Community License – użytek niekomercyjny, sprawdź warunki. Oryginał wymaga karty graficznej 24 GB+; wersje GGUF/MLX od społeczności są lżejsze.",repos:["MiniMaxAI/MiniMax-Music3","FenomAI/MiniMax-Music3"],search:{search:"MiniMax-Music3"}},
+ {id:"yue",name:"YuE (YuE2 Studio)",link:"https://github.com/multimodal-art-projection/YuE",note:"Piosenki z tekstem i wokalem (modele etapu 1 i 2). Używane przez YuE2 Studio.",search:{search:"YuE",author:"m-a-p"}},
+ {id:"heartmula",name:"HeartMuLa",link:"https://github.com/HeartMuLa/heartlib",note:"Rodzina otwartych modeli muzycznych (generowanie piosenek, kodek, rozpoznawanie tekstu).",repos:["HeartMuLa/HeartMuLaGen"],search:{search:"HeartMuLa"}}
+];
+let PROV={tab:"prov",sel:"google",res:null,busy:false,unofficial:false};
+function drawProviders(){
+  const box=$("#provBox"); if(!box) return;
+  const list=PROV.tab==="prov"?PROVIDERS:APP_MODELS, cur=list.find(x=>x.id===PROV.sel)||list[0];
+  box.innerHTML=`<div class="row"><h3 style="flex:3;margin:0">Modele producentów i aplikacji</h3><div style="flex:0 0 auto">
+     <button class="${PROV.tab==="prov"?"b":"b2"}" onclick="PROV={tab:'prov',sel:'google'};drawProviders();provLoad()">Producenci</button>
+     <button class="${PROV.tab==="app"?"b":"b2"}" onclick="PROV={tab:'app',sel:'acestep'};drawProviders();provLoad()">Aplikacje muzyczne (YuE2 Studio…)</button></div></div>
+   <div style="display:flex;flex-wrap:wrap;gap:5px;margin:10px 0">${list.map(x=>`<button class="${x.id===cur.id?"b":"b2"}" style="padding:4px 10px" onclick="PROV.sel='${x.id}';PROV.res=null;PROV.unofficial=false;drawProviders();provLoad()">${esc(x.name)}</button>`).join("")}</div>
+   <div class="small" style="padding:8px 10px;border:1px solid ${cur.experimental?"var(--warn)":"var(--line)"};border-radius:10px">${esc(cur.note)}${cur.link?` · <a target="_blank" rel="noopener" style="color:var(--acc2)" href="${esc(cur.link)}">strona projektu ↗</a>`:""}
+    ${PROV.tab==="app"?`<div class="muted" style="margin-top:4px">Pobrane repozytorium trafia do folderu Modele/&lt;autor&gt;__&lt;nazwa&gt; wybranego urządzenia – wskaż ten folder w aplikacji (np. YuE2 Studio, HOT-Step) albo zrób z niego narzędzie w zakładce Narzędzia.</div>`:""}
+    ${cur.closed&&cur.unofficial?`<div style="margin-top:6px"><button class="b2" onclick="provUnofficial()">${cur.experimental?"⚠ Pokaż nieoficjalne (eksperymentalne)":"Pokaż nieoficjalne repozytoria"}</button></div>`:""}</div>
+   <div id="provRes" style="margin-top:10px">${PROV.busy?'<div class="muted small">Wczytywanie z Hugging Face…</div>':PROV.res?(PROV.res.length?(PROV.unofficial?`<div class="small" style="color:var(--warn);margin-bottom:6px">${esc(cur.unofficialNote)}</div>`:"")+hfTable(PROV.res,{gguf:true,unofficial:PROV.unofficial}):'<div class="muted small">Brak modeli.</div>'):(cur.closed?'':'<div class="muted small">Kliknij producenta albo aplikację, aby wczytać modele.</div>')}</div>`;
+}
+async function provLoad(){
+  const list=PROV.tab==="prov"?PROVIDERS:APP_MODELS, cur=list.find(x=>x.id===PROV.sel)||list[0];
+  if(cur.closed){ PROV.res=null; drawProviders(); return; }
+  PROV.busy=true; drawProviders();
+  try{
+    let res=[];
+    if(cur.repos&&cur.repos.length) res=res.concat(await api("/api/hf/batch?repos="+encodeURIComponent(cur.repos.join(","))));
+    const qs=cur.authors?cur.authors.map(a=>({author:a})):[cur.search];
+    for(const q of qs){ const p=new URLSearchParams({sort:"downloads",limit:"40",...q}); try{ res=res.concat(await api("/api/hf/models?"+p)); }catch(e){} }
+    const seen=new Set(); PROV.res=res.filter(m=>m&&!seen.has(m.id)&&seen.add(m.id));
+  }catch(e){ PROV.res=[]; toast(e.message); }
+  PROV.busy=false; drawProviders();
+}
+async function provUnofficial(){
+  const cur=PROVIDERS.find(x=>x.id===PROV.sel);
+  if(!confirm((cur.experimental?"EKSPERYMENTALNE – na własną odpowiedzialność.\n\n":"")+cur.unofficialNote+"\n\nPokazać takie repozytoria?")) return;
+  PROV.busy=true; PROV.unofficial=true; drawProviders();
+  try{ PROV.res=await api("/api/hf/models?"+new URLSearchParams({search:cur.unofficial,sort:"downloads",limit:"40"})); }catch(e){ PROV.res=[]; toast(e.message); }
+  PROV.busy=false; drawProviders();
+}
+// wersje GGUF modelu od społeczności (bartowski, unsloth, ggml-org…) – działają w roju
+async function hfGgufOf(repo){
+  const name=repo.split("/")[1]||repo;
+  modal(`<h3>Wersje GGUF: ${esc(name)}</h3><div class="muted small">Szukam…</div>`);
+  let r=[]; try{ r=await api("/api/hf/models?"+new URLSearchParams({search:name,library:"gguf",sort:"downloads",limit:"30"})); }catch(e){ modal(`<h3>Wersje GGUF</h3><p style="color:var(--err)">${esc(e.message)}</p><button class="b2" onclick="closeModal()">Zamknij</button>`); return; }
+  modal(`<h3>Wersje GGUF: ${esc(name)}</h3><p class="small muted">Konwersje do formatu GGUF przygotowane przez społeczność – działają w roju (llama.cpp). Sprawdź zaufanie autora.</p>${r.length?hfTable(r):'<div class="muted small">Nie znaleziono wersji GGUF.</div>'}<div style="margin-top:10px"><button class="b2" onclick="closeModal()">Zamknij</button></div>`);
+}
 function updModels(){
   drawModelFiles();
   if($("#hfBox")&&!$("#hfBox").innerHTML) drawHF();
+  if($("#provBox")&&!$("#provBox").innerHTML){ drawProviders(); provLoad(); }
   drawModelCategories();
   const box=$("#modelMatrix"); if(!box) return;
   const ns=nodes(); const names=new Set(); for(const n of ns){ const r=rep(n.id); if(r) (r.models||[]).forEach(m=>names.add(m.name)); }
@@ -1055,12 +1155,39 @@ function drawUpdates(){
    <p class="small" style="margin:8px 0 0">${rel?`Najnowsze wydanie (${st.updateChannel==="stable"?"stabilne":"beta"}): <b>${esc(rel.tag)}</b> · ${fmtT(rel.published)}`:"Brak informacji o wydaniach"}${u.checked&&!u.checked.startsWith("0001")?` · sprawdzono ${fmtT(u.checked)}`:""}${u.error?` · <span style="color:var(--err)">${esc(u.error)}</span>`:""}</p>
    ${run.active?`<p class="small">Aktualizacja po kolei do ${esc(run.tag)}: teraz <b>${esc(run.current?nodeName(run.current):"—")}</b>, w kolejce ${(run.queue||[]).length}, gotowe ${(run.done||[]).length}${(run.failed||[]).length?`, nieudane ${run.failed.length}`:""}</p>`:""}
    ${outd.length?`<p class="small muted">Do aktualizacji: ${outd.map(n=>esc(n.name)).join(", ")}. Urządzenia aktualizują się po kolei, koordynator na końcu – rój cały czas działa.</p>`:rel?`<p class="small muted">Wszystkie działające urządzenia mają najnowszą wersję.</p>`:""}
-   ${busy.map(n=>{const x=rep(n.id).update; return `<div class="small">${esc(n.name)}: ${({downloading:"pobieranie "+Math.round((x.progress||0)*100)+"%",installing:"instalowanie…",error:"błąd: "+esc(x.error||"")})[x.state]||esc(x.state)}</div>`}).join("")}
+   ${busy.map(n=>{const x=rep(n.id).update; return `<div class="small">${esc(n.name)}: ${({downloading:"pobieranie "+Math.round((x.progress||0)*100)+"%",draining:"kończy bieżące zadania…",installing:"instalowanie…",error:"błąd: "+esc(x.error||"")})[x.state]||esc(x.state)}</div>`}).join("")}
    ${can("admin")?`<div class="row" style="margin-top:8px"><div><label>Kanał</label><select id="u_ch" onchange="updSet()"><option value="beta" ${st.updateChannel!=="stable"?"selected":""}>beta – najnowsze wersje do testów</option><option value="stable" ${st.updateChannel==="stable"?"selected":""}>stabilne – tylko zatwierdzone</option></select></div>
-     <div><label>Nowa wersja</label><select id="u_auto" onchange="updSet()"><option value="notify" ${st.updateAuto!=="install"?"selected":""}>tylko pokaż, zainstaluję sam</option><option value="install" ${st.updateAuto==="install"?"selected":""}>instaluj automatycznie (po kolei)</option></select></div></div>`:""}</div>`;
+     <div><label>Nowa wersja</label><select id="u_auto" onchange="updSet()">${[["ask","zapytaj o instalację na każdym urządzeniu"],["notify","tylko pokaż, zainstaluję sam"],["install","instaluj automatycznie (po kolei)"]].map(([v,t])=>`<option value="${v}" ${(st.updateAuto||"ask")===v?"selected":""}>${t}</option>`).join("")}</select></div></div>
+     <div class="row"><div><label>Przed instalacją</label><select id="u_rs" onchange="updSet()"><option value="drain" ${st.updateRestart!=="now"?"selected":""}>dokończ bieżące zadania (nie bierz nowych)</option><option value="now" ${st.updateRestart==="now"?"selected":""}>instaluj od razu (zadania przejmą inne urządzenia)</option></select></div>
+      <div><label>Czekaj na zadania najwyżej (min)</label><input id="u_dm" type="number" min="1" max="240" value="${st.updateDrainMin||15}" onchange="updSet()"></div></div>
+     <div class="row"><div><label>Po aktualizacji – modele w pamięci</label><select id="u_mod" onchange="updSet()"><option value="keep" ${st.updateModels!=="reload"?"selected":""}>działają dalej (bez ponownego wczytywania)</option><option value="reload" ${st.updateModels==="reload"?"selected":""}>wczytaj od nowa</option></select></div>
+      <div><label>Po aktualizacji – usługi</label><select id="u_svc" onchange="updSet()"><option value="keep" ${st.updateServices!=="restart"?"selected":""}>działają dalej bez przerwy</option><option value="restart" ${st.updateServices==="restart"?"selected":""}>uruchom ponownie</option></select></div></div>
+     <p class="small muted">Aplikacja uruchamia się po aktualizacji ponownie, a załadowany model, udostępniona pamięć (rpc-server) i usługi działają dalej. Wyjątek: przy wymianie całej aplikacji na Androidzie i w Windows modele wczytują się od nowa (system wymienia pliki programu); kontenery działają zawsze niezależnie od aplikacji.</p>`:""}</div>`;
 }
-async function updAct(action,node){ try{ await api("/api/updates",{json:{action,node}}); toast({check:"Sprawdzono",all:"Aktualizacja ruszyła – po kolei",node:"Aktualizacja urządzenia ruszyła",stop:"Kolejka przerwana"}[action]); refresh(); }catch(e){ toast(e.message); } }
-async function updSet(){ if(await saveSettings(st=>{ st.updateChannel=$("#u_ch").value; st.updateAuto=$("#u_auto").value; })) toast("Zapisano"); }
+// pytanie przed instalacją: co, gdzie i co stanie się z modelami i usługami
+function updConfirm(ids,doIt){
+  const st=S.state.settings, u=S.state.update||{}, rel=st.updateChannel==="stable"?u.stable:u.beta;
+  const names=ids.map(nodeName).map(esc).join(", ");
+  modal(`<h3>Zainstalować aktualizację${rel?" "+esc(rel.tag):""}?</h3>
+   <p class="small">Urządzenia: <b>${names}</b>${ids.length>1?" – po kolei, koordynator na końcu; rój cały czas działa":""}.</p>
+   <ul class="small" style="padding-left:18px">
+    <li>${st.updateRestart==="now"?"Instalacja od razu – bieżące zadania przejmą inne urządzenia.":`Każde urządzenie najpierw dokończy bieżące zadania (najwyżej ${st.updateDrainMin||15} min) i nie weźmie nowych.`}</li>
+    <li>Załadowane modele: ${st.updateModels==="reload"?"zostaną wczytane od nowa":"działają dalej – aplikacja uruchamia się ponownie bez ich przerywania"} (na Androidzie i w Windows przy wymianie aplikacji – od nowa).</li>
+    <li>Usługi: ${st.updateServices==="restart"?"zostaną uruchomione ponownie":"działają dalej bez przerwy"}.</li>
+    <li>Telefony z Androidem poproszą o potwierdzenie instalacji.</li></ul>
+   ${rel?`<p class="small"><a target="_blank" rel="noopener" style="color:var(--acc2)" href="https://github.com/Kurzoczek/I-AM-THE-SWARM/releases/tag/${esc(rel.tag)}">Co nowego w ${esc(rel.tag)} ↗</a> · zmienisz to w Urządzenia → Aktualizacje</p>`:""}
+   <div class="row" style="margin-top:10px"><button class="b" id="ucGo">⬆ Zainstaluj</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
+  $("#ucGo").onclick=()=>{ closeModal(); doIt(); };
+}
+async function updAct(action,node){
+  if(action==="all"||action==="node"){
+    const ids=action==="node"?[node]:nodes().filter(n=>{ const r=rep(n.id); return r&&alive(n.id)&&r.update&&r.update.available; }).map(n=>n.id);
+    return updConfirm(ids,()=>updActRun(action,node));
+  }
+  return updActRun(action,node);
+}
+async function updActRun(action,node){ try{ await api("/api/updates",{json:{action,node}}); toast({check:"Sprawdzono",all:"Aktualizacja ruszyła – po kolei",node:"Aktualizacja urządzenia ruszyła",stop:"Kolejka przerwana"}[action]); refresh(); }catch(e){ toast(e.message); } }
+async function updSet(){ if(await saveSettings(st=>{ st.updateChannel=$("#u_ch").value; st.updateAuto=$("#u_auto").value; st.updateRestart=$("#u_rs").value; st.updateDrainMin=Math.max(1,+$("#u_dm").value||15); st.updateModels=$("#u_mod").value; st.updateServices=$("#u_svc").value; })) toast("Zapisano"); }
 function verOf(r){ if(!r) return "—"; const u=r.update||{}; return esc(r.appVersion+(u.build?" ("+u.build+")":""))+(u.available?` <span class="badge warn" title="dostępna ${esc(u.available)}">⬆ ${esc(u.available)}</span>`:""); }
 function updDevList(){
   const box=$("#devList"); if(!box) return;
@@ -1074,9 +1201,9 @@ function updDevList(){
     <td style="white-space:nowrap">${can("operator")?`<button class="b2" onclick="editDevice('${n.id}')">Zarządzaj</button>`:""}${!alive(n.id)&&n.mac&&can("operator")?` <button class="b2" onclick="nodeAct('${n.id}','wol')" title="Wake-on-LAN">⏻ Obudź</button>`:""}</td></tr>`}).join("")}</table></div>`;
 }
 async function manage(id,action){
-  const msg={restart:"Uruchomić ponownie aplikację na tym urządzeniu? Bieżące zadania przejdą na inne urządzenia.",quit:"Zamknąć aplikację na tym urządzeniu? Nie uruchomi się sama, dopóki ktoś jej nie włączy (albo urządzenie nie połączy się ponownie z Wi‑Fi, jeśli tak ustawiono)."}[action];
+  const msg={restart:"Uruchomić ponownie aplikację na tym urządzeniu? Załadowany model i usługi działają dalej; zadanie liczone właśnie na tym urządzeniu zostanie dokończone przez rój.","restart-services":"Uruchomić ponownie usługi tego urządzenia (programy i kontenery)? Na kilka sekund będą niedostępne.",quit:"Zamknąć aplikację na tym urządzeniu? Nie uruchomi się sama, dopóki ktoś jej nie włączy (albo urządzenie nie połączy się ponownie z Wi‑Fi, jeśli tak ustawiono)."}[action];
   if(msg && !confirm(msg)) return;
-  try{ await api(`/api/node/${id}/local/manage`,{json:{action}}); toast({restart:"Uruchamianie ponowne…",quit:"Zamykanie aplikacji…",pause:"Praca wstrzymana",resume:"Praca wznowiona"}[action]); setTimeout(()=>{ if(DEV_OPEN===id && action!=="quit") editDevice(id); },1500); }catch(e){ toast(e.message); }
+  try{ await api(`/api/node/${id}/local/manage`,{json:{action}}); toast({restart:"Uruchamianie ponowne…","restart-services":"Usługi uruchamiane ponownie…",quit:"Zamykanie aplikacji…",pause:"Praca wstrzymana",resume:"Praca wznowiona"}[action]); setTimeout(()=>{ if(DEV_OPEN===id && action!=="quit") editDevice(id); },1500); }catch(e){ toast(e.message); }
 }
 function leaveDialog(id){
   id=id||S.self; const me=id===S.self;
@@ -1104,7 +1231,8 @@ async function hashAction(){
   TAB="urzadzenia"; buildNav(); render(true);
   try{
     await api("/api/updates",{json:{action:"check"}}); await refresh();
-    if(h==="update=self"){ const r=rep(S.self); if(!(r&&r.update&&r.update.available)){ toast("To urządzenie ma najnowszą wersję"); return; } await api("/api/local/update",{json:{}}); toast("Aktualizacja tego urządzenia ruszyła"); }
+    if(h==="update=self"){ const r=rep(S.self); if(!(r&&r.update&&r.update.available)){ toast("To urządzenie ma najnowszą wersję"); return; }
+      updConfirm([S.self],async()=>{ try{ await api("/api/local/update",{json:{action:"install"}}); toast("Aktualizacja tego urządzenia ruszyła"); }catch(e){ toast(e.message); } }); }
     else { await updAct("all"); }
   }catch(e){ toast(e.message); }
 }
@@ -1383,7 +1511,8 @@ async function editDevice(id){
   box.innerHTML = `<div class="card" style="margin-top:14px">
    <div class="row"><h3 style="flex:3;margin:0">Zarządzanie: ${esc(c.name)}</h3><div style="flex:0 0 auto"><button class="b2" onclick="DEV_OPEN=null;$('#devEdit').innerHTML=''">Zamknij</button></div></div>
    <div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0">
-    <button class="b2" onclick="manage('${id}','restart')">↻ Uruchom ponownie aplikację</button>
+    <button class="b2" onclick="manage('${id}','restart')" title="model w pamięci i usługi działają dalej">↻ Uruchom ponownie aplikację</button>
+    <button class="b2" onclick="manage('${id}','restart-services')">↻ Uruchom ponownie usługi</button>
     ${c.paused?`<button class="b2" onclick="manage('${id}','resume')">▶ Wznów pracę</button>`:`<button class="b2" onclick="manage('${id}','pause')">⏸ Wstrzymaj pracę</button>`}
     <button class="b2" onclick="manage('${id}','quit')">⏹ Zamknij aplikację</button>
     <button class="b2" onclick="showDevLog('${id}')">📜 Dziennik</button>

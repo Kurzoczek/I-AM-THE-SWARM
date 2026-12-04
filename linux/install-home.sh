@@ -27,6 +27,9 @@ ExecStart=$LIB/swarm-core -autostart
 Restart=always
 RestartPreventExitStatus=64
 RestartSec=3
+# przy ponownym uruchomieniu (np. po aktualizacji) silnik modeli i usługi działają dalej –
+# rdzeń sam je zamyka, gdy aplikacja jest zatrzymywana na dobre
+KillMode=process
 
 [Install]
 WantedBy=default.target

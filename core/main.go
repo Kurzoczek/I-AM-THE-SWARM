@@ -37,6 +37,7 @@ func main() {
 		i := runSystemInstall() // prośba o instalację programu (Narzędzia → Programy)
 		os.Exit(maxInt(u, i))
 	}
+	setupResolver() // Android: DNS z sieci telefonu (bez /etc/resolv.conf)
 	useBundledLlama()
 
 	cfg, err := loadConfig(*dataDir)
@@ -72,12 +73,15 @@ func main() {
 	app.ag = newAgent(cfg, app.cl, self)
 	app.sch = newScheduler(app.cl)
 	app.disc = newDiscovery(app)
+	app.adoptProcs() // modele i usługi z poprzedniego uruchomienia działają dalej
+	go app.procWatch()
 	go app.disc.Run(ctx)
 	app.cl.resolve = app.disc.AddrOf
 	go app.watchIP()
 	go ensureLinger()
 	go app.updateLoop()
 	go app.watchBinary()
+	go app.desktopUpdateAsk()
 
 	app.applySecurity()
 	go app.securityLoop()
@@ -114,8 +118,14 @@ func main() {
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	<-sig
 	fmt.Println("Zamykanie…")
+	if exeReplaced() || recentlyAdopted() {
+		// instalator paczki podmienił program i uruchamia usługę ponownie – modele i usługi zostają
+		_, _, keepModels, services := app.updateRestartPolicy()
+		os.WriteFile(skipGateMarker(app.dataDir), []byte("update"), 0o644)
+		app.restartKeep(0, keepModels, services)
+	}
 	cancel()
-	app.shutdown()
+	app.shutdownAll()
 	sctx, c2 := context.WithTimeout(context.Background(), 3*time.Second)
 	defer c2()
 	srv.Shutdown(sctx)

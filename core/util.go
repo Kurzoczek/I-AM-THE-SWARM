@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.7.0"
+const appVersion = "0.7.1"
 
 func newID() string {
 	b := make([]byte, 8)
@@ -264,3 +264,56 @@ func selfHTTP() string {
 }
 
 func setSelfHTTP(a string) { selfAddr.Store(a) }
+
+// fileTail – ostatnie n wierszy pliku tekstowego (dziennik silnika, usługi).
+func fileTail(path string, n int) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err == nil && st.Size() > 64<<10 {
+		f.Seek(st.Size()-64<<10, 0)
+	}
+	b, _ := io.ReadAll(f)
+	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
+}
+
+var dnsNext atomic.Uint32
+
+// setupResolver – Android (i systemy bez /etc/resolv.conf): rdzeń Go pytał localhost:53 i nie
+// rozwiązywał nazw (aktualizacje, Hugging Face). Używamy serwerów DNS sieci podanych przez
+// aplikację (SWARM_DNS), a w zapasie publicznych; kolejne próby idą do kolejnych serwerów.
+func setupResolver() {
+	_, err := os.Stat("/etc/resolv.conf")
+	if err == nil && !isAndroid() && os.Getenv("SWARM_DNS") == "" {
+		return
+	}
+	var servers []string
+	for _, s := range strings.Split(os.Getenv("SWARM_DNS"), ",") {
+		if s = strings.TrimSpace(s); s != "" {
+			if net.ParseIP(strings.Split(s, "%")[0]) != nil {
+				s = net.JoinHostPort(s, "53")
+			}
+			servers = append(servers, s)
+		}
+	}
+	servers = append(servers, "1.1.1.1:53", "8.8.8.8:53", "9.9.9.9:53")
+	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		d := net.Dialer{Timeout: 3 * time.Second}
+		var last error
+		start := int(dnsNext.Add(1))
+		for i := range servers {
+			c, err := d.DialContext(ctx, network, servers[(start+i)%len(servers)])
+			if err == nil {
+				return c, nil
+			}
+			last = err
+		}
+		return nil, last
+	}}
+}

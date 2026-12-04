@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -33,6 +34,7 @@ type App struct {
 	startOnce sync.Once
 	ctx       context.Context
 	started   time.Time
+	exiting   atomic.Bool // rdzeń się zamyka – nie nadpisuj spisu procesów
 }
 
 func (a *App) routes() http.Handler {
@@ -65,6 +67,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/hf/models", a.need(lvlViewer, a.handleHFModels))
 	mux.HandleFunc("/api/hf/files", a.need(lvlViewer, a.handleHFFiles))
 	mux.HandleFunc("/api/hf/info", a.need(lvlViewer, a.handleHFInfo))
+	mux.HandleFunc("/api/hf/batch", a.need(lvlViewer, a.handleHFBatch))
 	mux.HandleFunc("/api/hf/download", a.need(lvlOperator, a.handleHFDownload))
 	mux.HandleFunc("/api/models/delete", a.need(lvlOperator, a.leaderOnly(a.handleModelDelete)))
 	mux.HandleFunc("/api/updates", a.byMethod(lvlViewer, lvlOperator, a.leaderOnly(a.handleUpdates)))
@@ -914,11 +917,43 @@ func (a *App) handleFiles(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// waitFile – czeka, aż wpis pliku pojawi się w lokalnej kopii stanu roju.
+func (a *App) waitFile(id string, max time.Duration) bool {
+	deadline := time.Now().Add(max)
+	for {
+		ok := false
+		a.cl.View(func(s *State) { _, ok = s.Files[id] })
+		if ok || time.Now().After(deadline) {
+			return ok
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
 func (a *App) streamFile(w http.ResponseWriter, r *http.Request, id string, inline bool) {
 	fe, addr, ok := a.ag.fileSource(id)
+	if !ok && a.waitFile(id, 3*time.Second) { // wpis mógł jeszcze nie dotrzeć od koordynatora
+		fe, addr, ok = a.ag.fileSource(id)
+	}
 	if !ok {
-		httpErr(w, 404, "nie ma pliku")
+		httpErr(w, 404, "nie ma takiego pliku w roju (usunięty albo z innego roju)")
 		return
+	}
+	if addr == "self" && !fileExists(fe.Paths[a.self.ID]) {
+		// kopia na tym urządzeniu zniknęła z dysku – spróbuj innego urządzenia z kopią
+		addr = ""
+		a.cl.View(func(s *State) {
+			for _, rp := range fe.Replicas {
+				if n := s.Nodes[rp]; n != nil && rp != a.self.ID && n.HTTP != "" {
+					addr = n.HTTP
+					break
+				}
+			}
+		})
+		if addr == "" {
+			httpErr(w, 404, "plik „"+fe.Name+"” zniknął z dysku tego urządzenia, a innych kopii nie ma")
+			return
+		}
 	}
 	disp := "attachment"
 	if inline {
@@ -996,6 +1031,9 @@ func (a *App) handleUpload(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 503, err.Error())
 		return
 	}
+	// koordynator zapisał plik w stanie roju – czekamy, aż wpis dotrze też tutaj (inaczej
+	// natychmiastowe otwarcie pliku na tym urządzeniu dawało „HTTP 404”)
+	a.waitFile(resp.ID, 5*time.Second)
 	writeJSON(w, 200, map[string]any{"id": resp.ID, "name": name, "size": n})
 }
 

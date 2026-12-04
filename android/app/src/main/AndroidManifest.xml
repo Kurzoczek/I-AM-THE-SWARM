@@ -60,6 +60,7 @@
         <receiver android:name=".NetReceiver" android:exported="false" />
         <receiver android:name=".WakeActionReceiver" android:exported="false" />
         <receiver android:name=".UpdateReceiver" android:exported="false" />
+        <receiver android:name=".UpdateAskReceiver" android:exported="false" />
 
         <receiver
             android:name=".BootReceiver"

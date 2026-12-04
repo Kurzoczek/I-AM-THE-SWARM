@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -70,6 +71,8 @@ type Agent struct {
 	svc  *ServiceRunner
 	web  *WebHost
 	self NodeInfo
+
+	draining atomic.Bool // przed aktualizacją: nie przyjmuje nowych zadań
 
 	mu             sync.Mutex
 	active         map[string]context.CancelFunc
@@ -187,6 +190,8 @@ func (a *Agent) adapt() {
 		accepting, reason = false, "system zgłasza przegrzanie"
 	case cfg.Paused:
 		accepting, reason = false, "praca wstrzymana zdalnie"
+	case a.draining.Load():
+		accepting, reason = false, "aktualizacja – kończy bieżące zadania"
 	}
 	if L.Mode != "manual" && accepting {
 		if onBattery && m.Battery < L.MinBattery+20 {

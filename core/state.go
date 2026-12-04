@@ -94,7 +94,11 @@ type Settings struct {
 	LocalAccess       string              `json:"localAccess"`     // "" = panel na urządzeniu bez logowania | login
 	UpdateChannel     string              `json:"updateChannel"`   // beta | stable
 	HFToken           string              `json:"hfToken"`         // token Hugging Face (modele z akceptacją licencji)
-	UpdateAuto        string              `json:"updateAuto"`      // notify | install
+	UpdateAuto        string              `json:"updateAuto"`      // notify | ask | install
+	UpdateRestart     string              `json:"updateRestart"`   // drain (najpierw dokończ zadania) | now
+	UpdateDrainMin    int                 `json:"updateDrainMin"`  // ile najwyżej czekać na zadania (min)
+	UpdateModels      string              `json:"updateModels"`    // keep (model zostaje w pamięci) | reload
+	UpdateServices    string              `json:"updateServices"`  // keep (usługi działają dalej) | restart
 	ModelPurposes     map[string][]string `json:"modelPurposes"`   // model → chat/code/vision/embedding (ręcznie)
 	APIOpenLAN        bool                `json:"apiOpenLan"`      // API AI bez klucza z sieci domowej
 	OllamaPort        int                 `json:"ollamaPort"`      // 0 = wyłączone; np. 11434
@@ -178,7 +182,19 @@ func (s *State) fix() {
 		s.Settings.UpdateChannel = "beta"
 	}
 	if s.Settings.UpdateAuto == "" {
-		s.Settings.UpdateAuto = "notify"
+		s.Settings.UpdateAuto = "ask"
+	}
+	if s.Settings.UpdateRestart == "" {
+		s.Settings.UpdateRestart = "drain"
+	}
+	if s.Settings.UpdateDrainMin <= 0 {
+		s.Settings.UpdateDrainMin = 15
+	}
+	if s.Settings.UpdateModels == "" {
+		s.Settings.UpdateModels = "keep"
+	}
+	if s.Settings.UpdateServices == "" {
+		s.Settings.UpdateServices = "keep"
 	}
 	if s.Settings.Transport == "" {
 		s.Settings.Transport = "tls"

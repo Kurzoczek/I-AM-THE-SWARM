@@ -13,6 +13,7 @@ if ! curl -s -m 2 "$PANEL/api/hello" >/dev/null 2>&1; then
   <key>ProgramArguments</key><array><string>/bin/sh</string><string>$RES/swarm-run.sh</string></array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>AbandonProcessGroup</key><true/>
   <key>StandardOutPath</key><string>$HOME/Library/Logs/IamTheSwarm.log</string>
   <key>StandardErrorPath</key><string>$HOME/Library/Logs/IamTheSwarm.log</string>
 </dict></plist>

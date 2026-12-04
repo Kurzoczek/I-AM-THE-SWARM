@@ -106,6 +106,17 @@ const HELP = [
       "Przy każdym modelu: liczba pobrań, polubienia, dyskusje użytkowników (opinie) i <b>ocena zaufania</b>: Zaufany / Raczej zaufany / Ostrożnie / Niezaufany – z uzasadnieniem (autor, popularność, wiek, bezpieczny format plików, licencja, skan Hugging Face).",
       "Pobieranie: wybierz pliki albo całe repozytorium i urządzenie docelowe. Do modeli GGUF wybierz jedną kwantyzację – <b>Q4_K_M</b> to dobry kompromis; model powinien zająć najwyżej ~70% wolnego RAM urządzenia.",
       "Niektóre modele wymagają akceptacji licencji – wtedy dodaj <b>Token Hugging Face</b> (przycisk w wyszukiwarce)."])}
+    <h4>Modele producentów i aplikacji</h4>
+    ${hul([
+      "<b>Producenci</b>: Google (Gemma), OpenAI (gpt-oss, Whisper), Meta (Llama), Mistral AI, Cohere (Command, Aya), DeepSeek – oficjalne modele z Hugging Face; przycisk <b>GGUF…</b> szuka wersji, które działają w roju.",
+      "<b>Anthropic</b> i <b>Skild AI</b> nie udostępniają wag swoich modeli – nie ma czego pobrać. Możesz obejrzeć repozytoria innych autorów z ich nazwą (oznaczone ⚠ NIEOFICJALNE).",
+      "<b>Safe Superintelligence ⚠</b> nie opublikowała żadnego modelu. Opcja eksperymentalna pokazuje repozytoria podające się za SSI – nie pochodzą od SSI, mogą być fałszywe lub szkodliwe; na własną odpowiedzialność.",
+      "<b>Aplikacje muzyczne</b>: modele dla ACE-Step, acestep.cpp, audio.cpp, HOT-Step, MiniMax Music 3, YuE (YuE2 Studio) i HeartMuLa. Pobrane repozytorium trafia do Modele/&lt;autor&gt;__&lt;nazwa&gt; – wskaż ten folder w aplikacji."])}
+    <h4>Cenzura modeli</h4>
+    ${hul([
+      "Przy każdym modelu do pobrania jest znaczek: <b>🔓 nieocenzurowany</b> (usunięty filtr odmów – abliterated/uncensored), <b>🔒 z filtrem bezpieczeństwa</b> (oficjalny model czatu, odmawia części próśb; modele z Chin dodatkowo omijają tematy polityczne), <b>◐ bazowy</b> (bez dostrajania do rozmowy), <b>❔ nieznane</b>, <b>– nie dotyczy</b> (np. rozpoznawanie mowy).",
+      "To ocena automatyczna po nazwie i tagach – najedź na znaczek, żeby zobaczyć uzasadnienie. W wyszukiwarce filtr <b>Cenzura</b> pokaże tylko wybrany rodzaj.",
+      "Modele nieocenzurowane odpowiadają także na prośby o treści szkodliwe – używasz ich na własną odpowiedzialność."])}
     <h4>Zarządzanie</h4>
     ${hul([
       "<b>Wszystkie modele w roju</b> – tabela: który model jest na którym urządzeniu; ustawisz liczbę kopii (rój sam dociągnie model na kolejne urządzenia) i usuniesz model (🗑) z jednego urządzenia albo z całego roju.",
@@ -167,7 +178,7 @@ const HELP = [
       "<b>Zewnętrzne serwery</b> – Ollama, LM Studio i inne serwery zgodne z OpenAI jako dodatkowe źródła modeli.",
       "<b>Test wydajności</b> – mierzy moc obliczeniową i pamięć; wynik pomaga rojowi dobierać zadania."])}
     <h4>Aktualizacje</h4>
-    ${hul(["Karta <b>Aktualizacje</b> pokazuje wersję każdego urządzenia i dostępne wydanie. <b>Aktualizuj wszystkie</b> robi to po kolei, bez zatrzymywania roju.", "Kanał <b>beta</b> (każda nowa wersja) albo <b>stabilny</b> – w Ustawieniach.", "Aktualizację tego urządzenia albo całego roju uruchomisz też z menu aplikacji (Android), ikony w zasobniku (Windows, Linux) i skrótu w menu programów (Linux)."])}
+    ${hul(["<b>Nowa wersja</b>: <i>zapytaj o instalację</i> (domyślnie – każde urządzenie pyta: telefon powiadomieniem z przyciskami, Windows oknem, Linux powiadomieniem pulpitu, macOS oknem; odpowiedzi: Zainstaluj / Później – za 24 h / Pomiń tę wersję), <i>tylko pokaż</i> albo <i>instaluj automatycznie</i>.", "Przed instalacją urządzenie może <b>dokończyć bieżące zadania</b> (nie bierze nowych, czeka najwyżej ustawioną liczbę minut).", "Po aktualizacji aplikacja uruchamia się ponownie, a <b>załadowany model, rpc-server i usługi działają dalej</b> (albo – do wyboru – wczytują się / uruchamiają od nowa). Na Androidzie i w Windows wymiana całej aplikacji wczytuje modele od nowa.", "Przy każdym urządzeniu: <b>↻ Uruchom ponownie aplikację</b> (model i usługi zostają) i <b>↻ Uruchom ponownie usługi</b>.", "Karta <b>Aktualizacje</b> pokazuje wersję każdego urządzenia i dostępne wydanie. <b>Aktualizuj wszystkie</b> robi to po kolei, bez zatrzymywania roju.", "Kanał <b>beta</b> (każda nowa wersja) albo <b>stabilny</b> – w Ustawieniach.", "Aktualizację tego urządzenia albo całego roju uruchomisz też z menu aplikacji (Android), ikony w zasobniku (Windows, Linux) i skrótu w menu programów (Linux)."])}
     ${hgo("urzadzenia", "Urządzenia")}` },
 
   { id: "siec", t: "📶 Sieć", b: () => `
@@ -212,6 +223,7 @@ const HELP = [
     <details><summary><b>„Ten model nie rozumie obrazów”</b></summary><p>Model nie ma pliku <i>mmproj</i> (projektora obrazu). Pobierz model z kategorii Modele multimodalne razem z plikiem mmproj albo wybierz w czacie „🧠 rój dobiera model(e)”.</p></details>
     <details><summary><b>Załącznik „niedostępny” w starej rozmowie</b></summary><p>Plik został usunięty z roju albo rozmowa pochodzi z poprzedniego roju. Rozmowa działa dalej – brakujący plik jest pomijany. Przycisk „Wyczyść” zaczyna od nowa.</p></details>
     <details><summary><b>Android: „aplikacja może być szkodliwa”</b></summary><p>Ostrzeżenie Play Protect dla aplikacji spoza Sklepu Play z nieznanym podpisem i uprawnieniami (instalowanie aktualizacji, praca w tle, dostęp do plików). Wybierz <i>Więcej szczegółów → Zainstaluj mimo to</i>.</p></details>
+    <details><summary><b>Android: „Aktualizacja nieudana … lookup github.com … connection refused”</b></summary><p>Wersje do 0.7.0 na Androidzie nie znajdowały adresów w internecie (brak ustawień DNS dla rdzenia). Od 0.7.1 aplikacja przekazuje rdzeniowi serwery DNS sieci. Jednorazowo zainstaluj 0.7.1 ręcznie (plik APK z kodu QR w „Dodaj urządzenie” albo ze strony wydań) – kolejne aktualizacje pójdą już z panelu.</p></details>
     <details><summary><b>Android: aktualizacja nie instaluje się na starą wersję</b></summary><p>Wersje podpisane innym kluczem wymagają jednorazowego odinstalowania aplikacji. Później aktualizacje instalują się normalnie.</p></details>
     <details><summary><b>Windows: SmartScreen blokuje uruchomienie</b></summary><p><i>Więcej informacji → Uruchom mimo to</i>. Aplikacja nie ma płatnego certyfikatu wydawcy.</p></details>
     <details><summary><b>Linux: po instalacji działa stara wersja</b></summary><p>Instalator zamyka stare procesy i restartuje usługę. Gdyby coś zostało: <code>pkill -f swarm-core; systemctl --user restart iamtheswarm</code>.</p></details>
@@ -235,6 +247,16 @@ const TUTORIALS = [
     "Wybierz jeden plik – kwantyzację <b>Q4_K_M</b> – o rozmiarze do ~70% wolnego RAM urządzenia (np. model 7–8B ≈ 4,5–5 GB dla komputera z 8 GB).",
     "Wybierz urządzenie i kliknij <b>Pobierz</b>. Postęp zobaczysz na liście pobrań; model pojawi się w czacie automatycznie.",
     "Chcesz, żeby model był na kilku urządzeniach? W tabeli <b>Wszystkie modele w roju</b> ustaw liczbę kopii."] },
+  { id: "t-producenci", t: "Model od wybranego producenta (Google, Meta, OpenAI…)", lvl: "start", s: () => [
+    "Otwórz " + hgo("modele", "Modele") + " → <b>Modele producentów i aplikacji</b> → <b>Producenci</b> i wybierz firmę.",
+    "Przy modelu zobaczysz zaufanie, pobrania i <b>znaczek cenzury</b> – najedź na niego po szczegóły.",
+    "Oryginały producentów są zwykle w formacie dla kart graficznych. Kliknij <b>GGUF…</b>, żeby znaleźć wersję działającą w roju, i pobierz jeden plik (Q4_K_M).",
+    "Modele Meta i Google wymagają akceptacji licencji na stronie modelu i <b>tokenu Hugging Face</b> (przycisk w wyszukiwarce Hugging Face)."] },
+  { id: "t-muzyczne", t: "Modele dla YuE2 Studio, HOT-Step i innych aplikacji muzycznych", lvl: "AI", s: () => [
+    "Otwórz " + hgo("modele", "Modele") + " → <b>Modele producentów i aplikacji</b> → <b>Aplikacje muzyczne</b>.",
+    "Wybierz aplikację (ACE-Step, acestep.cpp, audio.cpp, HOT-Step, MiniMax Music 3, YuE, HeartMuLa) i przeczytaj opis – wymagania sprzętowe i licencję.",
+    "<b>Pliki / pobierz</b> → <b>Pobierz całe repozytorium</b> na komputer, na którym działa aplikacja.",
+    "W aplikacji (np. YuE2 Studio) wskaż folder Modele/&lt;autor&gt;__&lt;nazwa&gt; albo zrób z niej narzędzie roju (" + hgo("narzedzia", "Narzędzia") + ")."] },
   { id: "t-vision", t: "Model, który rozumie obrazy", lvl: "AI", s: () => [
     "W " + hgo("modele", "Modele") + " otwórz kategorię <b>Modele multimodalne → obraz + tekst</b>.",
     "Wybierz model GGUF z plikiem <b>mmproj</b> (np. Gemma 3, Qwen2.5-VL, SmolVLM). Pobierz <b>oba</b> pliki: model (np. Q4_K_M) i mmproj (np. f16) – najlepiej opcją pobrania wybranych plików do jednego folderu.",
@@ -303,8 +325,9 @@ const TUTORIALS = [
     "Jako model wybierz <code>auto</code> albo konkretny model z listy.",
     "Test w terminalu: <code>curl http://ADRES:7700/v1/models -H \"Authorization: Bearer KLUCZ\"</code>."] },
   { id: "t-update", t: "Aktualizacja całego roju", lvl: "Utrzymanie", s: () => [
+    "W " + hgo("urzadzenia", "Urządzenia") + " → <b>Aktualizacje</b> ustaw: <i>Nowa wersja – zapytaj o instalację</i>, <i>Przed instalacją – dokończ bieżące zadania</i>, modele i usługi – <i>działają dalej</i>.",
     "Gdy jest nowa wersja, na górze panelu pojawi się pasek. Otwórz " + hgo("urzadzenia", "Urządzenia") + " → <b>Aktualizacje</b>.",
-    "Kliknij <b>Aktualizuj wszystkie</b> – rój aktualizuje urządzenia po kolei, zadania przechodzą na pozostałe.",
+    "Kliknij <b>Aktualizuj wszystkie</b> i potwierdź w oknie z pytaniem – rój aktualizuje urządzenia po kolei, każde najpierw kończy swoje zadania.",
     "Telefon zapyta o zgodę na instalację (Android wymaga potwierdzenia).",
     "Kanał (beta/stabilny) i automatyczną instalację ustawisz w " + hgo("ustawienia", "Ustawieniach") + "."] },
   { id: "t-rutyna", t: "Poranne podsumowanie (rutyna AI)", lvl: "Usługi", s: () => [

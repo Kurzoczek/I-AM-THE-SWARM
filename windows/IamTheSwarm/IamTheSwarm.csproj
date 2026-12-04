@@ -10,7 +10,7 @@
     <RootNamespace>IamTheSwarm</RootNamespace>
     <Product>I am THE SWARM</Product>
     <AssemblyTitle>I am THE SWARM</AssemblyTitle>
-    <Version>0.7.0</Version>
+    <Version>0.7.1</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

@@ -43,6 +43,8 @@ public sealed class MainForm : Form
             _tray.Text = tip.Length > 127 ? tip[..126] + "…" : tip; // limit Windows
             var first = _statusSince.Length == 0;
             if (r.TryGetProperty("now", out var now)) _statusSince = now.GetString() ?? "";
+            if (r.TryGetProperty("askUpdate", out var ask) && ask.ValueKind == System.Text.Json.JsonValueKind.Object)
+                AskUpdate(ask.GetProperty("tag").GetString() ?? "");
             if (first || !r.TryGetProperty("events", out var evs) || evs.ValueKind != System.Text.Json.JsonValueKind.Array) return;
             var list = evs.EnumerateArray().ToList();
             if (list.Count == 0) return;
@@ -58,6 +60,38 @@ public sealed class MainForm : Form
             _tray.Text = "I am THE SWARM – uruchamianie…";
         }
     }
+    private string _askedTag = "";
+
+    /// <summary>„Zapytaj o instalację”: okno z pytaniem o nową wersję (raz na wersję w tej sesji).</summary>
+    private void AskUpdate(string tag)
+    {
+        if (tag.Length == 0 || tag == _askedTag) return;
+        _askedTag = tag;
+        BeginInvoke(new Action(async () =>
+        {
+            var install = new TaskDialogButton("Zainstaluj");
+            var later = new TaskDialogButton("Później");
+            var skip = new TaskDialogButton("Pomiń tę wersję");
+            var page = new TaskDialogPage
+            {
+                Caption = "I am THE SWARM",
+                Heading = "Dostępna nowa wersja " + tag,
+                Text = "Zainstalować aktualizację na tym komputerze?\nBieżące zadania zostaną najpierw dokończone. Ustawienia: panel → Urządzenia → Aktualizacje.",
+                Icon = TaskDialogIcon.Information,
+                Buttons = { install, later, skip },
+                DefaultButton = install,
+            };
+            var res = TaskDialog.ShowDialog(this, page);
+            var action = res == install ? "install" : res == skip ? "skip" : "later";
+            try
+            {
+                using var body = new StringContent("{\"action\":\"" + action + "\"}", System.Text.Encoding.UTF8, "application/json");
+                await StatusHttp.PostAsync($"http://127.0.0.1:{CoreHost.Port}/api/local/update", body);
+            }
+            catch { }
+        }));
+    }
+
     private bool _exiting;
     private bool _hintShown;
     private readonly bool _startHidden;

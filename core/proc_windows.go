@@ -10,3 +10,25 @@ import (
 func hideWindow(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 }
+
+// detach – Windows: procesy zostają w obiekcie zadania aplikacji (zamykane razem z aplikacją),
+// ale nie giną, gdy sam rdzeń uruchamia się ponownie.
+func detach(cmd *exec.Cmd) {}
+
+func processAlive(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	h, err := syscall.OpenProcess(0x1000, false, uint32(pid)) // PROCESS_QUERY_LIMITED_INFORMATION
+	if err != nil {
+		return false
+	}
+	defer syscall.CloseHandle(h)
+	var code uint32
+	if syscall.GetExitCodeProcess(h, &code) != nil {
+		return false
+	}
+	return code == 259 // STILL_ACTIVE
+}
+
+func procIs(pid int, exe string) bool { return true }

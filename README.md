@@ -14,6 +14,15 @@ Klaster obliczeniowy z Twoich urządzeń: komputerów z Windows, Linuksem i macO
 
 Pełna pomoc i samouczki są w samej aplikacji: zakładki **Pomoc**, **Samouczki** i **Informacje** w panelu.
 
+## Nowości w 0.7.1
+
+- **Modele producentów:** Google, OpenAI, Meta, Mistral AI, Cohere, DeepSeek (oficjalne repozytoria + wyszukiwanie wersji GGUF). Anthropic, Skild AI i Safe Superintelligence nie udostępniają wag – panel to wyjaśnia i (dla SSI eksperymentalnie, na własną odpowiedzialność) pokazuje wyłącznie oznaczone repozytoria nieoficjalne.
+- **Cenzura przy każdym modelu do pobrania:** 🔓 nieocenzurowany / 🔒 z filtrem bezpieczeństwa / ◐ bazowy / ❔ nieznane – z uzasadnieniem; filtr „Cenzura” w wyszukiwarce.
+- **Modele aplikacji muzycznych:** ACE-Step, acestep.cpp, audio.cpp, HOT-Step, MiniMax Music 3, YuE (YuE2 Studio), HeartMuLa.
+- **Aktualizacje:** pytanie o instalację na każdym urządzeniu (Android – powiadomienie z przyciskami, Windows – okno, Linux – powiadomienie, macOS – okno), potwierdzenie w panelu; przed instalacją urządzenie dokańcza bieżące zadania.
+- **Ponowne uruchomienie bez przerywania modeli:** po aktualizacji albo restarcie z panelu załadowany model, rpc-server i usługi działają dalej; nowy rdzeń je przejmuje. Osobny przycisk „Uruchom ponownie usługi”.
+- **Poprawki:** Android rozwiązuje nazwy w internecie (DNS) – aktualizacje i pobieranie modeli z telefonu; załącznik czatu nie daje już „HTTP 404” zaraz po wgraniu i nie przerywa rozmowy.
+
 ## Nowości w 0.7
 
 - **Zakładka Narzędzia:** wszystkie narzędzia roju w jednym miejscu, edytor formularzowy zamiast JSON, szablony (obrazy i przeróbka obrazów – stable-diffusion.cpp, transkrypcja – whisper.cpp, czytanie tekstu – Piper, konwersja – FFmpeg, muzyka, wideo), kopiowanie narzędzi między urządzeniami, opcjonalne argumenty `[-i {image}]`, tekst na wejście programu.
