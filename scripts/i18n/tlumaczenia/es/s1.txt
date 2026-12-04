@@ -1,0 +1,280 @@
+281	– campos de la ventana de inicio: texto, texto largo, número, lista de opciones (separadas por |), archivo (subido y enviado al dispositivo), modelo del enjambre (se descarga si el dispositivo no lo tiene).
+282	El programa también recibe las variables de entorno SWARM_OUT, SWARM_THREADS, SWARM_RAM_MB y SWARM_RESUME; muestra el progreso imprimiendo «NN%».
+283	– archivos listos de las versiones oficiales, sin permisos de administrador (carpeta Narzedzia junto a los datos del enjambre), verificados con suma SHA-256.
+284	(Linux desde el paquete .deb/.rpm) – apt/dnf/zypper/pacman mediante el servicio del sistema de la aplicación; solo programas de la lista.
+285	(Windows) y
+286	(macOS) – Windows puede pedir permiso de administrador.
+287	Android no permite ejecutar programas descargados – las herramientas funcionan en los ordenadores del enjambre y el teléfono puede encargarlas.
+288	🧩 Servicios
+289	Programas permanentes que funcionan en el enjambre: servidor multimedia, sincronización de archivos, gestor de contraseñas, hogar inteligente, túnel a internet, sitio web y rutinas de IA. El enjambre elige el dispositivo y, si desaparece, inicia el servicio en otro.
+290	Elige un servicio de la lista – debajo verás una descripción, los programas necesarios, los dispositivos donde puede funcionar y un
+291	tutorial paso a paso
+292	(Jellyfin, Syncthing…) requieren Podman o Docker en el ordenador – el enlace
+293	lo hará por ti.
+294	– fijar a un dispositivo y la definición completa (puertos, carpetas, variables).
+295	En las rutas de carpetas puedes usar {0} (datos del servicio), {1}, {2}, {3}.
+296	– un servidor web sencillo con despliegue automático desde un repositorio de GitHub.
+297	Podman en Windows requiere WSL2. Tras instalarlo, ejecuta en un terminal:
+298	Los teléfonos no ejecutan servicios en contenedores – elige un ordenador del enjambre.
+299	📱 Dispositivos
+300	Lista de dispositivos del enjambre con versión de la aplicación, estado y gestión.
+301	Gestión del dispositivo
+302	– el código QR del enjambre (el teléfono lo escanea con la cámara o con el botón del asistente), un código de unión para pegar en un ordenador y
+303	para el sistema y la arquitectura elegidos.
+304	El código contiene la clave del enjambre – no lo muestres a extraños.
+305	(aplicación, motor de modelos, rpc-server y servicios; búsqueda, resaltado de errores, descarga completa – archivos en la carpeta de datos de la aplicación, subcarpeta
+306	, con fecha en cada línea, 5 archivos de 5 MB),
+307	⛓ Desconectar del enjambre
+308	(con una pregunta: seguir funcionando como enjambre independiente o salir).
+309	– nombre, carpetas de resultados, archivos descargados y caché. La carpeta de modelos se cambia en
+310	Ajustes → Dónde se guardan los modelos
+311	lleva allí) – los modelos descargados se mueven con ella, p. ej. a un disco más grande o a una tarjeta de memoria.
+312	– modo automático (la aplicación se adapta a la batería y la temperatura) o límites manuales; el número de hilos configurado se aplica en ambos modos (en automático el enjambre lo reduce con batería, calor y carga), el límite de RAM en modo automático abarca solo la memoria libre. El modo también se cambia con los botones en
+313	Ajustes → Modo de trabajo de los dispositivos
+314	(cada dispositivo o todos a la vez). El modo
+315	toma exactamente los valores configurados – hilos incluso por encima del número de núcleos, todo el límite de RAM incluso a costa de otros programas, sin reducir bajo carga; el dispositivo puede ralentizarse y, en casos extremos, el sistema puede cerrar procesos a la fuerza – entonces el dispositivo pasa solo a ajustes más ligeros (hilos −1, RAM −1 GB por paso, hasta los valores del modo automático; cambiar los ajustes vuelve a empezar; los umbrales de batería y temperatura siguen activos).
+316	: cuando un modelo o herramienta no cabe en la RAM de ningún dispositivo, ni siquiera dividido, el enjambre lo ejecuta en el dispositivo donde cabe junto con el swap (más lento; se puede desactivar en los ajustes del dispositivo); tareas a la vez; rol en el enjambre; qué hacer tras conectarse al Wi‑Fi (pedir permiso / unirse solo / no iniciarse).
+317	– ruta de llama-server (vacío = integrado), contexto, argumentos adicionales, mantener el modelo en memoria.
+318	– compartir RAM con otros (rpc-server).
+319	Servidores externos
+320	– Ollama, LM Studio y otros servidores compatibles con OpenAI como fuentes adicionales de modelos.
+321	– mide la potencia de cálculo y la memoria; el resultado ayuda al enjambre a repartir tareas.
+322	preguntar por la instalación
+323	(por defecto – cada dispositivo pregunta: el teléfono con una notificación con botones, Windows con una ventana, Linux con una notificación de escritorio, macOS con una ventana; respuestas: Instalar / Más tarde – en 24 h / Omitir esta versión),
+324	solo mostrar
+325	Antes de instalar, el dispositivo puede
+326	terminar las tareas en curso
+327	(no acepta nuevas, espera como máximo los minutos configurados).
+328	Tras la actualización la aplicación se reinicia, y el
+329	modelo cargado, rpc-server y los servicios siguen funcionando
+330	(o – a elegir – se cargan / inician de nuevo). En Android y Windows sustituir toda la aplicación vuelve a cargar los modelos.
+331	En cada dispositivo:
+332	(el modelo y los servicios se mantienen) y
+333	muestra la versión de cada dispositivo y la versión disponible.
+334	lo hace uno por uno, sin detener el enjambre.
+335	(cada nueva versión) o
+336	– en Ajustes.
+337	La actualización de este dispositivo o de todo el enjambre también se inicia desde el menú de la aplicación (Android), el icono de la bandeja (Windows, Linux) y el acceso directo del menú de aplicaciones (Linux).
+338	📶 Red
+339	Latencias entre dispositivos, intensidad de la señal Wi‑Fi y herramientas de red:
+340	(despertar ordenadores), ping, DNS, ruta, escaneo de puertos y prueba de velocidad entre dispositivos.
+341	Puertos usados por el enjambre
+342	Una latencia alta en los teléfonos suele indicar ahorro de energía del Wi‑Fi – la aplicación activa el modo de baja latencia mientras trabaja.
+343	– panel y API
+344	– descubrimiento de dispositivos en la red
+345	– comunicación cifrada entre dispositivos (TLS)
+346	Con el cortafuegos ufw:
+347	sudo ufw allow from 192.168.0.0/16 to any port 7700:7703 proto tcp
+348	🔌 API para otras aplicaciones
+349	El enjambre ofrece una API compatible con
+350	Ollama
+351	– puedes conectar Open WebUI, Continue, SillyTavern, tus propios scripts, etc. Envía la solicitud a cualquier dispositivo y el enjambre elige el modelo y el dispositivo.
+352	http://DIRECCIÓN-DEL-DISPOSITIVO:7700/v1
+353	Dirección: {0}, clave API: la clave de la aplicación de la pestaña API (o la clave del enjambre).
+354	Modelos virtuales: {0}, {1} (el enjambre elige el modelo/cadena de modelos), {2}, {3}, {4}, {5}.
+355	Varios modelos a la vez: {0} con los campos models, messages, combine.
+356	Imágenes, voz, transcripción, música, vídeo: {0}, {1}, {2}, {3}, {4} – usan las herramientas del enjambre.
+357	Cada aplicación puede tener su propia clave con un ajuste: solo el modelo indicado (estricto) o esperar a un dispositivo más potente.
+358	Cronología del enjambre: cambios de coordinador, dispositivos que se unen y desaparecen, tareas, descargas, instalaciones de programas, actualizaciones y errores. Los eventos más importantes también aparecen como notificaciones (teléfono) y globos en el icono de la bandeja (ordenador).
+359	– nombre del enjambre, modelo predeterminado, canal de actualización (beta/estable) y modo de actualización (solo avisar / instalar solo).
+360	en cada dispositivo; qué hacer con archivos que el enjambre no conoce.
+361	– inicio de sesión con contraseña desde otros dispositivos. Roles:
+362	(solo ver),
+363	(dispositivos, servicios, herramientas),
+364	(todo, incluida la instalación de programas y las claves).
+365	Dónde se guardan los modelos
+366	– la carpeta de modelos de cada dispositivo, el espacio libre en disco y cuánto ocupan los modelos descargados.
+367	Mover a otra carpeta
+368	abre un selector de carpetas (en el propio ordenador) o muestra otros discos y tarjetas de memoria con un campo de ruta; luego ves cuánto hay que copiar y cuánto espacio hay, y
+369	empieza con progreso y el botón
+370	. En el mismo disco no se copia nada; en otro – la copia se verifica archivo por archivo y solo entonces la aplicación cambia a ella y la antigua desaparece. Un traslado interrumpido deja los modelos donde estaban.
+371	Volver a la carpeta de la aplicación
+372	restaura la carpeta predeterminada. Durante el traslado el motor se detiene y el dispositivo no acepta tareas; el traslado no empieza mientras se descarga un modelo.
+373	– cifrado de la comunicación entre dispositivos (TLS con los certificados del enjambre), cifrado de la división de modelos, panel sin inicio de sesión en el propio dispositivo. Puedes instalar el certificado del enjambre en el navegador para que HTTPS no avise.
+374	– el secreto principal del enjambre. Cambiarlo desconecta los dispositivos que no lo conocen.
+375	– tu propio fondo del panel (guardado solo en este navegador).
+376	🔔 Icono, notificaciones e inicio automático
+377	Icono en la bandeja junto al reloj: al pasar el ratón muestra el estado del enjambre, las tareas y la carga; los globos informan de eventos importantes.
+378	Menú del icono: abrir el panel, actualizar este dispositivo / todo el enjambre, desconectar del enjambre, salir.
+379	Inicio automático: una tarea del Programador de tareas que se inicia al iniciar sesión y al conectarse a la red (pidiendo permiso, si así se configuró).
+380	El icono de la bandeja (KDE, GNOME con la extensión AppIndicator, XFCE…) requiere el paquete
+381	; al pasar el ratón muestra el estado del enjambre.
+382	Menú del acceso directo «I am THE SWARM» en el menú de aplicaciones: actualizar este dispositivo, actualizar todo el enjambre, desconectar del enjambre.
+383	Servicio de usuario:
+384	Una notificación permanente muestra el estado del enjambre, las tareas actuales y la carga; despliégala para ver más.
+385	Notificaciones separadas sobre eventos importantes (canal «Eventos del enjambre»).
+386	Tras conectarse a una red Wi‑Fi con el enjambre, la aplicación puede pedir permiso para iniciarse (notificación con botones) o iniciarse sola – configúralo en Dispositivos → Recursos y comportamiento.
+387	Desactiva la optimización de batería para la aplicación; si no, Android puede dormirla.
+388	El panel se abre en el navegador; la aplicación se añade a los elementos que se abren al iniciar sesión.
+389	Las notificaciones de permiso de inicio se muestran en una ventana del sistema.
+390	🩺 Solución de problemas
+391	Un dispositivo nuevo no ve el enjambre
+392	«No se encontró llama-server»
+393	«Este modelo no entiende imágenes»
+394	El modelo no tiene el archivo
+395	(proyector de imagen). Descarga un modelo de la categoría Modelos multimodales junto con el archivo mmproj o elige «🧠 el enjambre elige el/los modelo(s)» en el chat.
+396	Un adjunto «no disponible» en una conversación antigua
+397	El archivo se eliminó del enjambre o la conversación viene de un enjambre anterior. La conversación sigue funcionando – el archivo que falta se omite. El botón «Borrar» empieza de nuevo.
+398	Android: «la aplicación puede ser dañina»
+399	Aviso de Play Protect para aplicaciones de fuera de Play Store con firma y permisos desconocidos (instalar actualizaciones, trabajo en segundo plano, acceso a archivos). Elige
+400	Las versiones hasta la 0.7.0 en Android no encontraban direcciones de internet (sin ajustes DNS para el núcleo). Desde la 0.7.1 la aplicación pasa al núcleo los servidores DNS de la red. Instala la 0.7.1 a mano una vez (el APK del código QR en «Añadir dispositivo» o de la página de versiones) – las siguientes actualizaciones irán desde el panel.
+401	Android: la actualización no se instala sobre la versión antigua
+402	Las versiones firmadas con otra clave requieren desinstalar la aplicación una vez. Después las actualizaciones se instalan con normalidad.
+403	. La aplicación no tiene un certificado de editor de pago.
+404	Linux: tras la instalación funciona la versión antigua
+405	El instalador cierra los procesos antiguos y reinicia el servicio. Si queda algo:
+406	La instalación del programa falló
+407	Ambos dispositivos en la misma red (no una red de invitados, sin aislamiento de clientes Wi‑Fi en el router).
+408	Cortafuegos: permite la aplicación en una red privada (puertos en la sección Red).
+409	Introduce la dirección a mano: el código de unión contiene las direcciones del coordinador.
+410	Las aplicaciones para Android, Windows x64/ARM64, Linux x64 y macOS tienen el motor integrado – actualiza la aplicación.
+411	En otras arquitecturas instala llama.cpp en
+412	o indica la ruta en los ajustes del dispositivo.
+413	Error de descarga de GitHub – comprueba internet en el dispositivo; GitHub limita el número de solicitudes (inténtalo dentro de una hora).
+414	«no hay versión lista para …» – no hay archivos listos para esta arquitectura; usa el comando manual indicado junto al programa.
+415	Linux sin el paquete de la aplicación (.deb/.rpm) no tiene servicio del sistema – instala el programa con el comando mostrado en el panel.
+416	Primer enjambre: ordenador + teléfono
+417	Instala la aplicación en el ordenador (Ayuda → Primeros pasos) y sigue el asistente – creará un enjambre nuevo y el ordenador será el coordinador.
+418	En el ordenador abre
+419	y haz clic en
+420	o aquí
+421	En la ventana elige el sistema del teléfono (Android – teléfono) y escanea
+422	con la cámara del teléfono – se descargará el APK correcto.
+423	Instala el APK, inicia la aplicación y en el asistente pulsa
+424	Tras unos segundos el teléfono aparecerá en
+425	. Listo – ambos dispositivos calculan juntos.
+426	Descarga del primer modelo de lenguaje
+427	, en el filtro de formato elige
+428	Haz clic en un modelo, revisa la
+429	valoración de confianza
+430	, descargas y opiniones.
+431	Elige un archivo – una cuantización
+432	– de tamaño hasta ~70% de la RAM libre del dispositivo (p. ej. un modelo de 7–8B ≈ 4,5–5 GB para un ordenador con 8 GB).
+433	Elige un dispositivo y haz clic en
+434	. Verás el progreso en la lista de descargas; el modelo aparecerá en el chat automáticamente.
+435	¿Quieres el modelo en varios dispositivos? En la tabla
+436	configura el número de copias.
+437	Un modelo de un fabricante concreto (Google, Meta, OpenAI…)
+438	y elige la empresa.
+439	Junto al modelo verás la confianza, las descargas y
+440	– pasa el ratón para ver detalles.
+441	Los originales de los fabricantes suelen estar en formato para tarjetas gráficas. Haz clic en
+442	para encontrar una versión que funcione en el enjambre y descarga un archivo (Q4_K_M).
+443	Los modelos de Meta y Google requieren aceptar la licencia en la página del modelo y
+444	(botón en el buscador de Hugging Face).
+445	Modelos para YuE2 Studio, HOT-Step y otras aplicaciones musicales
+446	Elige la aplicación (ACE-Step, acestep.cpp, audio.cpp, HOT-Step, MiniMax Music 3, YuE, HeartMuLa) y lee la descripción – requisitos de hardware y licencia.
+447	Descarga el repositorio completo
+448	al ordenador donde funciona la aplicación.
+449	En la aplicación (p. ej. YuE2 Studio) indica la carpeta Modelos/&lt;autor&gt;__&lt;nombre&gt; o conviértela en una herramienta del enjambre (
+450	Un modelo que entiende imágenes
+451	abre la categoría
+452	Elige un modelo GGUF con el archivo
+453	archivos: el modelo (p. ej. Q4_K_M) y mmproj (p. ej. f16) – mejor con la opción de descargar los archivos elegidos en una sola carpeta.
+454	adjunta una imagen (📎 o Ctrl+V) y haz una pregunta. El modelo «auto» cambiará solo a un modelo multimodal.
+455	Para editar una imagen usa el modo
+456	(tutorial «Imágenes a partir de una descripción»).
+457	Imágenes a partir de una descripción y edición de fotos (stable-diffusion.cpp)
+458	, en la sección
+459	elige un ordenador y haz clic en
+460	Descarga un modelo: en
+461	y descarga un archivo .gguf o .safetensors (SD 1.5 Q8 ≈ 1,7 GB – bueno para empezar).
+462	elige el mismo dispositivo y la plantilla
+463	; en el parámetro
+464	configura el modelo predeterminado y guarda.
+465	y describe la imagen (mejor en inglés, p. ej.
+466	Edición: en el modo 🖼 Imagen adjunta una foto y describe el cambio – la herramienta la usará como punto de partida (intensidad de edición 0,6).
+467	El resultado aparecerá en el chat y en
+468	Convertir una grabación en texto (whisper.cpp)
+469	(Windows: descarga desde GitHub; Linux:
+470	, si la distribución lo tiene, o compilación desde el código fuente; macOS: Homebrew).
+471	con el modelo «base» (rápido) o «small» (más preciso).
+472	Añade una herramienta desde la plantilla
+473	→ elige el archivo de grabación, el idioma
+474	Resultado: un archivo .txt y subtítulos .srt en
+475	Lectura de texto en voz alta (Piper)
+476	y descarga una voz para tu idioma.
+477	Iníciala, pega el texto y elige una voz – el archivo mowa.wav aparecerá en Archivos. Desde la API:
+478	La música la generan grandes modelos en Python que se instalan a mano en un ordenador potente (mejor con tarjeta gráfica).
+479	Instala ACE-Step según sus instrucciones (repositorio ACE-Step en GitHub) y prepara un script generador que reciba la descripción, la letra, la duración y la carpeta de salida.
+480	; en el campo
+481	– la descripción del estilo va a la herramienta.
+482	YuE / tu propio estudio con API local: usa
+483	con un script que envíe una solicitud a la API del estudio y guarde el resultado en {out}.
+484	Vídeo a partir de una descripción o imagen
+485	Generar vídeo requiere un ordenador muy potente (normalmente una tarjeta gráfica con 12+ GB de memoria).
+486	Instala el generador elegido en Python (p. ej. Wan 2.x, LTX-Video) según sus instrucciones y prepara un script que reciba la descripción, una imagen inicial opcional, la duración y la carpeta de salida.
+487	Vídeo (script propio)
+488	y ajusta los argumentos al script.
+489	Varios modelos en una tarea
+490	Descarga al menos dos modelos (p. ej. uno para conversar y otro para código) – pueden estar en dispositivos distintos.
+491	– el enjambre adapta el modelo a la pregunta.
+492	O activa
+493	y elige los modelos y el modelo que combina las respuestas.
+494	Despliega las respuestas de cada modelo bajo el mensaje.
+495	Un modelo grande en varios dispositivos
+496	Asegúrate de que los dispositivos tienen activado
+497	Compartir RAM con otros
+498	(Dispositivos → ajustes → División de modelos grandes) – activado por defecto.
+499	elige un modelo grande, el dispositivo principal y los ayudantes.
+500	El plan muestra el reparto de memoria y la velocidad estimada. Haz clic en
+501	El chat con este modelo se calculará en todos los dispositivos elegidos. Funciona mejor por cable o con Wi‑Fi 5/6 rápido.
+502	Servidor multimedia doméstico (Jellyfin)
+503	y lee la descripción bajo la lista.
+504	Si ningún dispositivo tiene contenedores, haz clic en
+505	– elige un ordenador y
+506	; en un momento el estado cambiará a «funcionando».
+507	y sigue el asistente de Jellyfin; añade las bibliotecas /media/wyniki y /media/pobrane.
+508	Tus propias carpetas de películas se añaden en
+509	Acceso al enjambre desde internet (túnel de Cloudflare)
+510	Necesitas una cuenta gratuita de Cloudflare y tu propio dominio añadido a Cloudflare.
+511	(Cloudflared) y copia el token.
+512	– el enjambre descarga cloudflared.
+513	→ sustituye WKLEJ_TOKEN por tu token, guarda.
+514	Primero crea cuentas con contraseñas (
+515	→ Cuentas) – el panel en internet requiere iniciar sesión.
+516	Cuentas, roles y cifrado
+517	crea una cuenta de administrador con contraseña.
+518	Añade cuentas para tu familia con el rol
+519	deja activado el cifrado de la comunicación (TLS) – requiere la versión 0.5.0+ en todos los dispositivos.
+520	Opcionalmente desactiva «Panel en el propio dispositivo sin inicio de sesión» si varias personas usan el ordenador.
+521	Conectar otra aplicación de IA por la API
+522	crea
+523	En la aplicación (Open WebUI, Continue, SillyTavern…) elige el proveedor «OpenAI-compatible», la dirección
+524	y la clave.
+525	o un modelo concreto de la lista.
+526	Prueba en un terminal:
+527	Actualizar todo el enjambre
+528	Nueva versión – preguntar por la instalación
+529	Antes de instalar – terminar las tareas en curso
+530	, modelos y servicios –
+531	siguen funcionando
+532	Cuando hay una versión nueva, aparece una barra arriba del panel. Abre
+533	y confirma en la ventana de pregunta – el enjambre actualiza los dispositivos uno por uno, cada uno termina antes sus tareas.
+534	El teléfono pedirá permiso para instalar (Android requiere confirmación).
+535	El canal (beta/estable) y la instalación automática se configuran en
+536	Fija la hora (p. ej. 07:30) y los días, elige un modelo y escribe la instrucción (p. ej. «Prepara un plan del día y una curiosidad»).
+537	El resultado se guarda como archivo en Wyniki/Rutyny en el dispositivo elegido.
+538	Sitio web desde GitHub
+539	elige un dispositivo y marca «Activar sitio web».
+540	Introduce la dirección del repositorio de GitHub, la rama y, opcionalmente, una subcarpeta (p. ej. dist).
+541	El sitio se actualiza solo tras cada cambio en el repositorio (cada pocos minutos).
+542	Inicio automático y permiso
+543	En los ajustes del dispositivo (
+544	elige: pedir permiso, unirse sin preguntar o no iniciarse solo.
+545	Con «preguntar» la solicitud aparece en el propio dispositivo (notificación / ventana)
+546	en la barra del panel del coordinador – puedes dar permiso en cualquiera de los dos sitios.
+547	La opción «permitir siempre» recuerda el dispositivo en el coordinador.
+548	Despertar un ordenador por la red (Wake on LAN)
+549	Activa Wake on LAN en la BIOS/UEFI del ordenador y en los ajustes de la tarjeta de red (mejor con conexión por cable).
+550	Cuando el ordenador está apagado, en
+551	o usa Red → Herramientas de red → Wake on LAN.
+552	Tras iniciarse, la aplicación se une al enjambre (según el ajuste de inicio automático).
+553	Desconectar un dispositivo del enjambre
+554	(o desde el menú de la aplicación en el propio dispositivo).
+555	seguir funcionando como enjambre independiente
+556	(el dispositivo crea su propio enjambre) o
+557	salir
+558	(la aplicación se cierra y en el siguiente inicio muestra el asistente).
+559	Si desconectas el coordinador, primero cederá el rol a otro dispositivo.
+560	Descripciones para el sistema:
