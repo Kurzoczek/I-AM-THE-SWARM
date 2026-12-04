@@ -61,6 +61,7 @@ func main() {
 	}
 	snap := cfg.Snapshot()
 	sweepModelsMove(snap)
+	ensureDirs(snap)
 	ip := snap.Advertise
 	if ip == "" {
 		ip = localIP()

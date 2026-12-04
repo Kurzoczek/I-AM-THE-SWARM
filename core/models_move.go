@@ -385,6 +385,23 @@ func sweepModelsMove(cfg Config) {
 	}
 }
 
+// ensureDirs – przy starcie: foldery modeli, wyników i pobranych są zawsze na miejscu (dotąd powstawały
+// tylko przy pierwszej konfiguracji i pierwszym pobraniu). Folder na odłączonym dysku nie jest tworzony
+// na pustym punkcie montowania – foldery domyślne zawsze, inne tylko gdy istnieje folder nadrzędny.
+func ensureDirs(cfg Config) {
+	def := defaultDirs()
+	for _, d := range []string{cfg.Dirs.Models, cfg.Dirs.Outputs, cfg.Dirs.Downloads, cfg.Dirs.Cache} {
+		if d == "" {
+			continue
+		}
+		if d == def.Models || d == def.Outputs || d == def.Downloads || d == def.Cache {
+			os.MkdirAll(d, 0o755)
+		} else if st, err := os.Stat(filepath.Dir(d)); err == nil && st.IsDir() {
+			os.MkdirAll(d, 0o755)
+		}
+	}
+}
+
 // ---------- wybór folderu ----------
 
 type dirChoice struct {
