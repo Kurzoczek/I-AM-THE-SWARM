@@ -53,7 +53,7 @@
 653	no test
 654	(disabled for the swarm)
 655	Model
-656	⚡ loading
+656	⚡ charging
 657	Manual
 658	⚠ Force
 659	No report from the device

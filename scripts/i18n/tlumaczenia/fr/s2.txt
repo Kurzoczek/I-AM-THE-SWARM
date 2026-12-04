@@ -1,0 +1,280 @@
+561	Rechercher dans {0}…
+562	Description de chaque partie de l'application. Les boutons « → » mènent à l'endroit décrit, et le contenu s'adapte au système choisi.
+563	Tutoriels pas à pas pour toutes les fonctions. Les boutons des étapes ouvrent directement le bon endroit du panneau.
+564	Pour commencer
+565	Rubriques d'aide
+566	Un cluster de calcul composé de vos appareils – ordinateurs sous Windows, Linux et macOS et téléphones Android – reliés en Wi‑Fi.
+567	Cet appareil
+568	Canal de mise à jour
+569	Auteur et projet
+570	Kurzoczek – page de l'auteur sur GitHub
+571	toutes les versions et fichiers à télécharger
+572	Signaler un problème
+573	nouveau ticket (issue)
+574	règles de signalement des vulnérabilités
+575	L'essaim fonctionne entièrement dans votre réseau. Il n'utilise internet que pour vérifier les mises à jour (GitHub), télécharger des modèles (Hugging Face) et des programmes (GitHub, gestionnaires de paquets).
+576	Versions des appareils de l'essaim
+577	Merci aux auteurs :
+578	(icône de la zone de notification sous Linux). Chacun a sa propre licence – les programmes installés par l'essaim sont téléchargés depuis les versions officielles de leurs auteurs.
+579	pas de connexion à Hugging Face : {0}
+580	Hugging Face a refusé l'accès (le modèle exige l'acceptation d'une licence ou un jeton – Paramètres → Hugging Face)
+581	introuvable
+582	Téléchargement depuis Hugging Face : {0} ({1} fichiers) → {2}
+583	auteur hors de la liste des créateurs et quantificateurs connus
+584	très populaire (plus de 100 000 téléchargements)
+585	populaire (plus de 10 000 téléchargements)
+586	plus de mille téléchargements
+587	peu de téléchargements – peu de personnes l'ont vérifié
+588	publié récemment (il y a moins d'un mois)
+589	uniquement des formats de fichiers sûrs (GGUF / safetensors)
+590	{0} fichier(s) au format pickle (.bin/.pt/.ckpt) – ils peuvent exécuter du code au chargement
+591	aucune licence indiquée
+592	l'analyseur de Hugging Face a marqué des fichiers comme dangereux : {0}
+593	l'analyseur de Hugging Face conseille la prudence : {0}
+594	fichiers vérifiés par l'analyseur de Hugging Face – rien à signaler
+595	Prudence
+596	nom de dépôt incorrect
+597	Pas de clé
+598	L'appareil « {0} » n'est pas encore configuré
+599	Ouvrez l'assistant de premier démarrage sur cet appareil :
+600	📶 Cet appareil est revenu sur le réseau de l'essaim « {0} »
+601	L'application a démarré automatiquement et attend l'accord pour rejoindre. Vous pouvez le donner ici ou dans le panneau du coordinateur (ou d'un autre appareil de l'essaim).
+602	Rejoindre l'essaim
+603	Pas maintenant
+604	Modifier le comportement : Appareils → paramètres de l'appareil → « Après le démarrage ou la connexion au Wi‑Fi ».
+605	Connexion en cours…
+606	L'appareil reste hors de l'essaim
+607	⬆ Nouvelle version de l'application disponible pour {0} appareil(s)
+608	Appareils → Mises à jour
+610	({0}) est revenu sur le réseau et demande l'accord pour rejoindre l'essaim.
+611	🔐 Créez un compte administrateur avec mot de passe – vous vous connecterez alors au panneau depuis d'autres appareils avec un compte, et non avec la clé de l'essaim.
+612	Plus tard
+613	Accord envoyé
+614	Cet appareil rejoindra sans demander
+615	Refusé
+616	Retiré de « toujours autoriser »
+617	Connexion à l'essaim « {0} »
+618	Utilisateur
+619	Mot de passe
+620	J'ai la clé de l'essaim
+621	Clé de l'essaim (fonctionne comme un compte administrateur)
+622	Connexion non chiffrée – le mot de passe circule en clair sur le réseau.
+623	Passer en HTTPS
+624	Erreur de connexion
+625	Clé incorrecte
+626	utilisateur
+627	lecteur
+628	Tableau de bord
+629	Chat
+630	Outils
+631	Services
+632	Appareils
+633	Réseau
+634	Aide
+635	⚠ Mode « Forcer » : l'essaim prend exactement le nombre de threads réglé (même plus que de cœurs ; 0 – tous les cœurs) et toute la limite de RAM – y compris la mémoire utilisée par d'autres programmes – et ne réduit pas le travail sous charge, en économie de batterie ni en refroidissement. L'appareil peut ralentir et, dans les cas extrêmes, le système d'exploitation peut arrêter de force des processus (l'application de l'essaim, le moteur de modèles ou d'autres programmes). Quand le système arrête de force un processus de l'essaim, l'appareil passe de lui-même à des réglages plus légers (threads −1, RAM −1 Go par étape) – jusqu'aux valeurs du mode automatique. Les seuils de batterie et de température réglés restent actifs.
+636	Langue
+637	en file d'attente
+638	erreur
+639	Aucune donnée
+640	Pas de coordinateur – élection d'un nouveau en cours (normal pendant quelques secondes)
+641	Cluster en bon état · coordinateur : {0} · {1} appareil(s)
+642	Connexion à cet appareil perdue ({0}). Nouvelle tentative…
+643	Tout déplier
+644	Tout replier
+645	Essaim
+646	{0} · le pilote, parties sur {1} appareil(s)
+647	partie (répartition par mémoire)
+648	disponible
+649	déconnecté
+650	prête de la RAM
+651	mode manuel
+652	· assoupli de {0} {1} après l'arrêt forcé d'un processus
+653	pas de test
+654	(désactivé pour l'essaim)
+655	Modèle
+656	⚡ en charge
+657	Manuel
+658	⚠ Forcer
+659	Aucun rapport de l'appareil
+660	En mode automatique, l'essaim ne prend que la mémoire non utilisée par d'autres programmes. En modes Manuel et Forcer (paramètres de l'appareil) – toute la limite.
+661	(réglé {0}% = {1} – le reste est utilisé par d'autres programmes)
+662	– l'appareil a {0} cœurs
+663	appareils disponibles
+664	RAM pour le cluster (sur {0}{1})
+665	tâches en cours
+666	en file / en attente
+667	modèles dans l'essaim
+668	réservoir de puissance (RAM partagée avec d'autres · GFLOPS au total)
+669	· réglé {0}, le reste est utilisé par d'autres programmes
+670	Aucun événement
+671	🕒 Chronologie du cluster
+672	💾 Enregistrer dans un fichier
+673	{0} événements (l'essaim garde les 400 derniers ; l'historique complet de chaque appareil est dans son journal : Appareils → Gérer → 📜 Journal).
+674	🗑 Effacer l'historique
+675	événements (l'essaim garde les 400 derniers ; l'historique complet de chaque appareil est dans son journal : Appareils → Gérer → 📜 Journal).
+676	[ERREUR]
+677	Effacer l'historique des événements de tout l'essaim ? Une entrée signalant l'effacement restera. Les journaux des appareils (📜 Journal) ne changent pas.
+678	Historique des événements effacé
+679	Latences entre appareils (Wi‑Fi)
+680	Temps de réponse mesuré par l'appareil de la ligne vers celui de la colonne. Vert < 15 ms, jaune < 60 ms. Des valeurs élevées sur les téléphones indiquent généralement l'économie d'énergie du Wi‑Fi.
+681	de \ vers
+682	Signal Wi‑Fi
+683	Appareil
+684	Signal
+685	Liaison
+686	Impossible d'enregistrer la conversation dans le navigateur :
+687	Remplacer la partie la plus ancienne de la conversation par un résumé – l'original reste lisible
+688	Écrivez un message… (Entrée – envoyer, Maj+Entrée – nouvelle ligne)
+689	Joindre des fichiers
+690	Déposez les fichiers pour les ajouter au message
+691	Images, fichiers texte et code, audio et vidéo · vous pouvez aussi coller depuis le presse-papiers (Ctrl+V)
+692	Enregistrer les fichiers des outils sur
+693	🔧 Outil
+694	Effacer
+695	Modèle complet uniquement (ne pas passer à un plus petit, attendre des appareils plus puissants)
+696	Afficher le déroulement du travail et la réflexion du modèle (chargement, appareils, raisonnement)
+697	Interroger plusieurs modèles à la fois et combiner les réponses
+698	📎 Joindre
+699	Envoyer
+700	Attendez la fin de l'envoi du message en cours
+701	Conversation et analyse – modèle de langage
+702	Écriture, édition, traduction, résumés
+703	Texte + images (et autres médias) – modèle multimodal
+704	Création et retouche d'images – description dans le champ, éventuellement une image en pièce jointe
+705	Création et montage vidéo – description dans le champ, éventuellement une image/un clip en pièce jointe
+706	Création et édition de musique (ACE-Step, YuE2 Studio…) – description/paroles dans le champ
+707	meilleur pour la conversation
+708	meilleur pour le code
+709	La même question ira à chaque modèle coché – l'essaim les répartira entre appareils. Ensuite un modèle combinera les réponses en la meilleure.
+710	Réponses combinées par
+711	Enregistrer
+712	Annuler
+713	le meilleur modèle de conversation
+714	ne pas combiner – afficher séparément
+715	– aucun outil dans l'essaim
+716	aucun appareil n'a d'outil pour ce mode – ajoutez-le dans l'onglet
+717	l'outil « {0} » est ajouté, mais le programme manque – installez {1} dans
+718	Outils → Programmes
+719	Décrivez l'image à créer ou la modification de l'image jointe…
+720	Décrivez la vidéo à créer…
+721	Décrivez le morceau (style, ambiance) ou saisissez les paroles…
+722	Que faut-il écrire, corriger ou traduire ?
+723	{0} : la taille maximale est de {1} Mo
+724	La taille totale des pièces jointes peut être au plus de 128 Mo
+725	Pièces jointes · images et fichiers texte/code
+726	selon les paramètres du cluster
+727	cet appareil (depuis lequel je commande)
+728	l'appareil qui a calculé
+729	appareil :
+730	auto – le meilleur disponible
+731	🧠 l'essaim choisit le(s) modèle(s) pour la tâche
+732	💾 Enregistrer sur un appareil…
+733	🗜 Messages compressés ({0}) – cliquez pour lire
+734	La conversation part vers l'essaim : le coordinateur choisit l'appareil le plus apte. Si l'appareil disparaît en cours de route, la réponse sera terminée sur un autre.
+735	et la réflexion du modèle
+736	(en direct)
+737	Résumé de la partie précédente de la conversation
+738	Tâche d'outil (retirée de la liste)
+739	(indisponible)
+740	Ouvrir la pièce jointe
+741	Réponses des différents modèles ({0})
+742	Impossible d'envoyer {0} (HTTP {1})
+743	aucun appareil disposant d'une copie du fichier n'est disponible pour le moment
+745	le modèle a renvoyé un résumé vide
+746	Trop peu de messages – les {0} derniers restent toujours entiers
+747	La partie la plus ancienne de la conversation est compressée – l'original est sous « 🗜 Messages compressés »
+748	Compression interrompue
+749	La compression a échoué :
+750	Analyse les fichiers joints.
+751	Un modèle de langage décrira et analysera l'image, mais ne la modifiera pas. Pour modifier une image, choisissez le mode « 🖼 Image » (un outil est nécessaire : onglet Outils).
+752	combiné par
+753	envoi vers l'essaim…
+754	compression de la partie la plus ancienne de la conversation…
+755	Impossible de compresser la conversation :
+756	Les pièces jointes de cette conversation dépassent la limite de 30 Mo. Effacez la conversation et réessayez.
+757	calcule sur :
+758	la conversation ne tient pas dans le contexte – compression de la partie la plus ancienne…
+759	essaim
+760	· déplacé en cours de route, terminé
+761	Envoi arrêté
+762	Aucun appareil n'a d'outils – ajoutez-en dans l'onglet Outils.
+763	Lancer un outil dans l'essaim
+764	Outil
+765	Enregistrer les résultats sur
+766	Il manque le programme de cet outil sur {0} – installez {1} :
+767	. La tâche attendra que le programme soit présent.
+768	{0} (modèle – sera récupéré si l'appareil ne l'a pas)
+769	Envoi du fichier…
+770	Erreur :
+771	Enregistrer « {0} » sur un appareil
+772	Le fichier sera copié en Wi‑Fi dans le dossier des résultats (ou « Téléchargements ») de l'appareil choisi – selon sa configuration.
+773	(l'a déjà)
+774	Copie démarrée
+775	Tâches dans l'essaim
+776	+ Nouvelle tâche d'outil
+777	Modèle / outil
+778	Progression
+779	Détails
+780	outil
+781	+ RAM de {0} appareil(s)
+782	{0} caractères
+783	{0} fichier(s)
+784	Relancer
+785	Supprimer
+786	Aucune tâche
+787	Terminé
+788	Fermer
+789	Erreur
+790	💭 Réflexion du modèle
+791	({0} caractères)
+792	Fichiers dans l'essaim
+793	Résultats des outils et fichiers envoyés depuis le navigateur. Chaque fichier peut avoir des copies sur plusieurs appareils – vous pouvez le télécharger depuis n'importe lequel tant qu'une copie est disponible.
+794	Envoi…
+795	Fichier
+796	Copies sur
+797	le fichier était sur le disque mais pas dans la liste de l'essaim (p. ex. après une coupure de courant ou une panne réseau)
+798	Aucun fichier
+799	Retirer le fichier de la liste ? (le fichier reste sur le disque de l'appareil)
+800	Où sont les modèles
+801	● – chargé en mémoire, ✓ – fichier sur le disque (tient dans la limite de RAM), ◐ – le fichier est là, mais le modèle ne tiendra pas (il peut être réparti avec d'autres appareils).
+802	Télécharger un modèle / un fichier sur un appareil
+803	Adresse du fichier (p. ex. un lien vers un .gguf sur Hugging Face)
+804	Télécharger sur cet appareil
+805	Quand un modèle est indisponible (p. ex. l'appareil qui l'a est déconnecté), l'essaim utilise une solution de repli. Format : une ligne par modèle :
+806	Modèle par défaut pour « auto »
+807	auto – le plus grand qui tient
+808	Téléchargement démarré
+809	Tous les modèles de l'essaim – aussi pour les images, la musique, la vidéo, YuE2 Studio
+810	Fichiers et dossiers du dossier « Modèles » de chaque appareil (GGUF, safetensors, ONNX, dossiers de modèles). L'essaim garde des copies sur plusieurs appareils et récupère lui-même un modèle manquant – depuis un autre appareil ou depuis internet.
+811	Est sur
+812	source connue – peut être récupéré depuis internet
+813	Supprimer le modèle
+814	Aucun modèle
+815	c'est le modèle d'un cluster de modèle – le cluster de modèle sera désactivé
+816	c'est un modèle de repli – il sera désactivé
+817	l'essaim garde des copies de ce modèle – sa suppression d'un appareil peut être compensée
+818	Supprimer le modèle « {0} »
+819	Supprimer de tous les appareils
+820	Supprimer «
+821	 » de tous les appareils de l'essaim ? Les fichiers seront effacés des disques.
+822	Partiellement :
+823	Supprimé (
+824	L'essaim fera
+825	Modèles de langage pour la conversation et l'analyse
+826	Création et retouche d'images
+827	Génération et retouche d'images
+828	Création et édition de textes
+829	Écriture, traduction et édition
+830	Création et montage vidéo
+831	Génération et traitement de vidéos
+832	Création et édition de musique
+833	Génération et édition de morceaux
+834	Ils comprennent plusieurs types de données à la fois – texte, image, son, vidéo, documents
+835	Son + texte → texte
+836	Recherche dans des documents (images de pages)
+837	Qwen2.5-Omni 3B (texte, image, son)
+838	Tient sur un seul appareil
+839	Possible après répartition du modèle entre appareils
+840	Trop grand pour le cluster actuel
+841	{0} · Puissance du cluster : {1} appareil(s), {2} de RAM au total, {3} au maximum sur un appareil
+842	Disponibles localement
