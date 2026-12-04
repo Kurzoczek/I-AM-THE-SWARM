@@ -15,3 +15,6 @@ windows/IamTheSwarm/llama/
 *.iml
 .vs/
 __pycache__/
+core/iamtheswarm
+core/swarm
+dist/

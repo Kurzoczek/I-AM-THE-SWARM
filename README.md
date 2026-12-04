@@ -1,6 +1,6 @@
 # I am THE SWARM
 
-Klaster obliczeniowy z Twoich urządzeń: komputerów z Windows i Linuksem , macOS oraz telefonów z Androidem. Wszystko działa po Wi‑Fi. Każde urządzenie jest jednocześnie **agentem** (liczy zadania) i **koordynatorem** (gdy trzeba, przejmuje dowodzenie). Panel jest po polsku.
+Klaster obliczeniowy z Twoich urządzeń: komputerów z Windows, Linuksem i macOS oraz telefonów z Androidem. Wszystko działa po Wi‑Fi. Każde urządzenie jest jednocześnie **agentem** (liczy zadania) i **koordynatorem** (gdy trzeba, przejmuje dowodzenie). Panel jest po polsku.
 
 | System | Plik | Co jest w środku |
 |---|---|---|
