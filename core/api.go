@@ -82,6 +82,22 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/jobs", a.need(lvlUser, a.leaderOnly(a.handleCreateJob)))
 	mux.HandleFunc("/api/jobs/", a.need(lvlUser, a.leaderOnly(a.handleJobAction)))
 	mux.HandleFunc("/api/settings", a.need(lvlAdmin, a.leaderOnly(a.handleSettings)))
+	mux.HandleFunc("/api/events", a.need(lvlAdmin, a.leaderOnly(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "DELETE" {
+			httpErr(w, 405, "tylko DELETE")
+			return
+		}
+		who := r.Header.Get("X-Swarm-User")
+		if _, err := a.cl.Apply(func(s *State) {
+			n := len(s.Events)
+			s.Events = nil
+			s.addEvent("info", fmt.Sprintf("Historia zdarzeń wyczyszczona (%d wpisów) – %s", n, who))
+		}); err != nil {
+			httpErr(w, 500, err.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true})
+	})))
 	mux.HandleFunc("/api/nodes/", a.need(lvlOperator, a.leaderOnly(a.handleNodeAction2)))
 	mux.HandleFunc("/api/files/", a.filesAuth(a.handleFiles))
 	mux.HandleFunc("/api/upload", a.need(lvlUser, a.handleUpload))

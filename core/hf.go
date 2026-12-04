@@ -32,6 +32,46 @@ type hfModel struct {
 	CreatedAt    time.Time `json:"createdAt"`
 	Gated        any       `json:"gated"`
 	Trending     float64   `json:"trendingScore"`
+	// rozmiar modelu: liczba parametrów (safetensors / gguf) i miejsce zajmowane przez repozytorium
+	Safetensors *struct {
+		Total int64 `json:"total"`
+	} `json:"safetensors,omitempty"`
+	GGUF *struct {
+		Total int64 `json:"total"`
+	} `json:"gguf,omitempty"`
+	UsedStorage int64 `json:"usedStorage,omitempty"`
+}
+
+// pola listy modeli – z „expand” Hugging Face zwraca tylko wskazane, więc podajemy wszystkie potrzebne
+var hfExpand = []string{"downloads", "likes", "pipeline_tag", "library_name", "tags", "lastModified", "createdAt",
+	"gated", "trendingScore", "safetensors", "gguf", "usedStorage"}
+
+func hfExpandQuery() string {
+	v := url.Values{}
+	for _, e := range hfExpand {
+		v.Add("expand[]", e)
+	}
+	return v.Encode()
+}
+
+// hfList – lista modeli z rozmiarami; gdy Hugging Face nie przyjmie „expand” – zwykła lista.
+func (a *App) hfList(ctx context.Context, v url.Values, out *[]hfModel) error {
+	if err := a.hfGet(ctx, hfAPI+"/models?"+v.Encode()+"&"+hfExpandQuery(), out); err == nil {
+		return nil
+	}
+	*out = nil
+	return a.hfGet(ctx, hfAPI+"/models?"+v.Encode(), out)
+}
+
+// params – liczba parametrów modelu (0 – nieznana).
+func (m hfModel) params() int64 {
+	if m.GGUF != nil && m.GGUF.Total > 0 {
+		return m.GGUF.Total
+	}
+	if m.Safetensors != nil {
+		return m.Safetensors.Total
+	}
+	return 0
 }
 
 func (a *App) hfToken() string {
@@ -109,7 +149,7 @@ func (a *App) handleHFModels(w http.ResponseWriter, r *http.Request) {
 			v := cloneValues(base)
 			v.Set("search", t)
 			var part []hfModel
-			if err := a.hfGet(ctx, hfAPI+"/models?"+v.Encode(), &part); err != nil {
+			if err := a.hfList(ctx, v, &part); err != nil {
 				httpErr(w, 502, err.Error())
 				return
 			}
@@ -148,7 +188,7 @@ func (a *App) handleHFModels(w http.ResponseWriter, r *http.Request) {
 		if search != "" {
 			v.Set("search", search)
 		}
-		if err := a.hfGet(ctx, hfAPI+"/models?"+v.Encode(), &all); err != nil {
+		if err := a.hfList(ctx, v, &all); err != nil {
 			httpErr(w, 502, err.Error())
 			return
 		}
@@ -184,7 +224,8 @@ func hfSummary(m hfModel) map[string]any {
 	tr := assessTrust(trustInput{author: strings.Split(m.ID, "/")[0], downloads: m.Downloads, likes: m.Likes, created: m.CreatedAt, license: lic})
 	return map[string]any{"id": m.ID, "downloads": m.Downloads, "likes": m.Likes, "pipeline": m.Pipeline,
 		"library": m.Library, "tags": m.Tags, "updated": m.LastModified, "gated": gated, "uncensored": uncens,
-		"gguf": containsStr(m.Tags, "gguf") || m.Library == "gguf", "trust": tr, "license": lic}
+		"gguf": containsStr(m.Tags, "gguf") || m.Library == "gguf", "trust": tr, "license": lic,
+		"params": m.params(), "storage": m.UsedStorage}
 }
 
 // handleHFBatch – /api/hf/batch?repos=a/b,c/d: skrót o kilku wskazanych modelach naraz
@@ -205,7 +246,12 @@ func (a *App) handleHFBatch(w http.ResponseWriter, r *http.Request) {
 		go func(i int, repo string) {
 			defer wg.Done()
 			var m hfModel
-			if err := a.hfGet(ctx, hfAPI+"/models/"+repo, &m); err != nil || m.ID == "" {
+			err := a.hfGet(ctx, hfAPI+"/models/"+repo+"?"+hfExpandQuery(), &m)
+			if err != nil || m.ID == "" {
+				m = hfModel{}
+				err = a.hfGet(ctx, hfAPI+"/models/"+repo, &m) // bez dodatkowych pól
+			}
+			if err != nil || m.ID == "" {
 				msg := "nie znaleziono"
 				if err != nil {
 					msg = err.Error()

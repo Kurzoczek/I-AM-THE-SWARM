@@ -32,6 +32,42 @@ nav button,nav a.tab{background:none;border:1px solid transparent;color:var(--mu
 nav button:hover,nav a.tab:hover{color:var(--text);background:rgba(179,77,255,.1)}
 nav button.on,nav a.tab.on{color:var(--text);background:rgba(179,77,255,.2);border-color:var(--line)}
 main{padding:18px;max-width:1500px;margin:0 auto}
+/* spis sekcji po lewej i zwijane sekcje (zakładki z wieloma kartami) */
+.sx{display:flex;gap:14px;align-items:flex-start}
+.sxnav{flex:0 0 210px;position:sticky;top:10px;max-height:88vh;overflow:auto}
+.sxnav .sxt{font-weight:700;font-size:16px;margin:0 0 6px}
+.sxnav .sxlist{display:flex;flex-direction:column}
+.sxnav a{display:block;padding:4px 0;color:var(--acc2);font-size:13px;text-decoration:none;cursor:pointer;line-height:1.3}
+.sxnav a.zw{color:var(--muted)}
+.sxnav .sxall{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}
+.sxbody{flex:1;min-width:0}
+.card.sect>.sxh{cursor:pointer;user-select:none}
+#mdirBox .row>button{flex:0 0 auto}
+.evscroll{max-height:68vh;overflow:auto;padding-right:4px}
+.hfscroll{max-height:62vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.hfscroll thead th{position:sticky;top:0;background:#1d1229;z-index:1}
+th.sortable{cursor:pointer;user-select:none;white-space:nowrap}th.sortable:hover{color:var(--acc2)}
+.modebar{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+.modebar button{padding:4px 10px;font-size:12px}
+.b.warnb{background:var(--warn);color:#1a1205;border-color:var(--warn)}
+.card.sect>.sxh h3::before,.card.sect>h3.sxh::before{content:"▾ ";color:var(--muted)}
+.card.sect.closed>.sxh h3::before,.card.sect.closed>h3.sxh::before{content:"▸ "}
+.card.sect.closed>:not(.sxh){display:none!important}
+.card.sect.closed>.sxh{margin-bottom:0}
+.sxhandle,.sxback{display:none}
+/* telefon: spis wysuwany od lewej – uchwyt przy krawędzi albo przesunięcie palcem od lewej krawędzi */
+@media(max-width:900px){
+  .sx{display:block}
+  .sxnav{position:fixed;left:0;top:0;bottom:0;width:75vw;max-width:340px;max-height:none;margin:0;border-radius:0 14px 14px 0;
+    transform:translateX(-105%);transition:transform .22s ease;z-index:60;overflow:auto;padding-top:18px}
+  .sx.open .sxnav{transform:none}
+  .sxnav a{font-size:15px;padding:8px 0}
+  .sx.open .sxback{display:block;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:59}
+  .sx.has .sxhandle{display:flex;align-items:center;gap:4px;position:fixed;left:0;top:42%;z-index:58;padding:12px 5px;
+    background:var(--panel2);border:1px solid var(--line);border-left:0;border-radius:0 10px 10px 0;color:var(--acc2);
+    writing-mode:vertical-rl;font-size:13px;cursor:pointer;user-select:none}
+  .sx.open .sxhandle{display:none}
+}
 a{color:var(--acc)}
 .banner{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:var(--r);margin-bottom:16px;font-weight:600;border:1px solid}
 .banner.ok{background:rgba(92,242,176,.1);border-color:rgba(92,242,176,.4)}
@@ -252,7 +288,7 @@ const can = l => S && S.me && (LVL[S.me.role]||0) >= LVL[l];
 const TABS = [["pulpit","Pulpit"],["czat","Czat"],["zadania","Zadania"],["pliki","Pliki"],["modele","Modele"],["narzedzia","Narzędzia"],["uslugi","Usługi"],["urzadzenia","Urządzenia"],["siec","Sieć"],["api","API"],["zdarzenia","Zdarzenia"],["ustawienia","Ustawienia"],["pomoc","Pomoc"],["samouczki","Samouczki"],["informacje","Informacje"]];
 const FORCE_WARN="⚠ Tryb „Wymuś”: rój bierze dokładnie ustawioną liczbę wątków (także więcej niż rdzeni; 0 – wszystkie rdzenie) i pełny limit RAM – również pamięć, której używają inne programy – i nie zmniejsza pracy przy obciążeniu, oszczędzaniu baterii ani chłodzeniu. Urządzenie może zwalniać, a w skrajnych przypadkach system operacyjny może siłowo zamknąć procesy (aplikację roju, silnik modeli albo inne programy). Gdy system siłowo zamknie proces roju, urządzenie samo przechodzi na lżejsze ustawienia (wątki −1, RAM −1 GB na krok) – aż do wartości trybu automatycznego. Ustawione progi baterii i temperatury nadal działają.";
 const TAB_LVL={czat:"user",narzedzia:"operator",uslugi:"operator",api:"admin"};
-function goTab(t,anchor){ TAB=t; store.set("tab",TAB); if(location.pathname!==tabURL(t)) history.pushState(null,"",tabURL(t)); buildNav(); render(true); if(anchor) setTimeout(()=>{ const el=document.getElementById(anchor); if(el){ el.scrollIntoView({behavior:"smooth",block:"start"}); if(el.tagName==="DETAILS") el.open=true; } },60); }
+function goTab(t,anchor){ TAB=t; store.set("tab",TAB); if(location.pathname!==tabURL(t)) history.pushState(null,"",tabURL(t)); buildNav(); render(true); if(anchor) setTimeout(()=>{ sectionize(); const el=document.getElementById(anchor); if(el){ if(el.classList.contains("closed")) sxGo(anchor); el.scrollIntoView({behavior:"smooth",block:"start"}); if(el.tagName==="DETAILS") el.open=true; } },120); }
 function buildNav(){
   const tabs=TABS.filter(([k])=>!TAB_LVL[k]||!S||can(TAB_LVL[k]));
   if(S && !tabs.some(([k])=>k===TAB)) TAB="pulpit";
@@ -268,7 +304,7 @@ function buildNav(){
 let refreshing=false;
 async function refresh(){
   if(refreshing) return; refreshing=true;
-  try{ const first=!S; S = await api("/api/state"); if(first) buildNav(); render(false); drawWakeBar(); if(TAB==="urzadzenia") drawUpdates(); if(first) hashAction(); }catch(e){ if(S){ S._stale=true; } renderBannerOnly(e.message); }
+  try{ const first=!S; S = await api("/api/state"); if(first) buildNav(); render(false); drawWakeBar(); if(TAB==="urzadzenia"||TAB==="ustawienia") drawUpdates(); if(first) hashAction(); }catch(e){ if(S){ S._stale=true; } renderBannerOnly(e.message); }
   refreshing=false;
 }
 
@@ -305,17 +341,88 @@ function renderBannerOnly(err){
   if(b){ b.className="banner err"; b.innerHTML=`<div class="dot"></div><div>Utracono połączenie z tym urządzeniem (${esc(err)}). Ponawiam…</div>`; }
 }
 
+// ================= spis sekcji i zwijane sekcje =================
+// W zakładkach z kilkoma kartami: ramka po lewej z odnośnikami do sekcji (jak w Pomocy), a każdą kartę
+// można zwinąć kliknięciem nagłówka. Stan zwinięcia jest zapamiętany w przeglądarce.
+const SX_TABS=["zadania","pliki","modele","narzedzia","uslugi","urzadzenia","siec","api","zdarzenia","ustawienia"];
+let sxSig="", sxBusy=false, sxTimer=0;
+function sxKey(title){ return "sx:"+TAB+":"+title; }
+function sxClosed(title){ try{ return localStorage.getItem(sxKey(title))==="1"; }catch(e){ return false; } }
+function sxSetClosed(title,v){ try{ v?localStorage.setItem(sxKey(title),"1"):localStorage.removeItem(sxKey(title)); }catch(e){} }
+function sxHeader(card){
+  const f=card.firstElementChild; if(!f) return null;
+  if(f.tagName==="H3") return f;
+  if(f.querySelector&&f.firstElementChild&&f.querySelector(":scope > h3")) return f; // nagłówek w wierszu z przyciskami
+  return null;
+}
+function sxSections(){
+  const main=$("#main"); if(!main) return [];
+  return [...main.querySelectorAll(".card")].filter(c=>!c.closest(".sxnav")&&!c.closest(".modal")&&!c.classList.contains("stat")&&sxHeader(c)&&!(c.parentElement&&c.parentElement.closest(".card.sect")));
+}
+function sxTitle(card){ const h=sxHeader(card), t=h.tagName==="H3"?h:h.querySelector(":scope > h3"); return (t.textContent||"").replace(/\s+/g," ").trim().slice(0,60); }
+function sectionize(){
+  if(sxBusy) return; const main=$("#main"); if(!main||!SX_TABS.includes(TAB)) return;
+  sxBusy=true;
+  try{
+    // układ: ramka ze spisem po lewej, treść po prawej (paski stanu zostają na górze)
+    let wrap=main.querySelector(":scope > .sx");
+    if(!wrap){
+      wrap=document.createElement("div"); wrap.className="sx";
+      wrap.innerHTML=`<div class="sxback" onclick="sxDrawer(false)"></div><div class="sxhandle" onclick="sxDrawer(true)">☰ Sekcje</div><div class="card sxnav"></div><div class="sxbody"></div>`;
+      const body=wrap.lastElementChild;
+      [...main.children].forEach(el=>{ if(!el.classList.contains("banner")) body.appendChild(el); });
+      main.appendChild(wrap); sxSig=""; // nowa zakładka albo przerysowana – spis od nowa
+    }
+    const secs=sxSections();
+    secs.forEach((c,i)=>{
+      const h=sxHeader(c), title=sxTitle(c);
+      if(!c.id) c.id="sx-"+i+"-"+title.toLowerCase().replace(/[^a-z0-9ąćęłńóśźż]+/g,"-").slice(0,30);
+      c.classList.add("sect"); h.classList.add("sxh");
+      c.classList.toggle("closed",sxClosed(title));
+      if(!h.dataset.sx){ h.dataset.sx="1"; h.addEventListener("click",e=>{
+        if(e.target.closest("button,a,input,select,label,textarea")) return;
+        const t=sxTitle(c), v=!c.classList.contains("closed"); c.classList.toggle("closed",v); sxSetClosed(t,v); sectionize(); }); }
+    });
+    const nav=wrap.querySelector(".sxnav");
+    const show=secs.length>=2;
+    nav.style.display=show?"":"none"; wrap.classList.toggle("has",show);
+    const sig=TAB+"|"+secs.map(c=>c.id+":"+sxTitle(c)+":"+c.classList.contains("closed")).join("|");
+    if(show&&sig!==sxSig){
+      sxSig=sig;
+      nav.innerHTML=`<div class="sxt">Sekcje</div><div class="sxlist">${secs.map(c=>`<a href="#${c.id}" class="${c.classList.contains("closed")?"zw":""}" onclick="event.preventDefault();sxGo('${c.id}')">${c.classList.contains("closed")?"▸":"▾"} ${esc(sxTitle(c))}</a>`).join("")}</div>
+        <div class="sxall"><button class="b2" style="padding:3px 8px;font-size:12px" onclick="sxAll(false)">Rozwiń wszystkie</button><button class="b2" style="padding:3px 8px;font-size:12px" onclick="sxAll(true)">Zwiń wszystkie</button></div>`;
+    }
+  } finally { sxBusy=false; }
+}
+function sxDrawer(open){ const w=document.querySelector("#main > .sx"); if(w) w.classList.toggle("open",!!open&&w.classList.contains("has")); }
+function sxMobile(){ return window.matchMedia("(max-width:900px)").matches; }
+// gest: przesunięcie palcem od lewej krawędzi otwiera spis, w lewo na spisie – zamyka
+(()=>{ let x0=null,y0=0,fromEdge=false;
+  document.addEventListener("touchstart",e=>{ const t=e.touches[0]; x0=t.clientX; y0=t.clientY; fromEdge=t.clientX<24; },{passive:true});
+  document.addEventListener("touchend",e=>{ if(x0===null||!sxMobile()) return; const t=e.changedTouches[0], dx=t.clientX-x0, dy=Math.abs(t.clientY-y0);
+    const w=document.querySelector("#main > .sx"); if(w&&dx>60&&dy<50&&fromEdge) sxDrawer(true); else if(w&&w.classList.contains("open")&&dx<-60&&dy<50) sxDrawer(false); x0=null; },{passive:true});
+})();
+function sxGo(id){ if(sxMobile()) sxDrawer(false); const c=document.getElementById(id); if(!c) return; if(c.classList.contains("closed")){ c.classList.remove("closed"); sxSetClosed(sxTitle(c),false); sectionize(); } c.scrollIntoView({behavior:"smooth",block:"start"}); }
+function sxAll(close){ sxSections().forEach(c=>{ c.classList.toggle("closed",close); sxSetClosed(sxTitle(c),close); }); sectionize(); }
+// karty rysowane później (np. listy z Hugging Face) – spis odświeża się sam
+new MutationObserver(muts=>{
+  if(sxBusy||!SX_TABS.includes(TAB)) return;
+  if(muts.every(m=>m.target.closest&&m.target.closest(".sxnav"))) return;
+  clearTimeout(sxTimer); sxTimer=setTimeout(sectionize,60);
+}).observe(document.getElementById("main"),{childList:true,subtree:true});
+
 // ================= render =================
 let lastTab=null;
 function render(force){
   if(!S) return;
   $("#hdrSub").textContent = `${S.state.settings.clusterName||"Rój"} · to urządzenie: ${nodeName(S.self)}${S.info.role==="leader"?" (koordynator)":""}`;
-  const keep = ["czat","urzadzenia","ustawienia","modele","zadania","pliki","uslugi","api","siec","narzedzia","pomoc","samouczki","informacje"];
+  const keep = ["czat","urzadzenia","ustawienia","modele","zadania","pliki","uslugi","api","siec","narzedzia","pomoc","samouczki","informacje","zdarzenia"];
   if(!force && lastTab===TAB && keep.includes(TAB)){ partialUpdate(); return; }
   lastTab=TAB;
   const f = {pulpit:vPulpit,czat:vCzat,zadania:vZadania,pliki:vPliki,modele:vModele,narzedzia:vNarzedzia,uslugi:vUslugi,urzadzenia:vUrzadzenia,siec:vSiec,api:vApi,zdarzenia:vZdarzenia,ustawienia:vUstawienia,
     pomoc:()=>vHelp("pomoc"),samouczki:()=>vHelp("samouczki"),informacje:()=>vHelp("informacje")}[TAB]||vPulpit;
   f();
+  sectionize();
 }
 function partialUpdate(){
   const b=document.querySelector(".banner"); if(b) b.outerHTML = bannerHTML();
@@ -325,6 +432,8 @@ function partialUpdate(){
   if(TAB==="urzadzenia") updDevList();
   if(TAB==="czat") updChatModels();
   if(TAB==="uslugi") updSvcList();
+  if(TAB==="zdarzenia") updEvents();
+  const mb=$("#modeBox"); if(mb && !mb.contains(document.activeElement)) mb.innerHTML=modeBoxHTML();
 }
 
 // ---------- Pulpit ----------
@@ -378,7 +487,9 @@ function nodeCard(n,shares){
      <span>Wi‑Fi</span><span>${m.wifiSignal>=0?m.wifiSignal+"%":"—"}${m.wifiLinkMbps?(" · "+m.wifiLinkMbps+" Mb/s"):""}</span>
      <span>Model</span><span>${sharesHTML((shares||modelShares())[n.id],n.id)}</span>
      <span>Zadania</span><span>${running.map(j=>esc(j.title)).join(", ")||"—"}</span>
-   </div>`:`<div class="muted small">Brak raportu z urządzenia</div>`}
+   </div>
+   ${on&&can("operator")?(()=>{ const L=r.limits||{}; if(MODE_PENDING[n.id]===L.mode) delete MODE_PENDING[n.id]; const cur=MODE_PENDING[n.id]||L.mode||"auto";
+     return `<div class="modebar" onclick="event.stopPropagation()"><span class="small muted">Tryb:</span>${[["auto","Auto"],["manual","Ręczny"],["force","⚠ Wymuś"]].map(([k,l])=>`<button class="${k===cur?(k==="force"?"b warnb":"b"):"b2"}" title="${k==="force"?esc(FORCE_WARN):""}" onclick="event.stopPropagation();setDevMode('${n.id}','${k}')">${l}</button>`).join("")}</div>`; })():""}`:`<div class="muted small">Brak raportu z urządzenia</div>`}
   </div>`;
 }
 // dlaczego rój ma mniej, niż ustawiono w urządzeniu
@@ -407,9 +518,8 @@ function vPulpit(){
    <div class="card stat"><div class="v">${allModels().length}</div><div class="l">modeli w roju</div></div>
    <div class="card stat"><div class="v">${poolText()}</div><div class="l">pula mocy (RAM udostępniany innym · łączne GFLOPS)</div></div>
   </div>
-  ${can("admin")?`<div class="row" style="justify-content:flex-end;margin:-4px 0 8px"><a class="b2" href="/ustawienia" style="text-decoration:none;color:var(--text);padding:6px 12px;border-radius:8px;border:1px solid var(--line)" onclick="event.preventDefault();goTab('ustawienia','modeBox')">⚙ Tryb pracy urządzeń (Automatyczny / Ręczny / ⚠ Wymuś)</a></div>`:""}
   <div class="grid">${ns.map(n=>nodeCard(n,shares)).join("")}</div>
-  <div class="card" style="margin-top:14px"><h3>Ostatnie zdarzenia</h3>${eventsHTML(8)}</div>`;
+  <div class="card" style="margin-top:14px"><h3>Ostatnie zdarzenia</h3><div class="evscroll" style="max-height:260px">${eventsHTML(30)}</div></div>`;
 }
 
 // ---------- Zdarzenia ----------
@@ -417,7 +527,25 @@ function eventsHTML(limit){
   const ev=(S.state.events||[]).slice().reverse().slice(0,limit||400);
   return ev.length? ev.map(e=>`<div class="ev ${e.level}"><time>${fmtT(e.t)}</time><div>${esc(e.text)}</div></div>`).join("") : `<div class="muted">Brak zdarzeń</div>`;
 }
-function vZdarzenia(){ $("#main").innerHTML = bannerHTML()+`<div class="card"><h3>Oś czasu klastra</h3>${eventsHTML()}</div>`; }
+function vZdarzenia(){
+  const n=(S.state.events||[]).length;
+  $("#main").innerHTML = bannerHTML()+`<div class="card"><div class="row" style="align-items:center"><h3 style="flex:3;margin:0">🕒 Oś czasu klastra</h3>
+    <div style="flex:0 0 auto;display:flex;gap:6px;flex-wrap:wrap"><button class="b2" onclick="eventsSave()">💾 Zapisz do pliku</button>${can("admin")?`<button class="b2" onclick="eventsClear()">🗑 Wyczyść historię</button>`:""}</div></div>
+    <p class="small muted" id="evCount">${n} zdarzeń (rój trzyma ostatnie 400; pełna historia każdego urządzenia jest w jego dzienniku: Urządzenia → Zarządzaj → 📜 Dziennik).</p>
+    <div class="evscroll" id="evList">${eventsHTML()}</div></div>`;
+}
+function updEvents(){ const b=$("#evList"); if(!b) return; const top=b.scrollTop; b.innerHTML=eventsHTML(); b.scrollTop=top; const c=$("#evCount"); if(c) c.firstChild.textContent=(S.state.events||[]).length+" zdarzeń (rój trzyma ostatnie 400; pełna historia każdego urządzenia jest w jego dzienniku: Urządzenia → Zarządzaj → 📜 Dziennik)."; }
+function eventsSave(){
+  const lv={info:"",ok:"",warn:"[uwaga] ",error:"[BŁĄD] ",err:"[BŁĄD] "};
+  const txt=(S.state.events||[]).map(e=>`${new Date(e.t).toLocaleString("pl-PL")}\t${lv[e.level]||""}${e.text}`).join("\n")+"\n";
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([txt],{type:"text/plain;charset=utf-8"}));
+  a.download=`zdarzenia-${(S.state.settings.clusterName||"roj").replace(/[^\w.-]+/g,"_")}-${new Date().toISOString().slice(0,16).replace(/[:T]/g,"-")}.txt`;
+  document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1000);
+}
+async function eventsClear(){
+  if(!confirm("Wyczyścić historię zdarzeń całego roju? Zostanie jeden wpis o wyczyszczeniu. Dzienniki urządzeń (📜 Dziennik) zostają bez zmian.")) return;
+  try{ await api("/api/events",{method:"DELETE"}); toast("Historia zdarzeń wyczyszczona"); refresh(); }catch(e){ toast(e.message); }
+}
 
 // ---------- Sieć ----------
 function vSiec(){
@@ -1183,18 +1311,45 @@ function drawHFResults(){
   const cf=(HF.f&&HF.f.censor)||"";
   const list=HF.results.filter(m=>!cf||censorOf(m.id,m.tags,m.pipeline).lvl===cf);
   if(!list.length){ box.innerHTML=`<div class="muted small">Nic nie znaleziono – zmień filtry (np. format „dowolny” albo cenzura „dowolna”).</div>`; return; }
-  box.innerHTML=hfTable(list);
+  box.innerHTML=hfTable(list,{tid:"hft-search"});
 }
-// tabela modeli z Hugging Face (wyszukiwarka, producenci, aplikacje)
+// tabela modeli z Hugging Face (wyszukiwarka, producenci, aplikacje) – przewijana, z sortowaniem po kliknięciu kolumny
+const HFT={}; let hftSeq=0;
+function fmtParams(n){ if(!n) return ""; if(n>=1e9) return (n/1e9).toLocaleString("pl-PL",{maximumFractionDigits:n>=1e10?0:1})+" mld"; if(n>=1e6) return Math.round(n/1e6)+" mln"; return n.toLocaleString("pl-PL"); }
+const HF_SORTS={
+  name:{t:"Model · zaufanie · cenzura",f:m=>(m.id||"").toLowerCase(),txt:true},
+  cat:{t:"Kategoria",f:m=>(HF_TAG_PL[m.pipeline]||m.pipeline||"").toLowerCase(),txt:true},
+  size:{t:"Rozmiar",f:m=>m.params||(m.storage?m.storage/2:0)},
+  dl:{t:"Pobrania (30 dni)",f:m=>m.downloads||0},
+  likes:{t:"❤",f:m=>m.likes||0}
+};
 function hfTable(list,opts={}){
-  return `<div style="overflow:auto"><table><tr><th>Model · zaufanie · cenzura</th><th>Kategoria</th><th>Pobrania (30 dni)</th><th>❤</th><th></th></tr>${list.map(m=>{
-   if(m.missing) return `<tr><td colspan="5" class="small muted">${esc(m.id)} – ${esc(m.error||"brak na Hugging Face")}</td></tr>`;
+  const id=opts.tid||("hft"+(++hftSeq));
+  const prev=HFT[id]; HFT[id]={list,opts:{...opts,tid:id},key:prev?prev.key:"",dir:prev?prev.dir:0};
+  return `<div id="${id}">${hfTableInner(id)}</div>`;
+}
+function hfSort(id,key){
+  const t=HFT[id]; if(!t) return;
+  // kolejno: malejąco (liczby) / A→Z (tekst), potem odwrotnie, potem bez sortowania
+  const first=HF_SORTS[key].txt?1:-1;
+  if(t.key!==key){ t.key=key; t.dir=first; } else if(t.dir===first){ t.dir=-first; } else { t.key=""; t.dir=0; }
+  const box=document.getElementById(id); if(box) box.innerHTML=hfTableInner(id);
+}
+function hfTableInner(id){
+  const t=HFT[id], opts=t.opts;
+  let list=t.list.slice();
+  if(t.key){ const f=HF_SORTS[t.key].f; list.sort((a,b)=>{ if(a.missing!==b.missing) return a.missing?1:-1; const x=f(a), y=f(b); return (x<y?-1:x>y?1:0)*t.dir; }); }
+  const th=k=>`<th class="sortable" onclick="hfSort('${id}','${k}')" title="Kliknij, aby posortować">${HF_SORTS[k].t} <span class="muted">${t.key===k?(t.dir>0?"▲":"▼"):"↕"}</span></th>`;
+  return `<div class="hfscroll"><table><thead><tr>${th("name")}${th("cat")}${th("size")}${th("dl")}${th("likes")}<th></th></tr></thead><tbody>${list.map(m=>{
+   if(m.missing) return `<tr><td colspan="6" class="small muted">${esc(m.id)} – ${esc(m.error||"brak na Hugging Face")}</td></tr>`;
    const c=censorOf(m.id,m.tags,m.pipeline);
    return `<tr>
    <td><b>${esc(m.id)}</b> ${opts.unofficial?'<span class="badge err" title="repozytorium nie pochodzi od tej firmy">⚠ NIEOFICJALNE</span>':trustBadge(m.trust)} ${m.gguf?'<span class="badge ok">GGUF</span>':""} ${censorBadge(c)}${m.gated?' <span class="badge err" title="trzeba zaakceptować licencję na stronie modelu i dodać token">licencja</span>':""}${/nc|non-commercial/i.test(m.license||"")?' <span class="badge warn" title="licencja niekomercyjna">tylko niekomercyjnie</span>':""}<div class="small muted">${esc(m.library||"")}${m.license?" · "+esc(m.license):""} · zmieniony ${fmtT(m.updated)}${opts.note&&opts.note[m.id]?" · "+esc(opts.note[m.id]):""}</div></td>
-   <td class="small">${esc(HF_TAG_PL[m.pipeline]||m.pipeline||"—")}</td><td class="small" title="pobrania w ostatnich 30 dniach">${Number(m.downloads||0).toLocaleString("pl-PL")}</td><td class="small" title="polubienia">${m.likes||0}</td>
-   <td style="white-space:nowrap">${can("operator")?`<button class="b2" onclick="hfFiles('${esc(m.id)}')">Pliki / pobierz</button>`:""}${opts.gguf&&!m.gguf?` <button class="b2" title="wersje GGUF od społeczności (działają w roju)" onclick="hfGgufOf('${esc(m.id)}')">GGUF…</button>`:""} <a class="small" href="https://huggingface.co/${esc(m.id)}" target="_blank" rel="noopener">strona ↗</a></td></tr>`; }).join("")}</table></div>
-   <div class="small muted" style="margin-top:4px">Cenzura: 🔓 nieocenzurowany · 🔒 z filtrem bezpieczeństwa producenta · ◐ model bazowy · ❔ nieznane – ocena automatyczna po nazwie i tagach, najedź na znaczek po szczegóły.</div>`;
+   <td class="small">${esc(HF_TAG_PL[m.pipeline]||m.pipeline||"—")}</td>
+   <td class="small" style="white-space:nowrap" title="liczba parametrów modelu i miejsce zajmowane przez całe repozytorium (przy GGUF – wszystkie warianty razem)">${m.params?`<b>${fmtParams(m.params)}</b> param.`:"—"}${m.storage?`<div class="muted">repozytorium ${fmtB(m.storage)}</div>`:""}</td>
+   <td class="small" title="pobrania w ostatnich 30 dniach">${Number(m.downloads||0).toLocaleString("pl-PL")}</td><td class="small" title="polubienia">${m.likes||0}</td>
+   <td style="white-space:nowrap">${can("operator")?`<button class="b2" onclick="hfFiles('${esc(m.id)}')">Pliki / pobierz</button>`:""}${opts.gguf&&!m.gguf?` <button class="b2" title="wersje GGUF od społeczności (działają w roju)" onclick="hfGgufOf('${esc(m.id)}')">GGUF…</button>`:""} <a class="small" href="https://huggingface.co/${esc(m.id)}" target="_blank" rel="noopener">strona ↗</a></td></tr>`; }).join("")}</tbody></table></div>
+   <div class="small muted" style="margin-top:4px">${list.length} modeli · kliknij nagłówek kolumny, aby posortować · Cenzura: 🔓 nieocenzurowany · 🔒 z filtrem bezpieczeństwa producenta · ◐ model bazowy · ❔ nieznane – ocena automatyczna po nazwie i tagach, najedź na znaczek po szczegóły.</div>`;
 }
 // ---------- cenzura modeli (ocena po nazwie i tagach) ----------
 const UNC_RE=/(uncensor|abliterat|unfilter|unalign|decensor|orthogonali|no-?refus|amoral|nsfw|\bdolphin|\blexi\b|heretic|jailbr)/i;
@@ -1285,7 +1440,7 @@ function drawProviders(){
    <div class="small" style="padding:8px 10px;border:1px solid ${cur.experimental?"var(--warn)":"var(--line)"};border-radius:10px">${esc(cur.note)}${cur.link?` · <a target="_blank" rel="noopener" style="color:var(--acc2)" href="${esc(cur.link)}">strona projektu ↗</a>`:""}
     ${PROV.tab==="app"?`<div class="muted" style="margin-top:4px">Pobrane repozytorium trafia do folderu Modele/&lt;autor&gt;__&lt;nazwa&gt; wybranego urządzenia – wskaż ten folder w aplikacji (np. YuE2 Studio, HOT-Step) albo zrób z niego narzędzie w zakładce Narzędzia.</div>`:""}
     ${cur.closed&&cur.unofficial?`<div style="margin-top:6px"><button class="b2" onclick="provUnofficial()">${cur.experimental?"⚠ Pokaż nieoficjalne (eksperymentalne)":"Pokaż nieoficjalne repozytoria"}</button></div>`:""}</div>
-   <div id="provRes" style="margin-top:10px">${PROV.busy?'<div class="muted small">Wczytywanie z Hugging Face…</div>':PROV.res?(PROV.res.length?(PROV.unofficial?`<div class="small" style="color:var(--warn);margin-bottom:6px">${esc(cur.unofficialNote)}</div>`:"")+hfTable(PROV.res,{gguf:true,unofficial:PROV.unofficial}):'<div class="muted small">Brak modeli.</div>'):(cur.closed?'':'<div class="muted small">Kliknij producenta albo aplikację, aby wczytać modele.</div>')}</div>`;
+   <div id="provRes" style="margin-top:10px">${PROV.busy?'<div class="muted small">Wczytywanie z Hugging Face…</div>':PROV.res?(PROV.res.length?(PROV.unofficial?`<div class="small" style="color:var(--warn);margin-bottom:6px">${esc(cur.unofficialNote)}</div>`:"")+hfTable(PROV.res,{gguf:true,unofficial:PROV.unofficial,tid:"hft-prov"}):'<div class="muted small">Brak modeli.</div>'):(cur.closed?'':'<div class="muted small">Kliknij producenta albo aplikację, aby wczytać modele.</div>')}</div>`;
 }
 async function provLoad(){
   const list=PROV.tab==="prov"?PROVIDERS:APP_MODELS, cur=list.find(x=>x.id===PROV.sel)||list[0];
@@ -1343,7 +1498,9 @@ function updModels(){
 let DEV_OPEN = null;
 function vUrzadzenia(){
   $("#main").innerHTML = bannerHTML()+`<div class="row" style="margin-bottom:12px"><h3 style="margin:0;flex:3">Urządzenia</h3><div style="flex:0 0 auto"><button class="b" onclick="addDevice()">+ Dodaj urządzenie</button></div></div>
-  <div id="updBox"></div><div id="devList"></div><div id="devEdit"></div>`;
+  <div id="devList"></div><div id="devEdit"></div>
+  <div class="card" id="modeBox" style="margin-top:14px">${modeBoxHTML()}</div>
+  <div id="updBox" style="margin-top:14px"></div>`;
   updDevList(); drawUpdates(); if(DEV_OPEN) editDevice(DEV_OPEN);
 }
 function drawUpdates(){
@@ -1352,7 +1509,7 @@ function drawUpdates(){
   const rel=st.updateChannel==="stable"?u.stable:u.beta;
   const outd=nodes().filter(n=>{ const r=rep(n.id); return r&&alive(n.id)&&r.update&&r.update.available; });
   const busy=nodes().filter(n=>{ const r=rep(n.id); return r&&r.update&&r.update.state; });
-  box.innerHTML=`<div class="card" style="margin-bottom:14px"><div class="row"><h3 style="flex:3;margin:0">Aktualizacje</h3>
+  box.innerHTML=`<div class="card" style="margin-bottom:14px"><div class="row"><h3 style="flex:3;margin:0">⬆ Aktualizacje</h3>
    <div style="flex:0 0 auto;display:flex;gap:6px">${can("operator")?`<button class="b2" onclick="updAct('check')">Sprawdź teraz</button>`:""}
    ${can("operator")&&outd.length&&!run.active?`<button class="b" onclick="updAct('all')">⬆ Aktualizuj wszystkie (${outd.length})</button>`:""}
    ${can("operator")&&run.active?`<button class="b2" onclick="updAct('stop')">Przerwij kolejkę</button>`:""}</div></div>
@@ -1395,14 +1552,14 @@ async function updSet(){ if(await saveSettings(st=>{ st.updateChannel=$("#u_ch")
 function verOf(r){ if(!r) return "—"; const u=r.update||{}; return esc(r.appVersion+(u.build?" ("+u.build+")":""))+(u.available?` <span class="badge warn" title="dostępna ${esc(u.available)}">⬆ ${esc(u.available)}</span>`:""); }
 function updDevList(){
   const box=$("#devList"); if(!box) return;
-  box.innerHTML = `<div class="card"><table><tr><th>Urządzenie</th><th>Rola</th><th>Stan</th><th>Zasoby dla klastra</th><th>Test</th><th>Wersja</th><th></th></tr>${nodes().map(n=>{const r=rep(n.id);
+  box.innerHTML = `<div class="card"><h3>📋 Lista urządzeń</h3><div style="overflow:auto"><table><tr><th>Urządzenie</th><th>Rola</th><th>Stan</th><th>Zasoby dla klastra</th><th>Test</th><th>Wersja</th><th></th></tr>${nodes().map(n=>{const r=rep(n.id);
    return `<tr><td><b>${esc(n.name)}</b><div class="small muted">${platIcon(n.platform)} · ${esc(n.http)}</div></td>
     <td>${n.id===S.info.leaderId?"👑 koordynator":(S.state.voters||[]).includes(n.id)?"rada":"agent"}</td>
     <td>${alive(n.id)?(r.accepting?"dostępne":"pauza: "+esc(r.reason)):"rozłączone"}</td>
-    <td class="small">${r?`${fmtB(r.ramBudget)} RAM · ${r.threads} wątków · ${r.slots} zad. naraz · tryb ${r.limits.mode==="auto"?"auto":"ręczny"}`:"—"}</td>
+    <td class="small">${r?`${fmtB(r.ramBudget)} RAM · ${r.threads} wątków · ${r.slots} zad. naraz · tryb ${({auto:"auto",manual:"ręczny",force:"⚠ wymuś"})[r.limits.mode]||"auto"}`:"—"}</td>
     <td class="small">${r&&r.bench?`${r.bench.gflops.toFixed(1)} GFLOPS · ${r.bench.memGBs.toFixed(1)} GB/s`:"—"}</td>
     <td class="small">${verOf(r)}${r&&r.update&&r.update.available&&alive(n.id)&&can("operator")?` <button class="b2" style="padding:2px 8px" onclick="updAct('node','${n.id}')">Aktualizuj</button>`:""}</td>
-    <td style="white-space:nowrap">${can("operator")?`<button class="b2" onclick="editDevice('${n.id}')">Zarządzaj</button>`:""}${!alive(n.id)&&n.mac&&can("operator")?` <button class="b2" onclick="nodeAct('${n.id}','wol')" title="Wake-on-LAN">⏻ Obudź</button>`:""}</td></tr>`}).join("")}</table></div>`;
+    <td style="white-space:nowrap">${can("operator")?`<button class="b2" onclick="editDevice('${n.id}')">Zarządzaj</button>`:""}${!alive(n.id)&&n.mac&&can("operator")?` <button class="b2" onclick="nodeAct('${n.id}','wol')" title="Wake-on-LAN">⏻ Obudź</button>`:""}</td></tr>`}).join("")}</table></div></div>`;
 }
 async function manage(id,action){
   const msg={restart:"Uruchomić ponownie aplikację na tym urządzeniu? Załadowany model i usługi działają dalej; zadanie liczone właśnie na tym urządzeniu zostanie dokończone przez rój.","restart-services":"Uruchomić ponownie usługi tego urządzenia (programy i kontenery)? Na kilka sekund będą niedostępne.",quit:"Zamknąć aplikację na tym urządzeniu? Nie uruchomi się sama, dopóki ktoś jej nie włączy (albo urządzenie nie połączy się ponownie z Wi‑Fi, jeśli tak ustawiono)."}[action];
@@ -1826,7 +1983,7 @@ async function drawModelDirs(reload=true){
   if(reload) await Promise.all(ns.map(n=>storLoad(n.id)));
   const box=$("#mdirBox"); if(!box) return;
   const off=nodes().filter(n=>!alive(n.id));
-  box.innerHTML=`<style>#mdirBox .row>button{flex:0 0 auto}</style><h3>📁 Gdzie są przechowywane modele</h3>
+  box.innerHTML=`<h3>📁 Gdzie są przechowywane modele</h3>
    <p class="small muted">Modele mogą leżeć w wybranym przez ciebie folderze, także na innym dysku (również NTFS, exFAT i USB) albo na karcie pamięci. Pliki naprawdę tam są: aplikacja zapisuje, gdzie jest folder, i tam je czyta i zapisuje — bez żadnych dowiązań. Wyniki, pobrane pliki i ustawienia zostają tam, gdzie są.</p>
    ${ns.map(n=>storNodeHTML(n)).join("")}
    ${off.length?`<p class="small muted">Rozłączone urządzenia (${off.map(n=>esc(n.name)).join(", ")}) zmienisz, gdy wrócą do sieci.</p>`:""}`;
@@ -1918,11 +2075,13 @@ async function setDevMode(id,mode){
   }
   if(ok) toast(`Tryb „${(MODES.find(x=>x[0]===mode)||[])[1]}” – ${ok} urządz.`);
   const b=$("#modeBox"); if(b) b.innerHTML=modeBoxHTML();
+  if(TAB==="pulpit") render(true);
 }
 function vUstawienia(){
   const st=S.state.settings;
   if(!can("admin")){ $("#main").innerHTML=bannerHTML()+`<div class="grid">${accountCard()}</div>`; return; }
   $("#main").innerHTML = bannerHTML()+`<div class="grid"><div class="card" style="grid-column:1/-1" id="modeBox">${modeBoxHTML()}</div>
+  <div id="updBox" style="grid-column:1/-1"></div>
   ${accountCard()}${usersCard()}${securityCard(st)}
   <div class="card" id="mdirBox" style="grid-column:1/-1"><h3>📁 Gdzie są przechowywane modele</h3><div class="muted small">Wczytywanie…</div></div>
   <div class="card"><h3>Rój</h3>
@@ -1956,7 +2115,7 @@ function vUstawienia(){
   $("#bgReset").onclick=()=>{ store.set("bgImage",""); applyBg(); };
   $("#keyShow").onclick=()=>{ $("#keyBox").textContent=KEY; };
   $("#logout").onclick=()=>{ store.set("swarmKey",""); location.reload(); };
-  drawModelDirs();
+  drawModelDirs(); drawUpdates();
 }
 
 
