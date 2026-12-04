@@ -6,7 +6,9 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -366,14 +368,21 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 		best, bs := "", -1.0
 		var headForShard *candRef
 		var headSize int64
+		var reuse *candRef // urządzenie, które ten model już ma w pamięci (albo właśnie wczytuje) podzielony z innymi
 		for _, c := range cands {
+			inMem := c.r.LoadedModel == model || c.r.LoadingModel == model
+			if inMem && len(c.r.RPCUse) > 0 && (reuse == nil || c.r.LoadedModel == model) {
+				cc := c
+				reuse = &cc
+			}
 			for _, m := range c.r.Models {
 				if m.Name != model {
 					continue
 				}
-				fits := m.Source != "local" || m.Loaded || uint64(float64(m.Size)*1.15)+256<<20 <= c.r.RAMBudget
+				here := (m.Loaded || c.r.LoadingModel == model) && len(c.r.RPCUse) == 0 // cały model w pamięci tego urządzenia
+				fits := m.Source != "local" || here || uint64(float64(m.Size)*1.15)+256<<20 <= c.r.RAMBudget
 				if fits {
-					if sc := nodeScore(c.r, m.Loaded, busyCount(st, c.id)); sc > bs {
+					if sc := nodeScore(c.r, here, busyCount(st, c.id)); sc > bs {
 						best, bs = c.id, sc
 					}
 				} else if m.Source == "local" && (headForShard == nil || c.r.RAMBudget > headForShard.r.RAMBudget) {
@@ -385,6 +394,20 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 		note := ""
 		if i > 0 {
 			note = fmt.Sprintf("wariant zapasowy: %s zamiast %s", model, models[0])
+		}
+		// model już jest (albo właśnie się wczytuje) w pamięci kilku urządzeń – zadanie idzie tam, z tym samym
+		// podziałem, zamiast wczytywać go od nowa
+		if reuse != nil && st.Settings.AllowSharding {
+			n2 := note
+			if n2 != "" {
+				n2 += "; "
+			}
+			if reuse.r.LoadingModel == model {
+				n2 += fmt.Sprintf("czeka na wczytanie modelu na %s (%d%%)", reuse.r.Name, reuse.r.LoadingPct)
+			} else {
+				n2 += fmt.Sprintf("model podzielony na %d urządzenia (już w pamięci)", len(reuse.r.RPCUse)+1)
+			}
+			return pickResult{node: reuse.id, model: model, rpc: append([]string(nil), reuse.r.RPCUse...), note: n2}, ""
 		}
 		if best != "" {
 			return pickResult{node: best, model: model, note: note}, ""
@@ -506,9 +529,10 @@ func (s *Scheduler) ladder(st *State, cands []candRef, primary, purpose string) 
 				if m.Name != model {
 					continue
 				}
-				fits := m.Source != "local" || m.Loaded || uint64(float64(m.Size)*1.15)+256<<20 <= c.r.RAMBudget
+				here := (m.Loaded || c.r.LoadingModel == model) && len(c.r.RPCUse) == 0
+				fits := m.Source != "local" || here || uint64(float64(m.Size)*1.15)+256<<20 <= c.r.RAMBudget
 				if fits {
-					if sc := nodeScore(c.r, m.Loaded, busyCount(st, c.id)); sc > bs {
+					if sc := nodeScore(c.r, here, busyCount(st, c.id)); sc > bs {
 						best, bs = c.id, sc
 					}
 				}
@@ -794,6 +818,16 @@ func (s *Scheduler) onProgress(p progressReq) int {
 		if j.Kind == "chat" && len(p.Partial) >= len(j.Partial) {
 			j.Partial = p.Partial
 		}
+		if len(p.Thinking) > len(j.Thinking) {
+			j.Thinking = p.Thinking
+		}
+		// wczytywanie modelu – w Zdarzeniach start, co 25% i koniec (nie co 10 s)
+		if strings.HasPrefix(p.Note, "wczytuję model") || strings.HasPrefix(p.Note, "wczytano model") {
+			oldB, newB := loadBucket(j.Note), loadBucket(p.Note)
+			if strings.HasPrefix(p.Note, "wczytano") || !strings.HasPrefix(j.Note, "wczytuję model") || newB != oldB {
+				st.addEvent("info", st.nodeName(p.Node)+": "+p.Note+" (zadanie „"+j.Title+"”)")
+			}
+		}
 		if p.Log != "" {
 			j.Log = p.Log
 		}
@@ -843,6 +877,9 @@ func (s *Scheduler) onDone(d doneReq) (int, uint64) {
 			return
 		}
 		j.Status, j.Result, j.Finish, j.Finished, j.Progress = "done", d.Result, d.Finish, time.Now(), 100
+		if len(d.Thinking) > len(j.Thinking) {
+			j.Thinking = d.Thinking
+		}
 		j.Ctx, j.Tokens = d.Ctx, d.Tokens
 		if j.Kind == "chat" {
 			j.Partial = ""
@@ -1177,4 +1214,16 @@ func planCluster(st *State, reports map[string]*Report, alive func(string) bool,
 type candRef struct {
 	id string
 	r  *Report
+}
+
+var rePct = regexp.MustCompile(`(\d+)%`)
+
+// loadBucket – ćwiartka postępu wczytywania z notatki („… 45% …” → 1), -1 gdy brak procentu.
+func loadBucket(note string) int {
+	m := rePct.FindStringSubmatch(note)
+	if m == nil {
+		return -1
+	}
+	n, _ := strconv.Atoi(m[1])
+	return n / 25
 }

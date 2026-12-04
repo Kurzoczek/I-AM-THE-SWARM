@@ -45,6 +45,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("Błąd konfiguracji: %v", err)
 	}
+	logLang = normLang(cfg.Snapshot().Lang)
+	if logLang == "" {
+		logLang = systemLang()
+	}
 	loadForce(*dataDir)
 	forceMode = func() (bool, string) { L := cfg.Snapshot().Limits; return L.Mode == "force", forceSig(L) }
 	killedBefore := !*wake && startAliveMark(*dataDir)

@@ -85,6 +85,9 @@ type UpdateStatus struct {
 	State     string  `json:"state,omitempty"`     // downloading | installing | error
 	Progress  float64 `json:"progress,omitempty"`
 	Error     string  `json:"error,omitempty"`
+	// czy system zainstaluje aktualizację bez okna z pytaniem: silent | once (pierwszy raz trzeba potwierdzić) |
+	// permission (Android: brak zgody na instalowanie) | ask (system zawsze pyta) | "" = nie dotyczy (bez pytania)
+	Silent string `json:"silent,omitempty"`
 }
 
 func (s *State) channelRelease() *Release {
@@ -213,14 +216,25 @@ func (a *App) autoUpdate() {
 	var mode string
 	var run UpdateRun
 	a.cl.View(func(s *State) { mode, run = s.Settings.UpdateAuto, s.UpdateRun })
-	if mode != "install" || run.Active {
+	if run.Active {
 		return
 	}
 	tag, ids := a.outdated()
+	if mode != "install" { // tylko urządzenia z „aktualizuj bez pytania”
+		var silent []string
+		a.cl.View(func(s *State) {
+			for _, id := range ids {
+				if s.Settings.UpdateSilent[id] {
+					silent = append(silent, id)
+				}
+			}
+		})
+		ids = silent
+	}
 	if len(ids) == 0 || run.Tag == tag { // ten sam tag już przerabialiśmy
 		return
 	}
-	a.startUpdateRun(tag, ids, "automatycznie")
+	a.startUpdateRun(tag, ids, map[bool]string{true: "automatycznie", false: "automatycznie – urządzenia bez pytania"}[mode == "install"])
 }
 
 func (a *App) startUpdateRun(tag string, ids []string, by string) {
@@ -516,7 +530,23 @@ func (u *updater) status(rel *Release) UpdateStatus {
 	if u.newer(rel) {
 		s.Available = rel.Tag
 	}
+	s.Silent = u.silentCaps()
 	return s
+}
+
+// silentCaps – czy instalacja przejdzie bez pytania systemu. Linux (.deb) instaluje usługa systemowa,
+// Windows podmienia pliki w folderze użytkownika, sam plik – bez pytania; Android raportuje to w caps.json.
+func (u *updater) silentCaps() string {
+	if u.kind != "android" {
+		return "silent"
+	}
+	b, err := os.ReadFile(filepath.Join(os.Getenv("SWARM_UPDATE_DIR"), "caps.json"))
+	if err != nil {
+		return "once" // starsza aplikacja albo jeszcze nie zapisała – zakładamy jednorazowe potwierdzenie
+	}
+	var c struct{ Silent string }
+	json.Unmarshal(b, &c)
+	return c.Silent
 }
 
 func (u *updater) set(f func(s *UpdateStatus)) {

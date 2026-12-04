@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-//go:embed web/index.html web/help.js
+//go:embed web/index.html web/help.js web/i18n.js web/i18n
 var webFS embed.FS
 
 type App struct {
@@ -42,6 +42,8 @@ func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", a.handleIndex)
 	mux.HandleFunc("/help.js", a.handleHelpJS)
+	mux.HandleFunc("/i18n.js", a.handleI18n)
+	mux.HandleFunc("/i18n/", a.handleI18n)
 	mux.HandleFunc("/api/qr.svg", a.need(lvlViewer, a.handleQR))
 	mux.HandleFunc("/api/hello", a.handleHello)
 
@@ -296,6 +298,28 @@ func (a *App) handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Write(b)
 }
 
+// handleI18n – panel translation engine (/i18n.js) and catalogues (/i18n/<lang>.json).
+func (a *App) handleI18n(w http.ResponseWriter, r *http.Request) {
+	name := "web/i18n.js"
+	ctype := "text/javascript; charset=utf-8"
+	if strings.HasPrefix(r.URL.Path, "/i18n/") {
+		lang := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/i18n/"), ".json")
+		if !langSupported(lang) || lang == "pl" {
+			http.NotFound(w, r)
+			return
+		}
+		name, ctype = "web/i18n/"+lang+".json", "application/json; charset=utf-8"
+	}
+	b, err := webFS.ReadFile(name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(b)
+}
+
 func (a *App) handleHelpJS(w http.ResponseWriter, r *http.Request) {
 	b, _ := webFS.ReadFile("web/help.js")
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
@@ -324,6 +348,7 @@ func (a *App) handleHello(w http.ResponseWriter, r *http.Request) {
 	cfg := a.cfg.Snapshot()
 	out := map[string]any{
 		"app": "I am THE SWARM", "version": appVersion, "setupDone": cfg.SetupDone, "name": cfg.Name,
+		"lang": a.deviceLang(), "langSetting": cfg.Lang, "systemLang": systemLang(), "langs": supportedLangs,
 		"clusterName": cfg.ClusterName, "platform": platformName(), "arch": runtime.GOARCH,
 		"local": isLocalRequest(r), "self": a.self.ID, "http": selfHTTP(),
 		"build": appBuild, "buildTime": appBuildTime, "go": runtime.Version(), "kind": installKind(), "llama": llamaTag,
@@ -642,7 +667,7 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 	case sub == "config" && r.Method == "GET":
 		cfg := a.cfg.Snapshot()
 		cfg.ClusterKey = ""
-		writeJSON(w, 200, map[string]any{"config": cfg, "metrics": a.ag.mc.Collect(cfg.Dirs), "report": a.ag.buildReport()})
+		writeJSON(w, 200, map[string]any{"config": cfg, "metrics": a.ag.mc.Collect(cfg.Dirs), "report": a.ag.buildReport(), "systemLang": systemLang()})
 	case sub == "config" && (r.Method == "PUT" || r.Method == "POST"):
 		var q Config
 		if err := readJSON(r, &q); err != nil {
@@ -673,6 +698,7 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 				c.Shares = q.Shares
 			}
 			c.Web = q.Web
+			c.Lang = normLang(q.Lang)
 			if q.AutoJoin == "ask" || q.AutoJoin == "auto" || q.AutoJoin == "off" {
 				c.AutoJoin = q.AutoJoin
 			}
@@ -690,6 +716,7 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 			a.ag.be.EnsureRPC(false)
 		}
 		go a.ag.adapt()
+		logLang = a.deviceLang() // dziennik i powiadomienia od razu w nowym języku
 		logf("Ustawienia urządzenia zmienione (%s): %s", r.Header.Get("X-Swarm-User"), configDiff(before, cfg))
 		writeJSON(w, 200, map[string]any{"ok": true})
 	case sub == "bench" && r.Method == "POST":
@@ -964,6 +991,19 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if q.ModelSources == nil {
 			q.ModelSources = map[string]string{}
+		}
+		// aktualizacje bez pytania to zmiana bezpieczeństwa – osobny wpis w Zdarzeniach (kto i dla którego urządzenia)
+		who := r.Header.Get("X-Swarm-User")
+		for id := range st.Nodes {
+			if q.UpdateSilent[id] != st.Settings.UpdateSilent[id] {
+				st.addEvent("warn", fmt.Sprintf("Aktualizacje bez pytania %s dla %s (%s)",
+					map[bool]string{true: "WŁĄCZONE", false: "wyłączone"}[q.UpdateSilent[id]], st.nodeName(id), who))
+			}
+		}
+		for id := range q.UpdateSilent { // tylko istniejące urządzenia
+			if st.Nodes[id] == nil || !q.UpdateSilent[id] {
+				delete(q.UpdateSilent, id)
+			}
 		}
 		st.Settings = q
 		st.SettingsAt = time.Now()
@@ -1271,6 +1311,7 @@ func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	deadline := time.Now().Add(2 * time.Hour)
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
+	lastNote, sentThink := "", 0
 	for time.Now().Before(deadline) {
 		var j Job
 		ok := false
@@ -1287,9 +1328,30 @@ func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			if j.Status == "done" {
 				text = j.Result
 			}
+			if stream && len(j.Thinking) > sentThink { // „myślenie” modelu – jak w llama-server: delta.reasoning_content
+				chunk(map[string]any{"reasoning_content": j.Thinking[sentThink:]}, nil, j.RunModel, nodeName)
+				sentThink = len(j.Thinking)
+			}
 			if stream && len(text) > sent {
 				chunk(map[string]any{"content": text[sent:]}, nil, j.RunModel, nodeName)
 				sent = len(text)
+			}
+			// stan zadania (np. „wczytuję model … 45%”, „czeka na urządzenie”) – panel pokazuje go pod odpowiedzią
+			if stream && j.Status != "done" && sent == 0 {
+				st := j.Note
+				if j.Status == "running" && j.Log != "" {
+					st = j.Log
+				}
+				if st != "" && st != lastNote {
+					lastNote = st
+					b, _ := json.Marshal(map[string]any{"id": cid, "object": "chat.completion.chunk", "created": created, "model": j.RunModel,
+						"choices": []any{map[string]any{"index": 0, "delta": map[string]any{}, "finish_reason": nil}},
+						"swarm":   map[string]any{"job": job.ID, "node": nodeName, "status": st}})
+					fmt.Fprintf(w, "data: %s\n\n", b)
+					if flusher != nil {
+						flusher.Flush()
+					}
+				}
 			}
 			switch j.Status {
 			case "done":
@@ -1303,7 +1365,7 @@ func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				writeJSON(w, 200, map[string]any{"id": cid, "object": "chat.completion", "created": created, "model": j.RunModel,
-					"choices": []any{map[string]any{"index": 0, "message": map[string]any{"role": "assistant", "content": j.Result}, "finish_reason": j.Finish}},
+					"choices": []any{map[string]any{"index": 0, "message": chatMsg(j.Result, j.Thinking), "finish_reason": j.Finish}},
 					"swarm":   map[string]any{"job": job.ID, "node": nodeName, "history": j.History, "ctx": j.Ctx, "tokens": j.Tokens}})
 				return
 			case "failed", "cancelled":
@@ -1478,4 +1540,12 @@ func (a *App) handleClusterPlan(w http.ResponseWriter, r *http.Request) {
 		plan = planCluster(s, reports, alive, model, head, workers)
 	})
 	writeJSON(w, 200, plan)
+}
+
+func chatMsg(content, thinking string) map[string]any {
+	m := map[string]any{"role": "assistant", "content": content}
+	if thinking != "" {
+		m["reasoning_content"] = thinking
+	}
+	return m
 }

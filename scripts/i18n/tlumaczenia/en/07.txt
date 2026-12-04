@@ -1,0 +1,120 @@
+840	Too big for the current cluster
+841	{0} · Cluster power: {1} device(s), {2} RAM in total, {3} max on one device
+842	Available locally
+843	Suggested from AI sources
+844	No local models in this category.
+845	Download anyway
+846	Size: {0} ·
+847	There is no device to download the model to
+848	Searching in documents
+849	Language processing
+850	Translation
+851	Question answering
+852	Word recognition (NER)
+853	Zero-shot classification
+854	Filling gaps
+855	Sentence similarity
+856	Text ranking
+857	Image and video
+858	Unconditional image generation
+859	Image classification
+860	Object detection
+861	Depth estimation
+862	Zero-shot image classification
+863	Zero-shot object detection
+864	Sound and music
+865	Text → sound / music
+866	Sound → sound
+867	Sound classification
+868	Time series forecasting
+869	Browse and search Hugging Face models by category. Downloads go to the “Models” folder of the chosen device (a whole repository – to its own subfolder).
+870	Search (model or author name)
+871	Language
+872	Most downloaded
+873	GGUF (llama.cpp – works in the swarm)
+874	Ukrainian
+875	multilingual
+876	🔓 uncensored only
+877	🔒 with a safety filter only
+878	◐ base only
+879	Searching Hugging Face…
+880	Choose a category or enter a name and press “Search”.
+881	Nothing found – change the filters (e.g. format “any” or censorship “any”).
+882	Model · trust · censorship
+883	Click to sort
+884	{0} models · click a column header to sort · Censorship: 🔓 uncensored · 🔒 with the vendor's safety filter · ◐ base model · ❔ unknown – automatic rating by name and tags, hover over the badge for details.
+885	not on Hugging Face
+886	number of model parameters and the space taken by the whole repository (for GGUF – all variants together)
+887	downloads in the last 30 days
+888	the repository does not come from this company
+889	you have to accept the licence on the model page and add a token
+890	non-commercial only
+891	GGUF versions from the community (work in the swarm)
+892	The name or tags indicate a removed refusal filter (e.g. abliteration, uncensored). The model also answers requests that official models refuse – including harmful content. You use it at your own risk.
+893	Image, video, speech and music models usually have no built-in refusals – the limits come from the training data and the licence (forbidden uses).
+894	– not applicable
+895	The model does not hold conversations (e.g. speech recognition, embeddings, classification) – censorship does not apply.
+896	Models from China additionally have limits on political topics (e.g. China, Taiwan).
+897	A base model, not tuned for conversation – it usually does not refuse, but also follows instructions poorly (it continues the text).
+898	🔒 with a safety filter
+899	A tuned chat model with the vendor's safety filter – it refuses some requests.
+900	You will find uncensored versions by selecting “Censorship: uncensored only”.
+901	Cannot be judged by the name – check the description on the model page.
+902	Loading the file list…
+903	⬇ {0} downloads in the last 30 days{1} · ❤ {2} likes · 💬 {3} discussions · author:
+904	Hugging Face has no star ratings – opinions are user discussions on the model page. The trust rating is a hint: author, popularity, age, file formats and the Hugging Face security scan.
+905	· {0} in total
+906	Community opinions – latest discussions ({0})
+907	No discussions about this model.
+908	· for the swarm choose one GGUF variant (e.g. Q4_K_M)
+909	· multimodal model: also tick the mmproj file
+910	Download to a device
+911	Download the whole repository ({0})
+912	Some files did not start:
+913	Download started:
+914	Needed only for models that require accepting a licence (e.g. Llama, Gemma). Create a “Read” token in your Hugging Face account settings and accept the licence on the model page.
+915	Open Gemma models (chat, image + text), EmbeddingGemma, PaliGemma and others. Gemini models cannot be downloaded.
+916	Anthropic does not publish the weights of its models (Claude) – they work only in the Anthropic service. There are no official models to download on Hugging Face.
+917	Models of other authors with “Claude” in the name – usually tuned on Claude's answers or impersonating it. These are NOT Anthropic models.
+918	Open gpt-oss models (reasoning, chat) and Whisper (speech recognition) and CLIP. The GPT models from ChatGPT cannot be downloaded.
+919	Llama models (chat, image + text) and Meta's research models. Most require accepting the licence on the model page and a Hugging Face token.
+920	Mistral, Ministral, Mistral Small, Magistral, Devstral, Voxtral, Pixtral – chat, code, speech and image.
+921	Command R / Command A and the multilingual Aya. Licences are usually non-commercial – check at the model.
+922	DeepSeek V3 / R1 and smaller “distill” versions (based on Qwen and Llama) – the smaller ones fit on a home computer.
+923	Skild AI makes models that control robots (Skild Brain, S1) and provides them only through its service – there are no weights to download.
+924	Repositories of other authors with “Skild” in the name – unofficial.
+925	Safe Superintelligence (SSI) has not published any model, weights or API so far. Everything on the internet claiming to be an SSI model is unofficial.
+926	EXPERIMENTAL – repositories claiming to be SSI models or related to the name. They do not come from SSI, may be fake or harmful. At your own risk.
+927	Music from lyrics and a style description (ACE Studio + StepFun, MIT licence). Version 1.5: base, sft, turbo and XL (4B).
+928	ACE-Step 1.5 in C++/GGML – runs on the CPU alone, also on weaker computers. Needs .gguf files.
+929	C++/GGML engine for many sound models: ACE-Step 1.5 (with XL), MiniMax Music 3, speech (ASR/TTS), vocal separation.
+930	A music app with ACE-Step 1.5, MiniMax Music 3 and StableStep (Stable Audio 3) on the GGML engine. It usually downloads models itself in the Model manager – here you can download them to any swarm device.
+931	Whole songs up to 5 minutes with vocals (~11 billion parameters, about 57 GB). MiniMax-Music3 Community License – non-commercial use, check the terms. The original requires a 24 GB+ graphics card; GGUF/MLX versions from the community are lighter.
+932	Songs with lyrics and vocals (stage 1 and 2 models). Used by YuE2 Studio.
+933	Vendor and app models
+934	A downloaded repository goes to the folder Models/<author>__<name> of the chosen device – point the app to that folder (e.g. YuE2 Studio, HOT-Step) or turn it into a tool in the Tools tab.
+935	⚠ Show unofficial (experimental)
+936	Show unofficial repositories
+937	Loading from Hugging Face…
+938	No models.
+939	Click a vendor or an app to load the models.
+940	EXPERIMENTAL – at your own risk.
+941	Show such repositories?
+942	No GGUF version found.
+943	Conversions to the GGUF format prepared by the community – they work in the swarm (llama.cpp). Check the author's trust.
+944	No device reported models. Download a model below or set the models folder / Ollama server in the Devices tab.
+945	Run the performance test of this device (Devices tab) to see the recommended model size.
+946	· {0} s left
+947	+ Add device
+948	Check now
+949	Stop the queue
+950	No information about releases
+951	Updating one by one to {0}: now
+952	To update: {0}. The devices update one by one, the coordinator last – the swarm keeps working.
+953	All running devices have the latest version.
+954	finishing current jobs…
+955	⚠ waiting for confirmation on the device:
+956	error:
+957	Channel
+958	beta – the newest versions for testing
+959	stable – only approved ones

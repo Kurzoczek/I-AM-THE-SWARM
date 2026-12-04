@@ -1,0 +1,100 @@
+1860	device(s),
+1861	RAM in total,
+1862	max on one device
+1863	Summarisation
+1864	Regression
+1865	Other
+1866	Robotics
+1867	Graphs
+1868	Newest
+1873	Sort
+1874	Licence
+1875	Censorship
+1876	🔎 Search in category:
+1877	Category
+1880	models · click a column header to sort · Censorship: 🔓 uncensored · 🔒 with the vendor's safety filter · ◐ base model · ❔ unknown – automatic rating by name and tags, hover over the badge for details.
+1881	A tuned chat model with the vendor's safety filter – it refuses some requests.{0} You will find uncensored versions by selecting “Censorship: uncensored only”.
+1882	in total
+1883	Community opinions – latest discussions (
+1884	downloads in the last 30 days
+1885	likes · 💬
+1886	files · total
+1887	',true)">Download the whole repository (
+1888	Download started: {0} files
+1893	Vendors
+1894	{0}{1} Show such repositories?
+1895	· left
+1896	Updating one by one to
+1897	, queued
+1898	. The devices update one by one, the coordinator last – the swarm keeps working.
+1899	All
+1900	>beta – the newest versions for testing
+1901	>stable – only approved ones
+1902	>finish current jobs (take no new ones)
+1903	>install right away (other devices take over the jobs)
+1904	>keep running (no reloading)
+1905	>load again
+1906	>keep running without interruption
+1907	– the coordinator updates these devices by itself, right after a new version is released (also with “ask”). Set it next to each device in the list.
+1908	Each device first finishes its current jobs (at most
+1909	min) and takes no new ones.
+1910	Confirmation on the device will be needed on:
+1911	">What's new in
+1912	Install the update
+1913	Loaded models:
+1914	(on Android and Windows when the app is replaced – again).
+1915	Services:
+1916	Checked
+1918	',this.checked)"> without asking
+1919	Updates without asking for “
+1920	”: the coordinator (and every swarm administrator) will install new app versions on this device without its user's consent. Turn on?
+1921	threads ·
+1922	Update
+1923	')">Manage
+1924	','wol')" title="Wake-on-LAN">⏻ Wake
+1925	Role
+1927	Version
+1928	Disconnect
+1929	from the swarm?
+1930	The device will no longer belong to the swarm “
+1931	Models and files on it stay.
+1932	Log
+1933	Search
+1934	Lines
+1936	',true)">↻ Refresh
+1937	">⬇ Download the whole log
+1938	· running since
+1939	Log out
+1940	Logged in
+1941	. Create an account to log in with a password from other devices.
+1942	Unblock
+1943	Block
+1944	')">New password
+1945	',{logout:true})">Log out everywhere
+1946	')">Delete
+1947	Name
+1948	New password for “{0}” (min. 8 characters):
+1949	Delete the account “{0}”?
+1950	> Encrypt communication between devices (TLS with the swarm's certificates)
+1951	> Also encrypt model splitting between devices (llama.cpp RPC – a few % slower)
+1952	> Panel on the device itself (app, 127.0.0.1) without login
+1954	This file is not in the release
+1955	– the code leads to <a href="
+1956	" style="color:var(--acc2)">releases page
+1958	QR code of the swarm “
+1959	Description
+1960	Template
+1964	✗ not found “
+1965	Edit
+1966	)">Copy to…
+1968	Unavailable now (their tools are not visible):
+1969	Delete the tool “
+1970	” from device
+1971	Copy
+1972	The tool definition goes to the chosen devices. The program (
+1973	) must be installed there – check it in the table.
+1974	Copied
+1975	Label
+1976	Options
+1977	> Can be resumed after a break (the program supports SWARM_RESUME)
+1979	and do not require administrator rights.

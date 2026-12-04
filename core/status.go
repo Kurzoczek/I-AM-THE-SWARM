@@ -29,7 +29,8 @@ func (a *App) handleLocalStatus(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"version": appVersion, "build": appBuild, "setup": cfg.SetupDone, "name": cfg.Name,
 		"cluster": cfg.ClusterName, "gated": gate.active.Load(), "now": time.Now()}
 	if !cfg.SetupDone {
-		out["line"] = "I am THE SWARM – urządzenie poza rojem"
+		out["line"] = trText(a.deviceLang(), "I am THE SWARM – urządzenie poza rojem")
+		out["lang"] = a.deviceLang()
 		writeJSON(w, 200, out)
 		return
 	}
@@ -135,9 +136,29 @@ func (a *App) handleLocalStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	out["role"], out["leader"], out["alive"], out["total"] = role, leaderName, alive, total
 	out["running"], out["queued"], out["device"], out["update"], out["wake"] = running, queued, dev, update, wake
+	// język urządzenia: każda linia osobno (wzorce z katalogu tłumaczeń)
+	L := a.deviceLang()
+	trLines := func(s string) string {
+		p := strings.Split(s, "\n")
+		for i := range p {
+			p[i] = trText(L, p[i])
+		}
+		return strings.Join(p, "\n")
+	}
+	for i := range events {
+		events[i].Title, events[i].Text = trText(L, events[i].Title), trText(L, events[i].Text)
+	}
+	line, jobs, tooltip, dev = trText(L, line), trText(L, jobs), trLines(tooltip), trText(L, dev)
+	out["lang"], out["device"] = L, dev
 	out["line"], out["jobs"], out["tooltip"], out["events"] = line, jobs, tooltip, events
 	if o := a.updateOffer(); o != nil { // „zapytaj o instalację” – aplikacja pokazuje pytanie
 		out["askUpdate"] = map[string]string{"tag": o.Tag, "name": o.Name}
+	}
+	// koordynator chce aktualizować to urządzenie bez pytania, a Android nie ma zgody na instalowanie – jednorazowa prośba
+	silentWanted := false
+	a.cl.View(func(s *State) { silentWanted = s.Settings.UpdateSilent[a.self.ID] })
+	if silentWanted && a.ag.upd.silentCaps() == "permission" {
+		out["askInstallPermission"] = true
 	}
 	out["panel"] = "http://127.0.0.1:" + fmt.Sprint(cfg.HTTPPort)
 	writeJSON(w, 200, out)

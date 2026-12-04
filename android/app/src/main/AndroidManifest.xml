@@ -14,6 +14,10 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 12+: aktualizacja samej siebie bez okna „Zainstalować?” (gdy to ta aplikacja zainstalowała poprzednią wersję) -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- Android 14+: aplikacja zostaje „właścicielem aktualizacji” – kolejne wersje instaluje sama -->
+    <uses-permission android:name="android.permission.ENFORCE_UPDATE_OWNERSHIP" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application

@@ -272,6 +272,7 @@ class SwarmService : Service() {
             val nm = getSystemService(NotificationManager::class.java)
             nm.notify(NOTIF_ID, buildNotification(jobs.ifEmpty { line }, line, tip))
             j.optJSONObject("askUpdate")?.let { askUpdate(nm, it.optString("tag")) }
+            if (j.optBoolean("askInstallPermission")) askInstallPermission()
             val evs = j.optJSONArray("events") ?: return
             if (first) return
             nm.createNotificationChannel(NotificationChannel(EVENTS, "Zdarzenia roju", NotificationManager.IMPORTANCE_DEFAULT))
@@ -290,6 +291,20 @@ class SwarmService : Service() {
                 try { nm.notify(eventNotifId, n) } catch (_: SecurityException) {}
             }
         } catch (_: Exception) {}
+    }
+
+    private var askedPermission = 0L
+
+    /** Koordynator włączył „aktualizuj bez pytania”, a telefon nie ma jeszcze zgody na instalowanie –
+     *  jednorazowa prośba (powiadomienie najwyżej raz na 12 h, aż użytkownik ją da). */
+    private fun askInstallPermission() {
+        if (packageManager.canRequestPackageInstalls() || System.currentTimeMillis() - askedPermission < 12 * 3600_000L) return
+        askedPermission = System.currentTimeMillis()
+        val i = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        Updater.notify(this, "Zgoda na aktualizacje bez pytania",
+            "Koordynator roju chce aktualizować ten telefon bez pytania. Dotknij i włącz „Zezwalaj z tego źródła” – to jednorazowa zgoda (cofniesz ją w tym samym miejscu).",
+            PendingIntent.getActivity(this, 34, i, PendingIntent.FLAG_IMMUTABLE))
     }
 
     private var askedTag = ""
@@ -321,6 +336,8 @@ class SwarmService : Service() {
 
     // ---------- stan urządzenia dla rdzenia ----------
 
+    private var capsTick = 0
+
     private fun startStatusWriter() {
         statusWriter = Thread({
             val out = File(filesDir, "status.json")
@@ -346,6 +363,7 @@ class SwarmService : Service() {
                     tmp.renameTo(out)
                 } catch (_: Exception) {}
                 pollStatus()
+                if (++capsTick % 12 == 1) Updater.writeCaps(this) // co minutę: czy aktualizacja przejdzie bez pytania
                 try { Thread.sleep(5000) } catch (_: InterruptedException) { break }
             }
         }, "swarm-status")

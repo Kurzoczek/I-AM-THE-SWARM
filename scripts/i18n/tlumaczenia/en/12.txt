@@ -1,0 +1,120 @@
+1440	One moment – still looking for a swarm on the network…
+1441	There is a swarm on the network – scan its QR code or paste the join code
+1442	Configuring…
+1443	Joined the swarm!
+1444	Swarm created – this device is the coordinator
+1445	chat, language and multimodal models, model splitting (rpc-server)
+1446	llama.cpp (language model engine)
+1447	The engine the swarm uses to run .gguf models. The apps for Android, Windows x64, Linux x64 and macOS have it built in – installing it is useful where it is missing (e.g. Linux ARM).
+1448	“🖼 Image” mode: creating and editing images (Stable Diffusion, SDXL, FLUX)
+1449	Generates images from a description and edits existing images (img2img). Runs on the CPU alone; download the model (.gguf or .safetensors) in the Models tab.
+1450	transcription of recordings, subtitles (.srt)
+1451	whisper.cpp (speech to text)
+1452	Turns recordings into text in many languages. Ready-made files exist only for Windows – on Linux and macOS install it from the package manager or from source (Tutorials).
+1453	Whisper “small” model (more accurate)
+1454	Piper (reading text aloud)
+1455	speech synthesis – .wav files from text
+1456	Fast speech synthesis that works without the internet, with voices in many languages.
+1457	Polish voice “Gosia”
+1458	Polish voice “Darkman”
+1459	the “Conversion” tool, preparing recordings for whisper, videos from video tools
+1460	A universal converter for sound files and videos.
+1461	Podman (containers, without administrator rights)
+1462	swarm services in containers (Jellyfin, Syncthing, Vaultwarden…)
+1463	Runs services in containers. Works without administrator rights (recommended instead of Docker). On Windows it requires WSL2 – after installing run “podman machine init” and “podman machine start”.
+1464	swarm services in containers
+1465	The most popular container engine. On Linux the service starts automatically; if you ask for the installation as the computer's administrator (sudo/wheel group), you also get access to Docker without sudo (after logging in again).
+1466	the “Cloudflare tunnel” service – access to the swarm from the internet
+1467	Publishes chosen services to the internet through Cloudflare, without port forwarding on the router.
+1468	Python tools (ACE-Step, your own scripts)
+1469	The language most AI tools are written in (music, video). Also installs venv and pip.
+1470	website from GitHub, downloading tools from source
+1471	Downloading code from repositories (e.g. AI tools for music and video).
+1472	Android does not allow running downloaded programs – use this tool on a computer in the swarm.
+1473	Download manually: https://github.com/{0}/releases
+1474	there is no such program in the catalogue
+1475	The swarm will not install this program on this device by itself. {0}
+1476	Could not download: {0} – {1}
+1477	saved in the models folder: {0}
+1478	winget is installing (Windows may ask for consent)
+1479	installation finished, but the program {0} was not found
+1480	Installation failed: {0} on {1} – {2}
+1481	Installed: {0} on {1}
+1482	release {0} has no ready-made version for {1}. {2}
+1483	the file checksum does not match – aborted
+1484	unsafe path in the archive: {0}
+1485	cannot order the installation: {0}
+1486	the system package manager is installing {0}
+1487	the installation takes too long – check: journalctl -u iamtheswarm-update
+1488	error this program cannot be installed from the package manager
+1489	no content
+1490	tool no. {0}: the name is empty or repeated
+1491	tool “{0}”: no command
+1492	Disconnecting from the swarm ({0}, then: {1})
+1493	device
+1494	Swarm {0}
+1495	Disconnected – starting as a separate swarm
+1496	Disconnected from the swarm – closing the app
+1497	Created a new, separate swarm “{0}”
+1498	panel/API port (default 7700)
+1499	IP address visible to other devices (detected by default)
+1500	device name
+1501	show the version
+1502	only ask the coordinator for consent to join (exit code 0 = consent)
+1503	how long to wait for consent in -wake mode
+1504	Linux (root): install the .deb package of the release named in /var/lib/iamtheswarm/update-request
+1505	automatic start (system, login, Wi‑Fi) – in “ask” mode waits for consent
+1506	Configuration error: {0}
+1507	the swarm app
+1508	Cannot open port {0}: {1}
+1509	Panel on this device: http://127.0.0.1:{0}
+1510	Panel from other devices: http://{0}
+1511	Coordinator (when mDNS works): http://{0}:{1}
+1512	Automatic start – waiting for consent to join the swarm
+1513	First start – open the panel and go through the wizard.
+1514	Device {0} works in the cluster “{1}”
+1515	Network address changed: {0} → {1}
+1516	Closing the app at the request of {0}
+1517	Restarting at the request of {0}
+1518	Services restarted at the request of {0} ({1})
+1519	Could not hand over the role (device unavailable or cannot be the coordinator)
+1520	I do not know the hardware address (MAC) of this device
+1521	Sent a wake-up signal (Wake-on-LAN) to {0}
+1522	Swarms merged after a network failure (state from {0}): new jobs {1}, updated {2}, files {3}, devices {4}
+1523	, duplicate results removed {0}
+1524	, newer settings accepted
+1525	there is no model “{0}” on this device
+1526	Deleted model {0} ({1})
+1527	enter the model name
+1528	from all devices
+1529	from {0}
+1530	Deleted model “{0}” {1} ({2} freed) – {3}
+1531	No permission (role needed: operator)
+1532	models are already being moved
+1533	the device is computing jobs – move the models when it finishes
+1534	model “{0}” is downloading – move the models when it finishes or when you cancel it
+1535	{0} already exists and is not empty – delete it or choose another folder
+1536	not enough space there: to copy {0}, free {1}
+1537	enter the full folder path (e.g. /mnt/disk or D:\)
+1538	this folder is inside the current models folder
+1539	cannot create {0}: {1}{2}
+1540	cannot write to {0}: {1}{2}
+1541	(on Android: app menu → “File access” or the app folder on the memory card)
+1542	there were no models in the previous folder – new ones will be saved here
+1543	Models moved to {0}
+1544	{0}: models moved to {1}
+1545	The models stayed in place: {0}
+1546	{0} already exists and is not empty (left by an interrupted move or another installation) – delete it or choose another folder
+1547	aborted at your request
+1548	cannot publish {0}: {1}
+1549	models moved, but the old copy in {0} could not be deleted – delete it yourself
+1550	{0} is a link to another place – a folder with a link is not moved
+1551	{0} was copied incompletely
+1552	Removing the remains of an interrupted model move: {0}
+1553	phone memory
+1554	memory card {0} – app folder (no extra permissions)
+1555	memory card {0} (requires file access)
+1556	the folder picker is already open
+1557	the folder picker did not open: {0}
+1558	the folder picker works only on the device itself – enter the path
+1559	Folder for the swarm's models

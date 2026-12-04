@@ -45,3 +45,6 @@ func killedBySystem(err error) bool {
 	}
 	return false
 }
+
+// procReadBytes – Windows: nie liczymy (czas wczytywania jest pokazywany bez procentów).
+func procReadBytes(pid int) int64 { return 0 }

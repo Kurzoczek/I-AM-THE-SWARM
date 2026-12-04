@@ -277,6 +277,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Updater.writeCaps(this) // np. po włączeniu zgody w ustawieniach – koordynator widzi to od razu
         // aktualizacja czeka na potwierdzenie (np. przy wyłączonych powiadomieniach) – okno systemu od razu
         Updater.pendingConfirm?.let { i ->
             Updater.pendingConfirm = null

@@ -59,3 +59,33 @@ func killedBySystem(err error) bool {
 	ws, ok := ee.Sys().(syscall.WaitStatus)
 	return ok && ws.Signaled() && ws.Signal() == syscall.SIGKILL
 }
+
+// procReadBytes – ile bajtów proces przeczytał (z dysku albo przez odczyt plików); 0 – nie wiadomo.
+// Wczytywanie modelu przez mmap liczy się w read_bytes (odczyt z dysku), zwykły odczyt w rchar.
+func procReadBytes(pid int) int64 {
+	if pid <= 0 {
+		return 0
+	}
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/io")
+	if err != nil {
+		return 0
+	}
+	var rchar, rb int64
+	for _, l := range strings.Split(string(b), "\n") {
+		f := strings.Fields(l)
+		if len(f) != 2 {
+			continue
+		}
+		v, _ := strconv.ParseInt(f[1], 10, 64)
+		switch f[0] {
+		case "rchar:":
+			rchar = v
+		case "read_bytes:":
+			rb = v
+		}
+	}
+	if rb > rchar {
+		return rb
+	}
+	return rchar
+}

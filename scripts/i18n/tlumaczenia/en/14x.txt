@@ -1,0 +1,103 @@
+1742	No connection to the app:
+1743	Device “
+1744	” is not configured yet
+1745	📶 This device is back in the network of the swarm “
+1746	⬆ There is a new app version for
+1747	device(s)
+1748	Consent
+1749	Refuse
+1750	) is back in the network and asks for consent to join the swarm.
+1752	/">Switch to HTTPS
+1753	Log in
+1754	Log in to the swarm “
+1756	Jobs
+1757	Files
+1758	Models
+1759	Events
+1760	Settings
+1761	Tutorials
+1762	About
+1763	Cluster running · coordinator:
+1764	· unavailable:
+1765	· waiting jobs:
+1766	Cluster healthy · coordinator:
+1767	Lost connection to this device (
+1768	Sections
+1769	· this device:
+1770	· for
+1771	· runs it, parts on
+1773	· eased by
+1774	after a process was force-killed
+1775	free of
+1777	Power
+1778	· for the cluster up to
+1779	cores · threads for the cluster:
+1780	– the rest is used by other programs)
+1781	– the device has
+1782	, the rest is used by other programs
+1783	RAM for the cluster (of
+1784	Address
+1785	Stop
+1786	> Full model only (do not fall back to a smaller one, wait for stronger devices)
+1787	> Show the work progress and the model's thinking (loading, devices, reasoning)
+1788	> Ask several models at once and combine the answers
+1790	Texts
+1791	Multimodal
+1792	Image
+1793	Video
+1794	Music
+1795	tool “
+1796	” is added, but the program is missing – install
+1797	Unsupported file type:
+1798	: the maximum size is
+1800	>🧠 swarm picks the model(s) for the job
+1801	· on:
+1802	')">💾 Save on a device…
+1803	🗜 Compressed messages (
+1804	) – click to read
+1805	messages ·
+1807	Answers of individual models (
+1808	Could not send
+1810	Skipped attachment “
+1817	Too few messages –
+1818	last ones always stay whole
+1819	combined by {0} ·
+1820	Run
+1821	the program for this tool is missing – install
+1822	(model – will be fetched if the device does not have it)
+1823	Save “
+1824	” on a device
+1825	Job
+1826	State
+1827	Created
+1828	attempts:
+1829	before:
+1830	+ RAM from
+1831	characters
+1832	file(s)
+1833	','retry')">Retry
+1834	','delete')">Delete
+1835	')">Details
+1836	characters)
+1837	Result
+1838	Parameters
+1839	History
+1840	Notes
+1841	Uploaded
+1842	Size
+1843	Date
+1844	copying to:
+1845	Folder
+1846	Downloads
+1847	Saved
+1849	Kind
+1850	Copies
+1851	')">Delete from:
+1852	Delete model “
+1853	on each device · is on:
+1854	','')">Delete from all devices
+1855	Delete “{0}” from all devices of the swarm? The files will be erased from the disks.
+1856	Deleted ({0} freed)
+1857	The swarm will make {0} copies of the model
+1858	Download
+1859	Size:

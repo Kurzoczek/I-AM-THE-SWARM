@@ -34,6 +34,7 @@ type Job struct {
 	Strict   bool              `json:"strict,omitempty"`  // tylko pełny model – bez schodzenia w dół
 	WaitSec  int               `json:"waitSec,omitempty"` // własny czas czekania (0 = z ustawień)
 	Partial  string            `json:"partial,omitempty"`
+	Thinking string            `json:"thinking,omitempty"` // „myślenie” modelu (reasoning_content)
 	Result   string            `json:"result,omitempty"`
 	Finish   string            `json:"finish,omitempty"`
 	Ctx      int               `json:"ctx,omitempty"`    // kontekst modelu, który odpowiadał (tokeny)
@@ -97,6 +98,7 @@ type Settings struct {
 	UpdateChannel     string              `json:"updateChannel"`   // beta | stable
 	HFToken           string              `json:"hfToken"`         // token Hugging Face (modele z akceptacją licencji)
 	UpdateAuto        string              `json:"updateAuto"`      // notify | ask | install
+	UpdateSilent      map[string]bool     `json:"updateSilent"`    // urządzenie → koordynator aktualizuje je bez pytania
 	UpdateRestart     string              `json:"updateRestart"`   // drain (najpierw dokończ zadania) | now
 	UpdateDrainMin    int                 `json:"updateDrainMin"`  // ile najwyżej czekać na zadania (min)
 	UpdateModels      string              `json:"updateModels"`    // keep (model zostaje w pamięci) | reload

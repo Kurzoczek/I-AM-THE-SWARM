@@ -55,8 +55,9 @@ type Backend struct {
 	externals []ModelInfo
 	scannedAt time.Time
 
-	ctx        int    // kontekst (tokeny), z jakim działa wczytany model
-	ramBudget  uint64 // pamięć dostępna dla roju (ustawia agent)
+	ctx        int       // kontekst (tokeny), z jakim działa wczytany model
+	started    time.Time // start llama-server (czas wczytywania)
+	ramBudget  uint64    // pamięć dostępna dla roju (ustawia agent)
 	rpcProc    *os.Process
 	rpcFailAt  time.Time // ostatnie nieoczekiwane zakończenie – ponowne uruchomienie po przerwie
 	rpcThreads int
@@ -236,7 +237,9 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 		rpcKey += "|ts=" + strings.Join(ts, ",")
 	}
 	b.mu.Lock()
-	if b.proc != nil && b.model == model && b.rpcKey == rpcKey && b.threads == threads {
+	// ten sam model na tych samych urządzeniach – zostaje (inna liczba wątków albo proporcje podziału
+	// nie są powodem, żeby od nowa wczytywać kilkanaście GB, np. z pamięci USB albo przez Wi‑Fi)
+	if b.proc != nil && b.model == model && sameRPC(b.rpcKey, rpcKey) {
 		port, ready, exited := b.port, b.ready, b.exited
 		b.lastUse = time.Now()
 		b.mu.Unlock()
@@ -292,7 +295,7 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 	}
 	exited := make(chan struct{})
 	b.proc, b.exited, b.port, b.model, b.rpcKey, b.threads, b.ready, b.lastUse = cmd.Process, exited, port, model, rpcKey, threads, false, time.Now()
-	b.ctx = ctxSize
+	b.ctx, b.started = ctxSize, time.Now()
 	b.mu.Unlock()
 	go func() {
 		err := cmd.Wait()
@@ -315,8 +318,20 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 
 func (b *Backend) waitReady(ctx context.Context, port int, exited chan struct{}, status func(string)) (string, string, error) {
 	url := fmt.Sprintf("http://127.0.0.1:%d", port)
+	// wolny dysk (USB, karta pamięci) albo wysyłanie części modelu przez Wi‑Fi trwa – czekamy, dopóki
+	// wczytywanie posuwa się do przodu; bez postępu przez 15 minut – błąd
 	deadline := time.Now().Add(20 * time.Minute)
-	for time.Now().Before(deadline) {
+	lastRead, lastMove := int64(0), time.Now()
+	for time.Now().Before(deadline) || time.Since(lastMove) < 15*time.Minute {
+		b.mu.Lock()
+		pid := 0
+		if b.proc != nil {
+			pid = b.proc.Pid
+		}
+		b.mu.Unlock()
+		if n := procReadBytes(pid); n > lastRead {
+			lastRead, lastMove = n, time.Now()
+		}
 		select {
 		case <-ctx.Done():
 			return "", "", ctx.Err()
@@ -376,6 +391,52 @@ func (b *Backend) IdleCheck(busy bool) {
 		logf("Zwalniam model %s (bezczynny)", b.model)
 		b.stopLocked()
 	}
+}
+
+// sameRPC – te same urządzenia pomocnicze (i ten sam rodzaj: czat/embeddingi), proporcje bez znaczenia.
+func sameRPC(a, b string) bool {
+	cut := func(k string) string {
+		if i := strings.Index(k, "|ts="); i >= 0 {
+			rest := k[i+4:]
+			k = k[:i]
+			if j := strings.Index(rest, "|"); j >= 0 {
+				k += rest[j:]
+			}
+		}
+		return k
+	}
+	return cut(a) == cut(b)
+}
+
+// Loading – model, który właśnie się wczytuje (""), i jaka część pliku jest już przeczytana (0 – nie wiadomo).
+func (b *Backend) Loading() (string, float64, time.Duration) {
+	b.mu.Lock()
+	if b.proc == nil || b.ready {
+		b.mu.Unlock()
+		return "", 0, 0
+	}
+	model, pid, started := b.model, b.proc.Pid, b.started
+	b.mu.Unlock()
+	frac := 0.0
+	if m, ok := b.find(model); ok && m.Size > 0 {
+		if n := procReadBytes(pid); n > 0 {
+			frac = float64(n) / float64(m.Size)
+			if frac > 0.99 {
+				frac = 0.99
+			}
+		}
+	}
+	return model, frac, time.Since(started)
+}
+
+// Current – model w pamięci albo właśnie wczytywany.
+func (b *Backend) Current() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.proc == nil {
+		return ""
+	}
+	return b.model
 }
 
 // pickCtx – kontekst dla modelu: ustawiony w urządzeniu, ale nie większy niż ten, na którym model
@@ -547,7 +608,8 @@ func (b *Backend) EnsureRPC(enabled bool) {
 type chatChunk struct {
 	Choices []struct {
 		Delta struct {
-			Content string `json:"content"`
+			Content   string `json:"content"`
+			Reasoning string `json:"reasoning_content"`
 		} `json:"delta"`
 		FinishReason *string `json:"finish_reason"`
 	} `json:"choices"`
@@ -569,7 +631,8 @@ type chatUsage struct {
 }
 
 // streamChat – wysyła zapytanie do silnika i przekazuje kolejne fragmenty tekstu.
-func streamChat(ctx context.Context, baseURL, key string, body map[string]any, onText func(string), usage *chatUsage) (string, error) {
+// onThink dostaje „myślenie” modelu (reasoning_content z llama-server) – może być nil.
+func streamChat(ctx context.Context, baseURL, key string, body map[string]any, onText, onThink func(string), usage *chatUsage) (string, error) {
 	body["stream"] = true
 	b, _ := json.Marshal(body)
 	req, _ := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(baseURL, "/")+"/v1/chat/completions", strings.NewReader(string(b)))
@@ -610,6 +673,9 @@ func streamChat(ctx context.Context, baseURL, key string, body map[string]any, o
 			if json.Unmarshal([]byte(data), &ch) == nil && len(ch.Choices) > 0 {
 				if ch.Choices[0].Delta.Content != "" {
 					onText(ch.Choices[0].Delta.Content)
+				}
+				if ch.Choices[0].Delta.Reasoning != "" && onThink != nil {
+					onThink(ch.Choices[0].Delta.Reasoning)
 				}
 				if ch.Choices[0].FinishReason != nil && *ch.Choices[0].FinishReason != "" {
 					finish = *ch.Choices[0].FinishReason

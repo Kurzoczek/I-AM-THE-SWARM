@@ -39,6 +39,31 @@ object Updater {
 
     fun updateDir(ctx: Context) = File(ctx.cacheDir, "update")
 
+    /**
+     * Czy aktualizacja z koordynatora zainstaluje się bez pytania – dla rdzenia (caps.json):
+     * "silent" – tak; "once" – pierwszą aktualizację trzeba raz potwierdzić na telefonie (potem już bez pytania,
+     * bo aplikacja zostaje instalatorem samej siebie); "permission" – brak zgody „Instalowanie nieznanych aplikacji”;
+     * "ask" – ten Android (< 12) zawsze pyta.
+     */
+    fun writeCaps(ctx: Context) {
+        try {
+            val pm = ctx.packageManager
+            val installer = try {
+                if (Build.VERSION.SDK_INT >= 30) pm.getInstallSourceInfo(ctx.packageName).let { i ->
+                    if (Build.VERSION.SDK_INT >= 34) i.updateOwnerPackageName ?: i.installingPackageName else i.installingPackageName
+                } else @Suppress("DEPRECATION") pm.getInstallerPackageName(ctx.packageName)
+            } catch (_: Exception) { null }
+            val mode = when {
+                !pm.canRequestPackageInstalls() -> "permission"
+                Build.VERSION.SDK_INT < 31 -> "ask"
+                installer == ctx.packageName -> "silent"
+                else -> "once"
+            }
+            val j = JSONObject().put("silent", mode).put("installer", installer ?: "").put("sdk", Build.VERSION.SDK_INT)
+            File(updateDir(ctx).apply { mkdirs() }, "caps.json").writeText(j.toString())
+        } catch (_: Exception) {}
+    }
+
     fun pending(ctx: Context): Pair<File, String>? = try {
         val j = JSONObject(File(updateDir(ctx), "ready.json").readText())
         val f = File(j.getString("file"))
@@ -69,6 +94,7 @@ object Updater {
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
             params.setAppPackageName(ctx.packageName)
             if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            if (Build.VERSION.SDK_INT >= 34) params.setRequestUpdateOwnership(true)
             val id = pi.createSession(params)
             pi.openSession(id).use { s ->
                 s.openWrite("app.apk", 0, apk.length()).use { out -> apk.inputStream().use { it.copyTo(out) }; s.fsync(out) }

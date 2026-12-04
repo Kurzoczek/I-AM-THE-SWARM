@@ -1,0 +1,120 @@
+240	– models grouped by use (chat, code, images, speech, music, video,
+241	split into kinds).
+242	– a search with all Hugging Face categories, filters (sorting, library/format, language, licence, author) and the option
+243	uncensored only
+244	For each model: number of downloads, likes, user discussions (opinions) and
+245	: Trusted / Rather trusted / Careful / Untrusted – with reasons (author, popularity, age, safe file format, licence, Hugging Face scan).
+246	Download: choose files or the whole repository and the target device. For GGUF models choose one quantisation –
+247	is a good compromise; the model should take at most ~70% of the device's free RAM.
+248	Some models require accepting a licence – then add
+249	(button in the search).
+250	: Google (Gemma), OpenAI (gpt-oss, Whisper), Meta (Llama), Mistral AI, Cohere (Command, Aya), DeepSeek – official models from Hugging Face; the button
+251	looks for versions that work in the swarm.
+252	do not publish the weights of their models – there is nothing to download. You can browse repositories of other authors with their name (marked ⚠ UNOFFICIAL).
+253	has not published any model. The experimental option shows repositories claiming to be SSI – they do not come from SSI, may be fake or harmful; at your own risk.
+254	: models for ACE-Step, acestep.cpp, audio.cpp, HOT-Step, MiniMax Music 3, YuE (YuE2 Studio) and HeartMuLa. A downloaded repository goes to Models/<author>__<name> – point the app to that folder.
+255	Each downloadable model has a badge:
+256	(refusal filter removed – abliterated/uncensored),
+257	(official chat model, refuses some requests; models from China also avoid political topics),
+258	(not tuned for conversation),
+259	This is an automatic rating by name and tags – hover over the badge to see the reason. In the search the filter
+260	shows only the chosen kind.
+261	Uncensored models also answer requests for harmful content – you use them at your own risk.
+262	All models in the swarm
+263	– a table: which model is on which device; set the number of copies (the swarm copies the model to more devices itself) and delete a model (🗑) from one device or from the whole swarm.
+264	🐝 Model cluster
+265	– one large model computed on many devices at once (main device + helpers sharing RAM).
+266	– what to do when a strong device is missing: the swarm waits a set number of seconds (Settings → Work continuity), then uses a smaller model.
+267	(API tab) – manually marking what a model is for, when the swarm recognised it wrongly by its name.
+268	🛠 Tools
+269	Tools are programs run by the swarm: image generation, transcription, text reading, music, video, conversions. Each device has its own list – a job goes to the device that has a tool with the needed purpose and enough memory.
+270	Tool form
+271	choose a device and install the needed program (e.g. stable-diffusion.cpp) – the swarm downloads it itself.
+272	choose a device and a template, click
+273	In the form check the program and parameters, save. The table shows ✓ when the program is available.
+274	The tool works right away in the chat (🖼 🎬 🎵 modes) and in the API.
+275	– the command (e.g. sd-cli) or the full path.
+276	– one per line. Variables: {0}, {1} – output folder, {2} – assigned threads, {3} – models folder, {4} – programs folder, {5}, {6} – devices from the power pool.
+277	A line in square brackets is
+278	– e.g. {0} goes into the command only when the user attaches an image.
+279	Input text
+280	– content given to the program on standard input (e.g. text for Piper).
+281	– fields of the launch window: text, long text, number, choice list (options separated by |), file (uploaded and sent to the device), model from the swarm (fetched if the device does not have it).
+282	The program also gets the environment variables SWARM_OUT, SWARM_THREADS, SWARM_RAM_MB and SWARM_RESUME; show progress by printing “NN%”.
+283	– ready-made files from official releases, without administrator rights (the Narzedzia folder next to the swarm data), verified with a SHA-256 checksum.
+284	(Linux from the .deb/.rpm package) – apt/dnf/zypper/pacman through the app's system service; only programs from the list.
+285	(Windows) and
+286	(macOS) – Windows may ask for administrator consent.
+287	Android does not allow running downloaded programs – tools run on the swarm's computers, and the phone can order them.
+288	🧩 Services
+289	Permanent programs running in the swarm: media server, file sync, password manager, smart home, internet tunnel, website and AI routines. The swarm picks the device, and when it disappears – starts the service on another one.
+290	Choose a service from the list – below you will see a description, the required programs, the devices it can run on and a
+291	step-by-step tutorial
+292	(Jellyfin, Syncthing…) require Podman or Docker on the computer – the link
+293	will do it for you.
+294	– pinning to a device and the full definition (ports, folders, variables).
+295	In folder paths you can use {0} (service data), {1}, {2}, {3}.
+296	– a simple web server with automatic deployment from a GitHub repository.
+297	Podman on Windows requires WSL2. After installing, run in a terminal:
+298	Phones do not run container services – choose a swarm computer.
+299	📱 Devices
+300	List of the swarm's devices with app version, state and management.
+301	Device management
+302	– the swarm QR code (the phone scans it with the camera or with the button in the wizard), a join code to paste on a computer and
+303	for the chosen system and architecture.
+304	The code contains the swarm key – do not show it to strangers.
+305	(app, model engine, rpc-server and services; search, error highlighting, downloading everything – files in the app data folder, subfolder
+306	, with a date on every line, 5 files of 5 MB),
+307	⛓ Disconnect from the swarm
+308	(with a question: keep working as a separate swarm or quit).
+309	– name, folders for results, downloaded files and cache. You change the models folder in
+310	Settings → Where models are stored
+311	leads there) – downloaded models move together with it, e.g. to a bigger disk or a memory card.
+312	– automatic mode (the app adapts itself to battery and temperature) or manual limits; the set number of threads applies in both modes (in automatic mode the swarm reduces it on battery, heat and load), the RAM limit in automatic mode covers only free memory. You can also change the mode with the buttons in
+313	Settings → Device work mode
+314	(each device or all at once). The mode
+315	takes exactly the set values – threads even above the number of cores, the full RAM limit even at the cost of other programs, without reducing under load; the device may then slow down, and in extreme cases the system may force-kill processes – then the device switches to lighter settings by itself (threads −1, RAM −1 GB per step, down to the automatic mode values; changing the settings starts over; battery and temperature thresholds still apply).
+316	: when a model or tool does not fit in the RAM of any device, even after splitting, the swarm runs it on the device where it fits together with swap (slower; can be turned off in the device settings); jobs at once; role in the swarm; what to do after connecting to Wi‑Fi (ask for consent / join by itself / do not start).
+317	– llama-server path (empty = built-in), context, extra arguments, keeping the model in memory.
+318	– sharing RAM with others (rpc-server).
+319	External servers
+320	– Ollama, LM Studio and other OpenAI-compatible servers as extra model sources.
+321	– measures computing power and memory; the result helps the swarm assign jobs.
+322	ask about installing
+323	(default – each device asks: a phone with a notification with buttons, Windows with a window, Linux with a desktop notification, macOS with a window; answers: Install / Later – in 24 h / Skip this version),
+324	only show
+325	Before installing, the device can
+326	finish current jobs
+327	(takes no new ones, waits at most the set number of minutes).
+328	After the update the app restarts, and the
+329	loaded model, rpc-server and services keep running
+330	(or – your choice – load / start again). On Android and Windows replacing the whole app loads the models again.
+331	For each device:
+332	(model and services stay) and
+333	shows the version of each device and the available release.
+334	does it one by one, without stopping the swarm.
+335	(every new version) or
+336	– in Settings.
+337	You can also start the update of this device or of the whole swarm from the app menu (Android), the tray icon (Windows, Linux) and the shortcut in the applications menu (Linux).
+338	📶 Network
+339	Latency between devices, Wi‑Fi signal strength and network tools:
+340	(waking computers), ping, DNS, route, port scan and speed test between devices.
+341	Ports used by the swarm
+342	High phone latency usually means Wi‑Fi power saving – the app turns on low-latency mode while working.
+343	– panel and API
+344	– device discovery on the network
+345	– encrypted communication between devices (TLS)
+346	With the ufw firewall:
+347	sudo ufw allow from 192.168.0.0/16 to any port 7700:7703 proto tcp
+348	🔌 API for other apps
+349	The swarm provides an API compatible with
+350	Ollama
+351	– you can connect Open WebUI, Continue, SillyTavern, your own scripts etc. Send the request to any device, and the swarm picks the model and device itself.
+352	http://DEVICE-ADDRESS:7700/v1
+353	Address: {0}, API key: the app key from the API tab (or the swarm key).
+354	Virtual models: {0}, {1} (the swarm picks the model/model chain), {2}, {3}, {4}, {5}.
+355	Several models at once: {0} with the fields models, messages, combine.
+356	Images, speech, transcription, music, video: {0}, {1}, {2}, {3}, {4} – they use the swarm's tools.
+357	Each app can have its own key with a setting: only the given model (strict) or waiting for a stronger device.
+358	Swarm timeline: coordinator changes, devices joining and disappearing, jobs, downloads, program installations, updates and errors. The most important events also appear as notifications (phone) and balloons at the tray icon (computer).
+359	– swarm name, default model, update channel (beta/stable) and update mode (notify only / install by itself).

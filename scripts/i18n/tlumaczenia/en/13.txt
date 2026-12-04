@@ -1,0 +1,113 @@
+1560	enter the full folder path
+1561	the models are already in this folder
+1562	bad path
+1563	Copying model {0} failed: {1}
+1564	Model {0} copied to this device
+1565	no running device has the model and I do not know its source on the internet
+1566	could not copy {0}
+1567	Fetching model {0} to this device…
+1568	model {0} is not available in the swarm
+1571	images described by {0}
+1572	enter models and messages
+1575	Could not enable start without login (loginctl enable-linger {0}): {1}
+1576	Enabled starting the swarm together with the computer (without login)
+1577	too much data for a QR code
+1578	Device {0} is available again
+1579	Device {0} disconnected
+1580	all devices busy or unavailable
+1581	not enough RAM – uses swap (slower)
+1582	waiting for a device with the tool “{0}”, then a substitute
+1583	no free device with the tool “{0}”
+1584	the program {0} is missing on the devices with this tool – install it in Tools → Programs; the job will wait
+1585	no device with a tool for: {0}
+1586	substitute: {0} instead of {1}
+1587	model cluster: {0} devices
+1588	the cluster's main device is busy
+1589	waiting for stronger devices (model cluster: {0}), then a smaller model
+1590	no model in the swarm understands images – download a multimodal model together with its mmproj file (Models → Multimodal models)
+1591	no available device has a model that fits
+1592	waiting for the model to load on {0} ({1}%)
+1593	model split across {0} devices (already in memory)
+1594	model split across {0} devices
+1595	{0}not enough RAM – the model uses swap (slower)
+1596	waiting for stronger devices for “{0}”, then a smaller model
+1597	no device on which “{0}” fits
+1598	smaller model: {0} instead of {1}
+1599	fallback model: {0} (stronger devices unavailable)
+1600	no available device has a model that fits – waiting
+1601	device {0} disconnected
+1602	no progress from {0}
+1603	too many attempts: {0}
+1604	Job “{0}” is being moved ({1}), progress kept
+1605	(full model only – waiting until it works)
+1606	Coordinator council: {0}
+1607	loaded model
+1608	loading model
+1609	{0}: {1} (job “{2}”)
+1610	Job “{0}” – error on {1}, retrying: {2}
+1611	retry after an error: {0}
+1612	Job “{0}” finished on {1}
+1613	({0} files)
+1614	Automatic role choice: {0} will become the coordinator (better suited)
+1615	no available device has the model file {0}
+1616	no devices sharing memory (rpc-server) – turn on “Share RAM” or add helpers with the QR code
+1617	not enough memory: the model needs about {0}, the devices have {1} – add more devices or choose a smaller model
+1618	Service {0} restarted after the update
+1619	Service {0} stopped on this device
+1620	no running Docker/Podman
+1621	Starting service {0} ({1})
+1622	Service {0} keeps running (taken over after restart)
+1623	has stopped
+1624	has stopped: {0}
+1625	Service “{0}” paused – no device can run it
+1626	Service “{0}” moved: {1} → {2}
+1627	Service “{0}” → {1}
+1628	Started routine “{0}”
+1631	invalid GitHub repository address
+1632	Website deployed from GitHub ({0})
+1633	path outside the share
+1634	there is no share {0}
+1635	read-only share
+1636	the whole share cannot be deleted
+1637	bad MAC address
+1638	Sent a Wake on LAN packet to {0} ({1} networks)
+1639	TCP {0}: responds in {1} ms
+1640	No response
+1641	Error: {0}
+1642	range of max. 4096 ports (1–65535)
+1643	No open ports in the range
+1644	The program {0} is not on this device
+1645	Download: {0} Mb/s · upload: {1} Mb/s ({2} MB over Wi‑Fi)
+1646	Available release
+1647	joined
+1648	asks for consent
+1649	The coordinator is now
+1650	Swarms merged
+1651	Emergency takeover
+1652	I am THE SWARM – device outside the swarm
+1653	swarm member
+1654	model: {0}
+1655	Swarm “{0}” · {1} · {2}/{3} devices
+1656	Jobs: {0} running, {1} queued
+1657	Waiting for consent to join the swarm “{0}”
+1658	⬆ Version {0} available
+1659	📶 Join requests: {0}
+1660	test: no network
+1661	no swarm key
+1662	I am THE SWARM – swarm {0}
+1663	swarm device
+1664	swarm device (client)
+1665	no swarm device certificate
+1667	Encrypted port {0} unavailable: {1}
+1668	RPC tunnel to {0}: {1}
+1669	Available release {0} ({1})
+1670	automatically – devices without asking
+1671	Update to {0}: {1} device(s) one by one ({2})
+1672	Updated {0} to {1}
+1673	no response
+1674	Update finished: {0} done, {1} failed
+1675	unknown device
+1676	the device answered {0}: {1}
+1677	Update: install command sent to {0}
+1678	Could not check the releases: {0}
+1679	All running devices are up to date

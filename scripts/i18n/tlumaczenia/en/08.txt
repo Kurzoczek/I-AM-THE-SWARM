@@ -1,0 +1,120 @@
+960	Before installing
+961	finish current jobs (take no new ones)
+962	install right away (other devices take over the jobs)
+963	Wait for jobs at most (min)
+964	After the update – models in memory
+965	keep running (no reloading)
+966	load again
+967	After the update – services
+968	keep running without interruption
+969	: {0} – the coordinator updates these devices by itself, right after a new version is released (also with “ask”). Set it next to each device in the list.
+970	None
+971	The app restarts after the update, and the loaded model, shared memory (rpc-server) and services keep running. Exception: when the whole app is replaced on Android and Windows, the models load again (the system replaces the program files); containers always run independently of the app.
+972	ask about installing on each device
+973	only show, I will install myself
+974	install automatically (one by one)
+975	no device
+976	Install the update{0}?
+977	Devices:
+978	Loaded models: {0} (on Android and Windows when the app is replaced – again).
+979	Services: {0}.
+980	– one by one, the coordinator last; the swarm keeps working
+981	Install right away – other devices take over the current jobs.
+982	Each device first finishes its current jobs (at most {0} min) and takes no new ones.
+983	will be loaded again
+984	keep running – the app restarts without interrupting them
+985	will be restarted
+986	Confirmation on the device will be needed on: {0} ({1}).
+987	All selected devices will install the update without asking.
+988	What's new in {0} ↗
+989	· change it in Devices → Updates
+990	Update started – one by one
+991	Device update started
+992	the system does not ask
+993	the first update has to be confirmed once on the device – then without asking
+994	Android: no “Install unknown apps” permission – the phone will show a one-time request
+995	this system always asks (Android older than 12)
+996	The coordinator installs new versions on this device by itself, without asking the device's user
+997	without asking
+998	🔓 without asking
+999	Updates without asking for “{0}”: the coordinator (and every swarm administrator) will install new app versions on this device without its user's consent. Turn on?
+1000	Turned on – the device will update by itself
+1001	Turned off
+1002	Updates without asking for ALL devices of the swarm – the coordinator will install new versions by itself without the consent of the devices' users. Turn on?
+1003	Turned on for all
+1004	Turned off for all
+1005	📋 Device list
+1006	Resources for the cluster
+1007	manual
+1008	⚠ force
+1009	Manage
+1010	⏻ Wake
+1011	Restart the app on this device? The loaded model and services keep running; the job being computed on this device will be finished by the swarm.
+1012	Restart this device's services (programs and containers)? They will be unavailable for a few seconds.
+1013	Quit the app on this device? It will not start by itself until someone starts it (or the device reconnects to Wi‑Fi, if set so).
+1014	Restarting services…
+1015	this device
+1016	Disconnect {0} from the swarm?
+1017	The device will no longer belong to the swarm “{0}”. {1}Models and files on it stay.
+1018	Keep working
+1019	– as a separate, new swarm (only this device)
+1020	Quit
+1021	– close the app; the wizard will appear on the next start
+1022	It is the coordinator – it will first hand the role over to another device.
+1023	Disconnected – starting as a separate swarm…
+1024	Disconnected from the swarm. The app is closing.
+1025	The panel will refresh in a moment.
+1026	You can close this window.
+1027	Device disconnected
+1028	This device has the latest version
+1029	Update of this device started
+1030	Coordinator role handed over
+1031	Wake-up signal sent
+1032	Nothing matches the search text.
+1033	The log is empty.
+1034	· older app version – only the last lines from memory
+1035	e.g. error, model, update
+1036	↻ Refresh
+1037	⬇ Download the whole log
+1038	Current password
+1039	New password (min. 8 characters)
+1040	Change password
+1041	locally on this device
+1042	with the swarm key
+1043	Logged in {0}. Create an account to log in with a password from other devices.
+1044	Password changed – other sessions logged out
+1045	User accounts
+1046	Password (min. 8 characters)
+1047	Create account
+1048	Viewer – only watches. User – chat, jobs, files. Operator – also manages devices, services and joining. Administrator – everything, including accounts, API keys and swarm settings.
+1049	There are no accounts yet. Create an administrator account – then other devices log in with a name and password.
+1050	New password
+1051	Log out everywhere
+1052	New password for “
+1053	” (min. 8 characters):
+1054	Delete the account “
+1055	Deleted
+1056	Security
+1057	Encrypt communication between devices (TLS with the swarm's certificates)
+1058	Also encrypt model splitting between devices (llama.cpp RPC – a few % slower)
+1059	Panel on the device itself (app, 127.0.0.1) without login
+1060	Panel over HTTPS:
+1061	So the browser does not warn, install the
+1062	swarm certificate
+1063	as a trusted certificate authority (only on your own devices).
+1064	Encryption requires version 0.5.0 or newer on all devices – older ones will not connect to the swarm until they are updated.
+1065	📱 Android – phone/tablet (most, 64-bit)
+1066	📱 Android – not sure (universal, bigger)
+1067	🖥️ Windows 10/11 – regular computer (x64)
+1068	🖥️ Windows 11 on ARM (Snapdragon)
+1069	😈 FreeBSD – core only (x64)
+1070	This file is not in the release{0} – the code leads to the
+1071	releases page
+1072	Swarm QR code
+1073	Add a device to the swarm
+1074	1. Download the app
+1075	2. Join the swarm
+1076	QR code of the swarm “{0}”
+1077	Choose the new device's system and scan the
+1078	with its camera (or open the link on that device) – the right app will download.
+1079	Install and start the app (instructions:

@@ -1,0 +1,57 @@
+1680	This device is up to date or unavailable
+1681	Update to {0} ({1})
+1682	no update service (install the newest .deb package manually): {0}
+1683	the installation takes too long
+1684	cannot replace the file {0}: {1}
+1685	Core file updated – restarting (models and services: {0})
+1686	started again
+1687	no SHA-256 hash or a foreign file address – aborted
+1688	damaged file (wrong SHA-256 hash)
+1689	New version installed – restarting
+1690	error invalid release
+1691	error release {0} has no {1} package for {2}
+1692	no release
+1693	no file {0} in release {1}
+1694	Update: downloading {0} for the swarm's devices
+1695	the coordinator did not download the file: {0}
+1696	Update: sending {0} to {1}
+1697	Update downloaded from the coordinator ({0})
+1698	Update from the coordinator failed ({0}) – downloading from GitHub
+1699	no SHA-256 hash
+1700	(the app's notifications are turned off – turn them on or open the app on the phone)
+1701	Update {0} – I will remind you in 24 h
+1702	Update {0} – skipped
+1703	Install the update on this computer? Current jobs will be finished first, models and services keep running (change it in the panel: Devices → Updates).
+1704	Skip this version
+1705	The device is not in the swarm yet
+1706	No permission (role needed: {0}, you have: {1})
+1707	Too many failed attempts – try again in a few minutes
+1708	Wrong user name or password
+1709	Log in
+1710	Name: 2–40 characters (letters, digits, space, . _ -)
+1711	Such an account already exists
+1712	there is no such account
+1713	This is the last administrator – first give the administrator role to another account
+1714	The last administrator cannot be blocked
+1715	The last administrator cannot be deleted
+1716	Deleted account “{0}” – {1}
+1717	The password must have at least 8 characters
+1718	The password is changed on a user account (you logged in with the swarm key or locally)
+1719	Wrong current password
+1720	no id
+1721	Device {0} is back in the network – joining (always allow)
+1722	Device {0} is back in the network and asks for consent to join
+1723	Joining refused: {0}
+1724	I do not see a running swarm – you can join manually (you will become the coordinator)
+1725	The coordinator does not know this device – join manually
+1726	Waiting for consent – on this device or in the coordinator's panel
+1727	Coordinator's consent – joining the swarm
+1728	The coordinator refused joining
+1732	Consent to join: {0}
+1733	Automatic joining is turned off – join manually in the panel
+1734	Not joined – you can join manually in the panel
+1735	Joined on this device
+1736	Swarm “{0}”
+1737	This computer is back in the swarm's network. Join? (consent can also be given in the coordinator's panel)
+1738	This Mac is back in the network of the swarm “{0}”. Join? (consent can also be given in the coordinator's panel)
+1739	Join

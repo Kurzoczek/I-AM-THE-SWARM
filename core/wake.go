@@ -437,8 +437,8 @@ func desktopAsk(cluster string, stop <-chan struct{}) {
 			cancel()
 		}()
 		out, err := exec.CommandContext(ctx, bin, "--app-name=I am THE SWARM", "--icon=iamtheswarm", "--urgency=normal",
-			"--action=join=Dołącz", "--action=decline=Nie teraz", "--wait",
-			"Rój „"+cluster+"”", "Ten komputer wrócił do sieci roju. Dołączyć? (zgodę można też dać w panelu koordynatora)").Output()
+			"--action=join="+L("Dołącz"), "--action=decline="+L("Nie teraz"), "--wait",
+			L("Rój „"+cluster+"”"), L("Ten komputer wrócił do sieci roju. Dołączyć? (zgodę można też dać w panelu koordynatora)")).Output()
 		cancel()
 		act := strings.TrimSpace(string(out))
 		if act == "join" || act == "decline" {
@@ -476,17 +476,18 @@ func macAsk(cluster string, stop <-chan struct{}) {
 		}
 		cancel()
 	}()
-	msg := "Ten Mac wrócił do sieci roju „" + strings.ReplaceAll(cluster, "\"", "'") + "”. Dołączyć? (zgodę można też dać w panelu koordynatora)"
-	script := `display dialog "` + msg + `" with title "I am THE SWARM" buttons {"Nie teraz", "Dołącz"} default button "Dołącz" giving up after 600`
+	msg := L("Ten Mac wrócił do sieci roju „" + strings.ReplaceAll(cluster, "\"", "'") + "”. Dołączyć? (zgodę można też dać w panelu koordynatora)")
+	bJoin, bNo := L("Dołącz"), L("Nie teraz")
+	script := `display dialog "` + msg + `" with title "I am THE SWARM" buttons {"` + bNo + `", "` + bJoin + `"} default button "` + bJoin + `" giving up after 600`
 	out, err := exec.CommandContext(ctx, "osascript", "-e", script).Output()
 	if err != nil {
 		return
 	}
 	act := ""
 	switch {
-	case strings.Contains(string(out), "Dołącz"):
+	case strings.Contains(string(out), bJoin):
 		act = "join"
-	case strings.Contains(string(out), "Nie teraz"):
+	case strings.Contains(string(out), bNo):
 		act = "decline"
 	}
 	if act != "" {

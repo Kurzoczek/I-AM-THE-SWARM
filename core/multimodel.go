@@ -77,7 +77,7 @@ func (a *App) visionPipeline(ctx context.Context, body map[string]any) (map[stri
 	desc := map[string]any{
 		"model": "swarm-vision",
 		"messages": []any{
-			map[string]any{"role": "system", "content": "Opisz dokładnie każdy obraz z wiadomości użytkownika: co przedstawia, tekst na obrazie (przepisz go), liczby, wykresy, szczegóły ważne dla pytania. Nie odpowiadaj na pytanie – tylko opisz obrazy."},
+			map[string]any{"role": "system", "content": "Describe in detail every image in the user's message: what it shows, the text in the image (transcribe it), numbers, charts, details important for the question. Do not answer the question – only describe the images. Write in the language of the user's message."},
 			lastUserMessage(body),
 		},
 	}
@@ -105,7 +105,7 @@ func (a *App) visionPipeline(ctx context.Context, body map[string]any) (map[stri
 				sb.WriteString(fmt.Sprint(pm["text"]))
 			}
 		}
-		sb.WriteString("\n\n[Opis załączonych obrazów – przygotował model " + res.Model + "]\n" + res.Text)
+		sb.WriteString("\n\n[Description of the attached images – prepared by model " + res.Model + "]\n" + res.Text)
 		cp := map[string]any{}
 		for k, v := range m {
 			cp[k] = v
@@ -218,17 +218,17 @@ func (a *App) handleMulti(w http.ResponseWriter, r *http.Request) {
 	resp := map[string]any{"object": "swarm.multi", "answers": out}
 	if q.Combine != "" {
 		var sb strings.Builder
-		sb.WriteString("Pytanie użytkownika:\n" + lastUserText(map[string]any{"messages": q.Messages}) + "\n\nOdpowiedzi różnych modeli:\n")
+		sb.WriteString("User question:\n" + lastUserText(map[string]any{"messages": q.Messages}) + "\n\nAnswers of different models:\n")
 		ok := 0
 		for i, x := range out {
 			if x.Error == "" {
 				ok++
-				sb.WriteString(fmt.Sprintf("\n--- Odpowiedź %d (%s) ---\n%s\n", i+1, x.Model, x.Text))
+				sb.WriteString(fmt.Sprintf("\n--- Answer %d (%s) ---\n%s\n", i+1, x.Model, x.Text))
 			}
 		}
 		if ok >= 2 {
 			res, err := a.swarmChat(ctx, map[string]any{"model": q.Combine, "messages": []any{
-				map[string]any{"role": "system", "content": "Porównaj odpowiedzi kilku modeli na to samo pytanie. Napisz jedną najlepszą odpowiedź: połącz trafne fragmenty, popraw błędy, wskaż, gdzie modele się nie zgadzały. Odpowiadaj w języku pytania."},
+				map[string]any{"role": "system", "content": "Compare the answers of several models to the same question. Write one best answer: combine the accurate parts, fix mistakes, point out where the models disagreed. Answer in the language of the question."},
 				map[string]any{"role": "user", "content": sb.String()},
 			}}, nil)
 			if err == nil {

@@ -527,6 +527,7 @@ var pickMu sync.Mutex
 
 // pickFolder – systemowe okno wyboru folderu na ekranie tego urządzenia ("" = anulowano).
 func pickFolder(title, start string) (string, error) {
+	title = L(title)
 	if !pickMu.TryLock() {
 		return "", fmt.Errorf("okno wyboru folderu jest już otwarte")
 	}

@@ -42,8 +42,11 @@ func (a *App) saveAsk(q updateAsk) {
 func (a *App) updateOffer() *Release {
 	var rel *Release
 	mode := ""
-	a.cl.View(func(s *State) { rel, mode = s.channelRelease(), s.Settings.UpdateAuto })
-	if mode != "ask" || rel == nil || !a.ag.upd.newer(rel) {
+	silent := false
+	a.cl.View(func(s *State) {
+		rel, mode, silent = s.channelRelease(), s.Settings.UpdateAuto, s.Settings.UpdateSilent[a.self.ID]
+	})
+	if mode != "ask" || silent || rel == nil || !a.ag.upd.newer(rel) { // „bez pytania” – zainstaluje koordynator
 		return nil
 	}
 	a.ag.upd.mu.Lock()
@@ -120,21 +123,23 @@ func (a *App) desktopUpdateAsk() {
 
 // askDesktop – pytanie z przyciskami: install | later | skip; "" = brak odpowiedzi.
 func askDesktop(title, body string) string {
+	title, body = L(title), L(body)
+	bInstall, bLater, bSkip := L("Zainstaluj"), L("Później"), L("Pomiń tę wersję")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	if runtime.GOOS == "darwin" {
 		script := `display dialog "` + strings.ReplaceAll(body, `"`, "'") + `" with title "` + strings.ReplaceAll(title, `"`, "'") +
-			`" buttons {"Pomiń tę wersję", "Później", "Zainstaluj"} default button "Zainstaluj" giving up after 1800`
+			`" buttons {"` + bSkip + `", "` + bLater + `", "` + bInstall + `"} default button "` + bInstall + `" giving up after 1800`
 		out, err := exec.CommandContext(ctx, "osascript", "-e", script).Output()
 		if err != nil {
 			return ""
 		}
 		switch s := string(out); {
-		case strings.Contains(s, "Zainstaluj"):
+		case strings.Contains(s, bInstall):
 			return "install"
-		case strings.Contains(s, "Później"):
+		case strings.Contains(s, bLater):
 			return "later"
-		case strings.Contains(s, "Pomiń"):
+		case strings.Contains(s, bSkip):
 			return "skip"
 		}
 		return ""
@@ -144,7 +149,7 @@ func askDesktop(title, body string) string {
 		return ""
 	}
 	out, err := exec.CommandContext(ctx, bin, "--app-name=I am THE SWARM", "--icon=iamtheswarm", "--urgency=normal",
-		"--action=install=Zainstaluj", "--action=later=Później", "--action=skip=Pomiń tę wersję", "--wait", title, body).Output()
+		"--action=install="+bInstall, "--action=later="+bLater, "--action=skip="+bSkip, "--wait", title, body).Output()
 	if err != nil {
 		return ""
 	}

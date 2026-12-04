@@ -176,7 +176,8 @@ type httpStatusError struct {
 
 func (e *httpStatusError) Error() string { return fmt.Sprintf("HTTP %d: %s", e.Code, e.Body) }
 
-func logf(format string, a ...any) { log.Printf(format, a...) }
+// logf – log line in the device language (texts are looked up in the translation catalogue).
+func logf(format string, a ...any) { log.Print(trFormat(logLang, format, a...)) }
 
 func minInt(a, b int) int {
 	if a < b {

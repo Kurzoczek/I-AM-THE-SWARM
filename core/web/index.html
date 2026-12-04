@@ -52,7 +52,9 @@ th.sortable{cursor:pointer;user-select:none;white-space:nowrap}th.sortable:hover
 .b.warnb{background:var(--warn);color:#1a1205;border-color:var(--warn)}
 .card.sect>.sxh h3::before,.card.sect>h3.sxh::before{content:"▾ ";color:var(--muted)}
 .card.sect.closed>.sxh h3::before,.card.sect.closed>h3.sxh::before{content:"▸ "}
-.card.sect.closed>:not(.sxh){display:none!important}
+.card.sect.closed>:not(:first-child){display:none!important}
+details.think{white-space:normal;margin:0 0 6px;padding:4px 8px;border-left:3px solid var(--line);background:rgba(127,127,127,.06);border-radius:6px}
+details.think .thinktext{white-space:pre-wrap;font-size:.85em;opacity:.75;max-height:260px;overflow:auto;margin-top:4px}
 .card.sect.closed>.sxh{margin-bottom:0}
 .sxhandle,.sxback{display:none}
 /* telefon: spis wysuwany od lewej – uchwyt przy krawędzi albo przesunięcie palcem od lewej krawędzi */
@@ -180,6 +182,7 @@ body.inapp .logo small{font-size:12px}
 <main id="main"></main>
 <div id="modalRoot"></div>
 
+<script src="/i18n.js"></script>
 <script src="/help.js"></script>
 <script>
 "use strict";
@@ -225,8 +228,11 @@ applyBg();
 
 // ================= start =================
 async function boot(){
+  await I18N.load("");
   try{ HELLO = await api("/api/hello"); }catch(e){ $("#main").innerHTML = `<div class="banner err"><div class="dot"></div>Brak połączenia z aplikacją: ${esc(e.message)}</div>`; return; }
   if(HELLO.key){ KEY = HELLO.key; store.set("swarmKey", KEY); }
+  // język wybrany w ustawieniach tego urządzenia (gdy w tej przeglądarce nie wybrano innego)
+  if(!I18N.saved() && HELLO.langSetting && HELLO.langSetting!==I18N.lang) await I18N.load(HELLO.langSetting);
   if(!HELLO.setupDone){
     if(!HELLO.local){ $("#main").innerHTML = `<div class="card"><h3>Urządzenie „${esc(HELLO.name)}” nie jest jeszcze skonfigurowane</h3><p class="muted">Kreator pierwszego uruchomienia otwórz na tym urządzeniu: <b>http://127.0.0.1:${location.port||7700}</b></p></div>`; return; }
     return setupWizard();
@@ -289,11 +295,18 @@ const TABS = [["pulpit","Pulpit"],["czat","Czat"],["zadania","Zadania"],["pliki"
 const FORCE_WARN="⚠ Tryb „Wymuś”: rój bierze dokładnie ustawioną liczbę wątków (także więcej niż rdzeni; 0 – wszystkie rdzenie) i pełny limit RAM – również pamięć, której używają inne programy – i nie zmniejsza pracy przy obciążeniu, oszczędzaniu baterii ani chłodzeniu. Urządzenie może zwalniać, a w skrajnych przypadkach system operacyjny może siłowo zamknąć procesy (aplikację roju, silnik modeli albo inne programy). Gdy system siłowo zamknie proces roju, urządzenie samo przechodzi na lżejsze ustawienia (wątki −1, RAM −1 GB na krok) – aż do wartości trybu automatycznego. Ustawione progi baterii i temperatury nadal działają.";
 const TAB_LVL={czat:"user",narzedzia:"operator",uslugi:"operator",api:"admin"};
 function goTab(t,anchor){ TAB=t; store.set("tab",TAB); if(location.pathname!==tabURL(t)) history.pushState(null,"",tabURL(t)); buildNav(); render(true); if(anchor) setTimeout(()=>{ sectionize(); const el=document.getElementById(anchor); if(el){ if(el.classList.contains("closed")) sxGo(anchor); el.scrollIntoView({behavior:"smooth",block:"start"}); if(el.tagName==="DETAILS") el.open=true; } },120); }
+// wybór języka panelu (w tej przeglądarce); „automatycznie” = język systemu / urządzenia
+function langPicker(){
+  const cur=I18N.saved();
+  return `<select id="langSel" data-notr title="Język / Language" style="width:auto;margin:0 0 0 6px;padding:3px 6px;align-self:center" onchange="I18N.set(this.value)">
+   <option value="" ${cur?"":"selected"}>🌐 ${esc(I18N.LANGS.find(x=>x[0]===I18N.lang)[1])} (auto)</option>
+   ${I18N.LANGS.map(([c,n])=>`<option value="${c}" ${cur===c?"selected":""}>${esc(n)}</option>`).join("")}</select>`;
+}
 function buildNav(){
   const tabs=TABS.filter(([k])=>!TAB_LVL[k]||!S||can(TAB_LVL[k]));
   if(S && !tabs.some(([k])=>k===TAB)) TAB="pulpit";
   const me=S&&S.me&&S.me.name?`<span class="small muted" style="margin-left:auto;align-self:center;padding:0 8px">👤 ${esc(S.me.name)} · ${ROLE_PL[S.me.role]||""}${KEY&&KEY.startsWith("sess-")?` · <a href="#" onclick="logout();return false">wyloguj</a>`:""}</span>`:"";
-  $("#nav").innerHTML = tabs.map(([k,l])=>`<a class="tab ${k===TAB?"on":""}" data-t="${k}" href="${tabURL(k)}">${l}</a>`).join("")+me;
+  $("#nav").innerHTML = tabs.map(([k,l])=>`<a class="tab ${k===TAB?"on":""}" data-t="${k}" href="${tabURL(k)}">${l}</a>`).join("")+me+langPicker();
   // zwykłe kliknięcie – bez przeładowania; Ctrl/środkowy przycisk/Shift – nowa karta lub okno przeglądarki
   $("#nav").querySelectorAll("a.tab").forEach(b=>b.onclick=e=>{ if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0) return; e.preventDefault(); goTab(b.dataset.t); });
   if(S && location.pathname!==tabURL(TAB)) history.replaceState(null,"",tabURL(TAB)+location.hash);
@@ -345,7 +358,7 @@ function renderBannerOnly(err){
 // W zakładkach z kilkoma kartami: ramka po lewej z odnośnikami do sekcji (jak w Pomocy), a każdą kartę
 // można zwinąć kliknięciem nagłówka. Stan zwinięcia jest zapamiętany w przeglądarce.
 const SX_TABS=["zadania","pliki","modele","narzedzia","uslugi","urzadzenia","siec","api","zdarzenia","ustawienia"];
-let sxSig="", sxBusy=false, sxTimer=0;
+let sxSig="", sxBusy=false;
 function sxKey(title){ return "sx:"+TAB+":"+title; }
 function sxClosed(title){ try{ return localStorage.getItem(sxKey(title))==="1"; }catch(e){ return false; } }
 function sxSetClosed(title,v){ try{ v?localStorage.setItem(sxKey(title),"1"):localStorage.removeItem(sxKey(title)); }catch(e){} }
@@ -405,11 +418,18 @@ function sxMobile(){ return window.matchMedia("(max-width:900px)").matches; }
 function sxGo(id){ if(sxMobile()) sxDrawer(false); const c=document.getElementById(id); if(!c) return; if(c.classList.contains("closed")){ c.classList.remove("closed"); sxSetClosed(sxTitle(c),false); sectionize(); } c.scrollIntoView({behavior:"smooth",block:"start"}); }
 function sxAll(close){ sxSections().forEach(c=>{ c.classList.toggle("closed",close); sxSetClosed(sxTitle(c),close); }); sectionize(); }
 // karty rysowane później (np. listy z Hugging Face) – spis odświeża się sam
+// Wywołanie od razu (przed narysowaniem klatki): karta przerysowana przez odświeżanie (lista urządzeń,
+// aktualizacje, tryb pracy…) dostaje swój stan zwinięcia, zanim się pokaże – bez mignięcia i skakania.
 new MutationObserver(muts=>{
   if(sxBusy||!SX_TABS.includes(TAB)) return;
   if(muts.every(m=>m.target.closest&&m.target.closest(".sxnav"))) return;
-  clearTimeout(sxTimer); sxTimer=setTimeout(sectionize,60);
+  sectionize();
 }).observe(document.getElementById("main"),{childList:true,subtree:true});
+// Rozwinięte elementy <details> (np. skompresowane wiadomości, odpowiedzi kilku modeli) zostają rozwinięte po przerysowaniu
+const OPEN_DETAILS=new Set();
+document.addEventListener("toggle",e=>{ const d=e.target; if(d.tagName==="DETAILS"&&d.dataset.k){ d.open?OPEN_DETAILS.add(d.dataset.k):OPEN_DETAILS.delete(d.dataset.k); } },true);
+new MutationObserver(()=>{ if(!OPEN_DETAILS.size) return; document.querySelectorAll("details[data-k]:not([open])").forEach(d=>{ if(OPEN_DETAILS.has(d.dataset.k)) d.open=true; }); })
+  .observe(document.body,{childList:true,subtree:true});
 
 // ================= render =================
 let lastTab=null;
@@ -485,7 +505,7 @@ function nodeCard(n,shares){
      <span>Zasilanie</span><span>${m.battery<0?"sieciowe":(m.battery+"% "+(m.charging?"⚡ ładuje":"🔋 bateria"))}</span>
      <span>Temp.</span><span>${m.tempC>0?m.tempC.toFixed(0)+"°C":"—"}</span>
      <span>Wi‑Fi</span><span>${m.wifiSignal>=0?m.wifiSignal+"%":"—"}${m.wifiLinkMbps?(" · "+m.wifiLinkMbps+" Mb/s"):""}</span>
-     <span>Model</span><span>${sharesHTML((shares||modelShares())[n.id],n.id)}</span>
+     <span>Model</span><span>${r.loadingModel?`⏳ wczytuje ${esc(r.loadingModel)}${r.loadingPct?` – ${r.loadingPct}%`:""} (${r.loadingSec} s)${r.loadingPct?`<div class="bar" style="margin-top:3px"><i style="width:${r.loadingPct}%"></i></div>`:""}`:sharesHTML((shares||modelShares())[n.id],n.id)}</span>
      <span>Zadania</span><span>${running.map(j=>esc(j.title)).join(", ")||"—"}</span>
    </div>
    ${on&&can("operator")?(()=>{ const L=r.limits||{}; if(MODE_PENDING[n.id]===L.mode) delete MODE_PENDING[n.id]; const cur=MODE_PENDING[n.id]||L.mode||"auto";
@@ -604,6 +624,7 @@ function vCzat(){
     <div style="flex:1;align-self:flex-end;display:flex;gap:6px"><button class="b2" id="toolBtn">🔧 Narzędzie</button><button class="b2" id="squeezeBtn" title="Zastąp starszą część rozmowy streszczeniem – oryginał zostaje do odczytu">🗜 Kompresuj</button><button class="b2" id="clearBtn">Wyczyść</button></div>
   </div>
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatStrict" ${store.get("chatStrict",false)?"checked":""}> Tylko pełny model (nie schodź do mniejszego, czekaj na mocniejsze urządzenia)</label>
+  <label class="check" style="margin-top:0"><input type="checkbox" id="chatThink" ${store.get("chatThink",true)?"checked":""}> Pokazuj przebieg pracy i myślenie modelu (wczytywanie, urządzenia, rozumowanie)</label>
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatMulti" ${store.get("chatMulti",false)?"checked":""}> Zapytaj kilka modeli naraz i połącz odpowiedzi <a href="#" onclick="multiDialog();return false" class="small">(wybierz modele: <span id="multiList">${esc((store.get("multiModels",["swarm-chat","swarm-code"])).join(", "))}</span>)</a></label>
   <div id="chatlog"></div>
   <div id="chatModes" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"></div>
@@ -619,6 +640,7 @@ function vCzat(){
   $("#chatSave").onchange = e=>store.set("chatSave", e.target.value);
   $("#chatModel").onchange = e=>store.set("chatModel", e.target.value);
   $("#chatStrict").onchange = e=>store.set("chatStrict", e.target.checked);
+  $("#chatThink").onchange = e=>{ store.set("chatThink", e.target.checked); drawChat(); };
   $("#chatMulti").onchange = e=>store.set("chatMulti", e.target.checked);
   $("#sendBtn").onclick = sendChat;
   $("#chatAttachBtn").onclick=()=>$("#chatFileInput").click();
@@ -746,14 +768,34 @@ function fileButtons(fid){
 function drawChat(){
   const log=$("#chatlog"); if(!log) return;
   let html="", group=[];
-  const flush=()=>{ if(group.length){ html+=`<details class="squeezed"><summary>🗜 Skompresowane wiadomości (${group.filter(m=>m.role!=="summary").length}) – kliknij, żeby przeczytać</summary>${group.map(chatMsgHTML).join("")}</details>`; group=[]; } };
+  const flush=()=>{ if(group.length){ html+=`<details class="squeezed" data-k="sq-${group[0].at||CHAT.indexOf(group[0])}"><summary>🗜 Skompresowane wiadomości (${group.filter(m=>m.role!=="summary").length}) – kliknij, żeby przeczytać</summary>${group.map(chatMsgHTML).join("")}</details>`; group=[]; } };
   for(const m of CHAT){ if(m.compressed) group.push(m); else { flush(); html+=chatMsgHTML(m); } }
   flush();
   log.innerHTML = html || `<div class="muted" style="padding:20px">Rozmowa trafia do roju: koordynator wybiera urządzenie, które najlepiej da radę. Jeśli urządzenie zniknie w trakcie, odpowiedź będzie dokończona na innym.</div>`;
   log.scrollTop=log.scrollHeight;
 }
+// kroki pracy nad odpowiedzią (wczytywanie modelu, urządzenia, przeniesienia) – kolejne stany procentowe
+// tego samego wczytywania zastępują poprzedni wpis zamiast mnożyć listę
+function chatStep(m,s){
+  m.steps=m.steps||[]; const last=m.steps[m.steps.length-1];
+  const k=x=>x.replace(/\d+%.*$/,"");
+  if(last&&/^wczytuję model/.test(s)&&k(last.s)===k(s)) last.s=s; else m.steps.push({t:Date.now(),s});
+}
+// odpowiedź modelu może zawierać myślenie w znacznikach <think>…</think> – wydzielamy je
+function splitThink(m){
+  let c=m.content||"", th=m.think||"";
+  c=c.replace(/<think>([\s\S]*?)(<\/think>|$)/g,(_,x)=>{ th+=(th?"\n":"")+x; return ""; }).replace(/^\s+/,"");
+  return [c,th];
+}
+function thinkHTML(m,th){
+  if(!store.get("chatThink",true)||m.role!=="assistant") return "";
+  const steps=m.steps||[];
+  if(!steps.length&&!th) return "";
+  const live=m.pending&&!(m.content||"").replace(/<think>[\s\S]*$/,"").trim();
+  return `<details class="think" data-k="think-${m.at||CHAT.indexOf(m)}"${live?" open":""}><summary class="small">💭 Przebieg${th?" i myślenie modelu":""}${live?" (na żywo)":""}</summary>${steps.length?`<div class="small muted" style="margin:4px 0">${steps.map(x=>`<div>${new Date(x.t).toLocaleTimeString("pl-PL")} · ${esc(x.s)}</div>`).join("")}</div>`:""}${th?`<div class="thinktext" data-notr>${esc(th)}</div>`:""}</details>`;
+}
 function chatMsgHTML(m){
-    if(m.role==="summary") return `<div class="msg summary">🗜 <b>Streszczenie wcześniejszej części rozmowy</b> <span class="small muted">· ${m.count} wiadomości · ${fmtT(m.at)}${m.model?" · "+esc(m.model):""}</span>\n${esc(m.content)}</div>`;
+    if(m.role==="summary") return `<div class="msg summary">🗜 <b>Streszczenie wcześniejszej części rozmowy</b> <span class="small muted">· ${m.count} wiadomości · ${fmtT(m.at)}${m.model?" · "+esc(m.model):""}</span>\n<span data-notr>${esc(m.content)}</span></div>`;
     if(m.toolJob){
       const j=S&&S.state.jobs[m.toolJob];
       if(!j) return `<div class="msg assistant">Zadanie narzędzia (usunięte z listy)</div>`;
@@ -765,8 +807,9 @@ function chatMsgHTML(m){
        ${(j.files||[]).map(fileButtons).join("")}</div>`;
     }
     const files=(m.files||[]).map(f=>`<div class="small" style="margin-top:5px"><a href="/api/files/${encodeURIComponent(f.id)}/view?key=${encodeURIComponent(KEY)}" target="_blank" rel="noopener" title="Otwórz załącznik">📎 ${esc(f.name)} · ${fmtB(f.size)}</a>${f.missing?' <span class="muted">(niedostępny)</span>':''}</div>`).join("");
-    const multi=(m.multi||[]).length?`<details style="margin-top:8px"><summary class="small">Odpowiedzi poszczególnych modeli (${m.multi.length})</summary>${m.multi.map(x=>`<div style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px"><div class="small"><b>${esc(x.model)}</b>${x.node?" · "+esc(x.node):""} · ${(x.seconds||0).toFixed(1)} s</div><div style="white-space:pre-wrap">${x.error?`<span style="color:var(--err)">${esc(x.error)}</span>`:esc(x.text)}</div></div>`).join("")}</details>`:"";
-    return `<div class="msg ${m.role}">${esc(m.content)}${files}${multi}${m.meta?`<div class="meta">${esc(m.meta)}</div>`:""}</div>`;
+    const multi=(m.multi||[]).length?`<details data-k="multi-${CHAT.indexOf(m)}" style="margin-top:8px"><summary class="small">Odpowiedzi poszczególnych modeli (${m.multi.length})</summary>${m.multi.map(x=>`<div style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px"><div class="small"><b>${esc(x.model)}</b>${x.node?" · "+esc(x.node):""} · ${(x.seconds||0).toFixed(1)} s</div><div style="white-space:pre-wrap">${x.error?`<span style="color:var(--err)">${esc(x.error)}</span>`:`<span data-notr>${esc(x.text)}</span>`}</div></div>`).join("")}</details>`:"";
+    const [content,th]=m.role==="assistant"?splitThink(m):[m.content,""];
+    return `<div class="msg ${m.role}">${thinkHTML(m,th)}<span data-notr>${esc(content)}</span>${files}${multi}${m.meta?`<div class="meta">${esc(m.meta)}</div>`:""}</div>`;
 }
 async function uploadChatFile(item,signal){
   if(item.uploaded)return item.uploaded;
@@ -800,33 +843,33 @@ async function chatRequestMessages(signal){
   const out=[];
   let lastUser=-1; CHAT.forEach((m,i)=>{ if(m.role==="user") lastUser=i; });
   const sum=[...CHAT].reverse().find(m=>m.role==="summary"&&!m.compressed);
-  if(sum) out.push({role:"system",content:"Streszczenie wcześniejszej części tej rozmowy (starsze wiadomości zostały skompresowane):\n"+sum.content});
+  if(sum) out.push({role:"system",content:"Summary of the earlier part of this conversation (older messages were compressed):\n"+sum.content});
   for(const [i,m] of CHAT.entries()){
     if(m.compressed||m.pending||!["user","assistant"].includes(m.role))continue;
     if(m.toolJob){ // zadanie narzędzia (obraz, muzyka…) – model wie, co się stało, także o błędach
       const j=m.job||(S&&S.state.jobs[m.toolJob]&&{title:S.state.jobs[m.toolJob].title,status:S.state.jobs[m.toolJob].status,error:S.state.jobs[m.toolJob].error||"",files:(S.state.jobs[m.toolJob].files||[]).length});
-      if(j&&["done","failed","cancelled"].includes(j.status)) out.push({role:"assistant",content:j.status==="done"?`[Zadanie narzędzia „${j.title}”: gotowe, plików: ${j.files}]`:j.status==="cancelled"?`[Zadanie narzędzia „${j.title}”: anulowane]`:`[Zadanie narzędzia „${j.title}” zakończyło się błędem: ${j.error}]`});
+      if(j&&["done","failed","cancelled"].includes(j.status)) out.push({role:"assistant",content:j.status==="done"?`[Tool job “${j.title}”: done, files: ${j.files}]`:j.status==="cancelled"?`[Tool job “${j.title}”: cancelled]`:`[Tool job “${j.title}” failed: ${j.error}]`});
       continue;
     }
     const failure=m.role==="assistant"&&(m.meta||"").startsWith("⚠ ")?m.meta.slice(2):"";
-    if(m.err){ out.push({role:"assistant",content:`[Błąd działania modelu – odpowiedź nie powstała: ${failure||"nieznany błąd"}]`}); continue; }
-    let text=m.content||""; const images=[];
-    if(failure) text+=`\n\n[Odpowiedź przerwana: ${failure}]`;
+    if(m.err){ out.push({role:"assistant",content:`[Model error – no answer was produced: ${failure||"unknown error"}]`}); continue; }
+    let text=m.role==="assistant"?splitThink(m)[0]:(m.content||""); const images=[]; // myślenie nie wraca do modelu
+    if(failure) text+=`\n\n[Answer interrupted: ${failure}]`;
     for(const f of m.files||[]){
-      if(f.kind==="media"){ text+=`\n\n[Załącznik: ${f.name} – plik audio/wideo, ${fmtB(f.size)}]`; continue; }
+      if(f.kind==="media"){ text+=`\n\n[Attachment: ${f.name} – audio/video file, ${fmtB(f.size)}]`; continue; }
       let blob;
       try{ blob=await chatFileBlob(f.id,signal); }
       catch(e){
         if(e.name==="AbortError") throw e;
         // brakujący załącznik nie blokuje rozmowy – pomijamy go i mówimy o tym
-        f.missing=true; text+=`\n\n[Załącznik „${f.name}” jest niedostępny]`;
+        f.missing=true; text+=`\n\n[Attachment “${f.name}” is unavailable]`;
         if(i===lastUser) toast(`Pominięto załącznik „${f.name}”: ${e.message}`,8000);
         continue;
       }
       if(f.kind==="image"){
         images.push({type:"image_url",image_url:{url:`data:${f.mime||blob.type||"image/png"};base64,${base64Of(await blob.arrayBuffer())}`}});
       }else{
-        text+=`\n\n--- Załącznik: ${f.name} ---\n${await blob.text()}\n--- Koniec załącznika ---`;
+        text+=`\n\n--- Attachment: ${f.name} ---\n${await blob.text()}\n--- End of attachment ---`;
       }
     }
     out.push({role:m.role,content:images.length?[{type:"text",text},...images]:text});
@@ -835,7 +878,9 @@ async function chatRequestMessages(signal){
 }
 // ---------- kompresja rozmowy: starsza część zastąpiona streszczeniem, oryginał zostaje do odczytu ----------
 const SQUEEZE_KEEP=4; // tyle ostatnich wiadomości zostaje zawsze w całości
-const SQUEEZE_PROMPT="Kompresujesz wcześniejszą część rozmowy użytkownika z asystentem AI, żeby asystent mógł ją dalej prowadzić przy ograniczonej pamięci. Napisz zwięzłe streszczenie w języku rozmowy (domyślnie po polsku), w punktach. Zachowaj: fakty o użytkowniku (imię, preferencje, sprzęt, plany), ustalenia i decyzje, prośby i ich stan (zrobione / otwarte), ważne liczby, nazwy, ścieżki plików i kluczowe fragmenty kodu, błędy działania modelu i narzędzi oraz ich przyczyny. Pomiń powitania i powtórzenia. Nie dodawaj niczego od siebie. Jeśli dostaniesz dotychczasowe streszczenie – połącz je z nową częścią w jedno streszczenie.";
+// prompts for models are in English (every model understands it best); the answer language is the user's
+const LANG_NAME=()=>({pl:"Polish",en:"English",zh:"Chinese (Simplified)",hi:"Hindi",es:"Spanish",fr:"French",uk:"Ukrainian"})[I18N.lang]||"English";
+const SQUEEZE_PROMPT=()=>`You are compressing the earlier part of a conversation between a user and an AI assistant so the assistant can continue it with limited memory. Write a concise bullet-point summary in the language of the conversation (if unclear: ${LANG_NAME()}). Keep: facts about the user (name, preferences, hardware, plans), agreements and decisions, requests and their status (done / open), important numbers, names, file paths and key code fragments, errors of the model and tools and their causes. Skip greetings and repetitions. Do not add anything of your own. If you are given an existing summary, merge it with the new part into one summary.`;
 function chatCtx(){ const a=[...CHAT].reverse().find(m=>m.ctx); return a?{ctx:a.ctx,tokens:a.tokens||0}:null; }
 function chatNeedsSqueeze(){
   const c=chatCtx(); if(!c) return false;
@@ -844,11 +889,11 @@ function chatNeedsSqueeze(){
   return c.tokens+extra > c.ctx*0.7;
 }
 function squeezeLine(m){
-  if(m.toolJob){ const j=m.job; return j?`[Zadanie narzędzia „${j.title}”: ${j.status==="done"?"gotowe, plików: "+j.files:j.status==="cancelled"?"anulowane":"błąd: "+j.error}]`:""; }
+  if(m.toolJob){ const j=m.job; return j?`[Tool job “${j.title}”: ${j.status==="done"?"done, files: "+j.files:j.status==="cancelled"?"cancelled":"error: "+j.error}]`:""; }
   const failure=m.role==="assistant"&&(m.meta||"").startsWith("⚠ ")?m.meta.slice(2):"";
-  if(m.err) return `[Błąd działania modelu – odpowiedź nie powstała: ${failure||"nieznany błąd"}]`;
-  const files=(m.files||[]).map(f=>` [załącznik: ${f.name}]`).join("");
-  return (m.role==="user"?"Użytkownik: ":"Asystent: ")+(m.content||"")+files+(failure?` [odpowiedź przerwana: ${failure}]`:"");
+  if(m.err) return `[Model error – no answer was produced: ${failure||"unknown error"}]`;
+  const files=(m.files||[]).map(f=>` [attachment: ${f.name}]`).join("");
+  return (m.role==="user"?"User: ":"Assistant: ")+(m.content||"")+files+(failure?` [answer interrupted: ${failure}]`:"");
 }
 async function squeezeChat(model,signal,upto,force){
   const end=upto?CHAT.indexOf(upto):CHAT.length;
@@ -864,7 +909,7 @@ async function squeezeChat(model,signal,upto,force){
     while(cand.length && (batch.length===0 || size+squeezeLine(cand[0]).length<=limit)){ const m=cand.shift(); batch.push(m); size+=squeezeLine(m).length; }
     const text=batch.map(squeezeLine).filter(Boolean).join("\n\n").slice(0,limit*1.2);
     const r=await fetch("/v1/chat/completions",{method:"POST",signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY},
-      body:JSON.stringify({model,stream:false,messages:[{role:"system",content:SQUEEZE_PROMPT},{role:"user",content:(prev?"Dotychczasowe streszczenie:\n"+prev.content+"\n\n":"")+"Dalsza część rozmowy:\n"+text}]})});
+      body:JSON.stringify({model,stream:false,messages:[{role:"system",content:SQUEEZE_PROMPT()},{role:"user",content:(prev?"Existing summary:\n"+prev.content+"\n\n":"")+"Next part of the conversation:\n"+text}]})});
     const d=await r.json().catch(()=>({}));
     if(!r.ok){
       const msg=(d.error&&d.error.message)||("HTTP "+r.status);
@@ -940,7 +985,7 @@ async function sendChat(){
     }
     for(let attempt=0;;attempt++){
       const msgs=await chatRequestMessages(chatAbort.signal);
-      if(mode==="text"){ const sp="Jesteś redaktorem i autorem tekstów. Piszesz, poprawiasz, skracasz, tłumaczysz i streszczasz teksty. Zachowuj język użytkownika (domyślnie polski), dbaj o poprawność i styl. Zwracaj gotowy tekst, bez zbędnych komentarzy.";
+      if(mode==="text"){ const sp=`You are an editor and writer. You write, correct, shorten, translate and summarise texts. Keep the user's language (if unclear: ${LANG_NAME()}), take care of correctness and style. Return the finished text without unnecessary comments.`;
         if(msgs[0]&&msgs[0].role==="system") msgs[0].content=sp+"\n\n"+msgs[0].content; else msgs.unshift({role:"system",content:sp}); }
       const payload={model,messages:msgs,stream:true,swarm:{strict:!!($("#chatStrict")&&$("#chatStrict").checked)}};
       const body=JSON.stringify(payload);
@@ -959,10 +1004,13 @@ async function sendChat(){
             let o; try{o=JSON.parse(d)}catch(e){continue}
             if(o.error) throw new Error(o.error.message);
             const c=o.choices&&o.choices[0]; if(c&&c.delta&&c.delta.content) ans.content+=c.delta.content;
+            if(c&&c.delta&&c.delta.reasoning_content) ans.think=(ans.think||"")+c.delta.reasoning_content;
+            if(o.swarm&&o.swarm.node&&!nodesSeen.has(o.swarm.node)) chatStep(ans,"liczy na: "+o.swarm.node);
             if(o.swarm&&o.swarm.node) nodesSeen.add(o.swarm.node);
+            if(o.swarm&&o.swarm.status&&o.swarm.status!==ans.status){ ans.status=o.swarm.status; chatStep(ans,o.swarm.status); }
             if(o.swarm&&o.swarm.ctx){ ans.ctx=o.swarm.ctx; ans.tokens=o.swarm.tokens||0; }
             if(o.model) runModel=o.model;
-            ans.meta=`liczy: ${[...nodesSeen].join(" → ")||"…"}${runModel?" · "+runModel:""}`;
+            ans.meta=`${!ans.content&&ans.status?"⏳ "+ans.status+" · ":""}liczy: ${[...nodesSeen].join(" → ")||"…"}${runModel?" · "+runModel:""}`;
             drawChat();
           }
         }
@@ -1053,7 +1101,7 @@ function updJobsTable(){
     <td><span class="pill st-${j.status}">${statusPL[j.status]||j.status}</span>${j.attempts?`<div class="small muted">prób: ${j.attempts}</div>`:""}</td>
     <td>${esc(nodeName(j.node))}${(j.history||[]).length>1?`<div class="small muted">wcześniej: ${j.history.slice(0,-1).map(nodeName).map(esc).join(" → ")}</div>`:""}${(j.rpc||[]).length?`<div class="small muted">+ RAM z ${j.rpc.length} urządz.</div>`:""}</td>
     <td>${esc(j.kind==="chat"?(j.runModel||j.model):j.tool)}</td>
-    <td style="min-width:110px">${j.status==="running"?(j.kind==="tool"?`<div class="bar"><i style="width:${(j.progress||0).toFixed(0)}%"></i></div><span class="small">${(j.progress||0).toFixed(0)}%</span>`:`<span class="small">${(j.partial||"").length} znaków</span>`):(j.files&&j.files.length?`<span class="small">${j.files.length} plik(ów)</span>`:"")}</td>
+    <td style="min-width:110px">${j.status==="running"?(j.kind==="tool"?`<div class="bar"><i style="width:${(j.progress||0).toFixed(0)}%"></i></div><span class="small">${(j.progress||0).toFixed(0)}%</span>`:(!(j.partial||"")&&j.progress>0&&j.progress<100?`<div class="bar"><i style="width:${j.progress.toFixed(0)}%"></i></div><span class="small">⏳ wczytywanie modelu ${j.progress.toFixed(0)}%</span>`:`<span class="small">${(j.partial||"").length} znaków</span>`)):(j.files&&j.files.length?`<span class="small">${j.files.length} plik(ów)</span>`:"")}</td>
     <td class="small">${fmtT(j.created)}</td>
     <td style="white-space:nowrap"><button class="b2" onclick="jobDetails('${j.id}')">Szczegóły</button>
       ${["running","queued","paused"].includes(j.status)?`<button class="b2" onclick="jobAct('${j.id}','cancel')">Anuluj</button>`:""}
@@ -1067,6 +1115,7 @@ function jobDetails(id){
   <span>Historia</span><span>${(j.history||[]).map(nodeName).map(esc).join(" → ")||"—"}</span><span>Model</span><span>${esc(j.runModel||j.model||j.tool||"")}</span>
   <span>Utworzono</span><span>${fmtT(j.created)}</span><span>Zakończono</span><span>${fmtT(j.finished)}</span><span>Uwagi</span><span>${esc(j.note||"—")}</span></div>
   ${j.error?`<h3 style="margin-top:12px;color:var(--err)">Błąd</h3><pre>${esc(j.error)}</pre>`:""}
+  ${j.thinking?`<details style="margin-top:12px"><summary><b>💭 Myślenie modelu</b> <span class="small muted">(${j.thinking.length} znaków)</span></summary><pre>${esc(j.thinking)}</pre></details>`:""}
   ${j.result||j.partial?`<h3 style="margin-top:12px">Wynik</h3><pre>${esc(j.result||j.partial)}</pre>`:""}
   ${(j.files||[]).length?`<h3 style="margin-top:12px">Pliki</h3>${j.files.map(fileButtons).join("")}`:""}
   ${j.log?`<h3 style="margin-top:12px">Dziennik programu</h3><pre>${esc(j.log)}</pre>`:""}
@@ -1523,6 +1572,8 @@ function drawUpdates(){
       <div><label>Czekaj na zadania najwyżej (min)</label><input id="u_dm" type="number" min="1" max="240" value="${st.updateDrainMin||15}" onchange="updSet()"></div></div>
      <div class="row"><div><label>Po aktualizacji – modele w pamięci</label><select id="u_mod" onchange="updSet()"><option value="keep" ${st.updateModels!=="reload"?"selected":""}>działają dalej (bez ponownego wczytywania)</option><option value="reload" ${st.updateModels==="reload"?"selected":""}>wczytaj od nowa</option></select></div>
       <div><label>Po aktualizacji – usługi</label><select id="u_svc" onchange="updSet()"><option value="keep" ${st.updateServices!=="restart"?"selected":""}>działają dalej bez przerwy</option><option value="restart" ${st.updateServices==="restart"?"selected":""}>uruchom ponownie</option></select></div></div>
+     <div class="row" style="margin-top:6px;align-items:center"><div class="small" style="flex:3">🔓 <b>Bez pytania</b>: ${(()=>{const sl=nodes().filter(n=>(st.updateSilent||{})[n.id]); return sl.length?sl.map(n=>esc(n.name)).join(", "):"żadne urządzenie"})()} – te urządzenia koordynator aktualizuje sam, od razu po wydaniu nowej wersji (także przy „zapytaj”). Ustawisz to przy każdym urządzeniu na liście.</div>
+      <div style="flex:0 0 auto;display:flex;gap:6px"><button class="b2" onclick="setSilentAll(true)">Wszystkie</button><button class="b2" onclick="setSilentAll(false)">Żadne</button></div></div>
      <p class="small muted">Aplikacja uruchamia się po aktualizacji ponownie, a załadowany model, udostępniona pamięć (rpc-server) i usługi działają dalej. Wyjątek: przy wymianie całej aplikacji na Androidzie i w Windows modele wczytują się od nowa (system wymienia pliki programu); kontenery działają zawsze niezależnie od aplikacji.</p>`:""}</div>`;
 }
 // pytanie przed instalacją: co, gdzie i co stanie się z modelami i usługami
@@ -1535,7 +1586,7 @@ function updConfirm(ids,doIt){
     <li>${st.updateRestart==="now"?"Instalacja od razu – bieżące zadania przejmą inne urządzenia.":`Każde urządzenie najpierw dokończy bieżące zadania (najwyżej ${st.updateDrainMin||15} min) i nie weźmie nowych.`}</li>
     <li>Załadowane modele: ${st.updateModels==="reload"?"zostaną wczytane od nowa":"działają dalej – aplikacja uruchamia się ponownie bez ich przerywania"} (na Androidzie i w Windows przy wymianie aplikacji – od nowa).</li>
     <li>Usługi: ${st.updateServices==="restart"?"zostaną uruchomione ponownie":"działają dalej bez przerwy"}.</li>
-    <li>Telefony z Androidem poproszą o potwierdzenie instalacji.</li></ul>
+    ${(()=>{ const ask=ids.filter(id=>{ const r=rep(id), c=r&&r.update&&r.update.silent; return c&&c!=="silent"; }); return ask.length?`<li>Potwierdzenie na urządzeniu będzie potrzebne na: ${ask.map(nodeName).map(esc).join(", ")} (${ask.map(id=>esc((SILENT_CAPS[rep(id).update.silent]||[,""])[1])).join("; ")}).</li>`:"<li>Wszystkie wybrane urządzenia zainstalują aktualizację bez pytania.</li>"; })()}</ul>
    ${rel?`<p class="small"><a target="_blank" rel="noopener" style="color:var(--acc2)" href="https://github.com/Kurzoczek/I-AM-THE-SWARM/releases/tag/${esc(rel.tag)}">Co nowego w ${esc(rel.tag)} ↗</a> · zmienisz to w Urządzenia → Aktualizacje</p>`:""}
    <div class="row" style="margin-top:10px"><button class="b" id="ucGo">⬆ Zainstaluj</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
   $("#ucGo").onclick=()=>{ closeModal(); doIt(); };
@@ -1550,6 +1601,22 @@ async function updAct(action,node){
 async function updActRun(action,node){ try{ await api("/api/updates",{json:{action,node}}); toast({check:"Sprawdzono",all:"Aktualizacja ruszyła – po kolei",node:"Aktualizacja urządzenia ruszyła",stop:"Kolejka przerwana"}[action]); refresh(); }catch(e){ toast(e.message); } }
 async function updSet(){ if(await saveSettings(st=>{ st.updateChannel=$("#u_ch").value; st.updateAuto=$("#u_auto").value; st.updateRestart=$("#u_rs").value; st.updateDrainMin=Math.max(1,+$("#u_dm").value||15); st.updateModels=$("#u_mod").value; st.updateServices=$("#u_svc").value; })) toast("Zapisano"); }
 function verOf(r){ if(!r) return "—"; const u=r.update||{}; return esc(r.appVersion+(u.build?" ("+u.build+")":""))+(u.available?` <span class="badge warn" title="dostępna ${esc(u.available)}">⬆ ${esc(u.available)}</span>`:""); }
+// „aktualizuj bez pytania” – przełącznik (admin) i czy system urządzenia rzeczywiście nie zapyta
+const SILENT_CAPS={silent:["✓","system nie pyta"],once:["①","pierwszą aktualizację trzeba raz potwierdzić na urządzeniu – potem bez pytania"],permission:["⚠","Android: brak zgody „Instalowanie nieznanych aplikacji” – telefon pokaże jednorazową prośbę"],ask:["⚠","ten system zawsze pyta (Android starszy niż 12)"]};
+function silentHTML(n,r){
+  const on=!!((S.state.settings.updateSilent||{})[n.id]);
+  const cap=r&&r.update&&r.update.silent, c=SILENT_CAPS[cap];
+  const box=can("admin")?`<label class="check" style="margin:4px 0 0;font-size:.95em" title="Koordynator instaluje nowe wersje na tym urządzeniu sam, bez pytania użytkownika urządzenia"><input type="checkbox" ${on?"checked":""} onchange="setSilent('${n.id}',this.checked)"> bez pytania</label>`:(on?`<div class="small">🔓 bez pytania</div>`:"");
+  return box+(on&&c?`<div class="small ${cap==="silent"?"muted":""}" title="${esc(c[1])}">${c[0]} ${esc(c[1])}</div>`:"");
+}
+async function setSilent(id,on){
+  if(on&&!confirm(`Aktualizacje bez pytania dla „${nodeName(id)}”: koordynator (i każdy administrator roju) będzie instalował nowe wersje aplikacji na tym urządzeniu bez zgody jego użytkownika. Włączyć?`)){ updDevList(); return; }
+  if(await saveSettings(st=>{ st.updateSilent=Object.assign({},st.updateSilent||{}); if(on) st.updateSilent[id]=true; else delete st.updateSilent[id]; })) toast(on?"Włączono – urządzenie zaktualizuje się samo":"Wyłączono");
+}
+async function setSilentAll(on){
+  if(on&&!confirm("Aktualizacje bez pytania dla WSZYSTKICH urządzeń roju – koordynator będzie sam instalował nowe wersje bez zgody użytkowników urządzeń. Włączyć?")) return;
+  if(await saveSettings(st=>{ st.updateSilent={}; if(on) for(const n of nodes()) st.updateSilent[n.id]=true; })) toast(on?"Włączono dla wszystkich":"Wyłączono dla wszystkich");
+}
 function updDevList(){
   const box=$("#devList"); if(!box) return;
   box.innerHTML = `<div class="card"><h3>📋 Lista urządzeń</h3><div style="overflow:auto"><table><tr><th>Urządzenie</th><th>Rola</th><th>Stan</th><th>Zasoby dla klastra</th><th>Test</th><th>Wersja</th><th></th></tr>${nodes().map(n=>{const r=rep(n.id);
@@ -1558,7 +1625,7 @@ function updDevList(){
     <td>${alive(n.id)?(r.accepting?"dostępne":"pauza: "+esc(r.reason)):"rozłączone"}</td>
     <td class="small">${r?`${fmtB(r.ramBudget)} RAM · ${r.threads} wątków · ${r.slots} zad. naraz · tryb ${({auto:"auto",manual:"ręczny",force:"⚠ wymuś"})[r.limits.mode]||"auto"}`:"—"}</td>
     <td class="small">${r&&r.bench?`${r.bench.gflops.toFixed(1)} GFLOPS · ${r.bench.memGBs.toFixed(1)} GB/s`:"—"}</td>
-    <td class="small">${verOf(r)}${r&&r.update&&r.update.available&&alive(n.id)&&can("operator")?` <button class="b2" style="padding:2px 8px" onclick="updAct('node','${n.id}')">Aktualizuj</button>`:""}</td>
+    <td class="small">${verOf(r)}${r&&r.update&&r.update.available&&alive(n.id)&&can("operator")?` <button class="b2" style="padding:2px 8px" onclick="updAct('node','${n.id}')">Aktualizuj</button>`:""}${silentHTML(n,r)}</td>
     <td style="white-space:nowrap">${can("operator")?`<button class="b2" onclick="editDevice('${n.id}')">Zarządzaj</button>`:""}${!alive(n.id)&&n.mac&&can("operator")?` <button class="b2" onclick="nodeAct('${n.id}','wol')" title="Wake-on-LAN">⏻ Obudź</button>`:""}</td></tr>`}).join("")}</table></div></div>`;
 }
 async function manage(id,action){
@@ -1913,6 +1980,7 @@ async function editDevice(id){
    <div class="grid" style="margin-top:10px">
     <div><h3>Ogólne i foldery</h3>
       <label>Nazwa urządzenia</label><input id="e_name" value="${esc(c.name)}">
+      <label>Język aplikacji na tym urządzeniu (powiadomienia, dziennik, panel)</label><select id="e_lang" data-notr><option value="" ${c.lang?"":"selected"}>🌐 ${esc(t("język systemu"))}${d.systemLang?" – "+esc((I18N.LANGS.find(x=>x[0]===d.systemLang)||["",d.systemLang])[1]):""}</option>${I18N.LANGS.map(([k,n])=>`<option value="${k}" ${c.lang===k?"selected":""}>${esc(n)}</option>`).join("")}</select>
       <label>Modele</label><div class="row" style="flex-wrap:nowrap"><input id="e_dm" value="${esc(c.dirs.models)}" readonly style="flex:3;opacity:.8"><button class="b2" style="flex:0 0 auto" onclick="closeModal();goTab('ustawienia','mdirBox')">Przenieś…</button></div>
       <label>Wyniki zadań</label><input id="e_do" value="${esc(c.dirs.outputs)}">
       <label>Pobrane / zapisane z czatu</label><input id="e_dd" value="${esc(c.dirs.downloads)}">
@@ -1961,7 +2029,7 @@ async function editDevice(id){
     if($("#e_mode").value==="force" && L.mode!=="force" && !confirm(FORCE_WARN+"\n\nWłączyć tryb „Wymuś” na urządzeniu "+(c.name||"")+"?")) return;
     const tools=c.tools||[];
     const ext=$("#e_ext").value.split("\n").map(l=>l.split("=")).filter(p=>p.length>=2&&p[1].trim()).map(p=>({name:p[0].trim(),url:p.slice(1).join("=").trim()}));
-    const nc={ name:$("#e_name").value.trim(), dirs:{models:$("#e_dm").value,outputs:$("#e_do").value,downloads:$("#e_dd").value,cache:$("#e_dc").value},
+    const nc={ name:$("#e_name").value.trim(), lang:$("#e_lang").value, dirs:{models:$("#e_dm").value,outputs:$("#e_do").value,downloads:$("#e_dd").value,cache:$("#e_dc").value},
       limits:{mode:$("#e_mode").value,maxRamPercent:+$("#e_ram").value,maxThreads:+$("#e_thr").value,noSwap:!$("#e_swap").checked,slots:+$("#e_slots").value,minBattery:+$("#e_bat").value,requireCharging:$("#e_chg").checked,maxTempC:+$("#e_temp").value,role:$("#e_role").value},
       llama:{serverPath:$("#e_ls").value.trim(),ctxSize:+$("#e_ctx").value,extraArgs:$("#e_xa").value,keepLoaded:$("#e_keep").checked,rpcPath:$("#e_rp").value.trim(),shareRam:$("#e_share").checked,shareRamMb:+$("#e_rmb").value,rpcPort:+$("#e_rport").value,rpcArgs:$("#e_rargs").value},
       externals:ext, tools, autoJoin:$("#e_aj").value };
@@ -2207,7 +2275,7 @@ function vUslugi(){
   </div>`;
   const info=()=>{ const t=SVC_CATALOG[$("#svcCat").value]; const nd=svcNeeds(t);
     $("#svcCatInfo").innerHTML=`<b>${esc(t.name)}</b> – ${esc(t.desc||t.note||"")}${nd.length?`<br><span class="muted">Potrzebne: ${nd.map(instName).join(" lub ")} · ${svcCapable(t).length?`może działać na: ${svcCapable(t).map(nodeName).map(esc).join(", ")}`:`<span style="color:var(--warn)">żadne urządzenie nie ma go teraz</span> – <a href="#" onclick="svcInstallDialog(${esc(JSON.stringify(nd))});return false">zainstaluj</a>`}</span>`:""}
-     ${(t.tut||[]).length?`<details style="margin-top:6px"><summary>Samouczek krok po kroku</summary><ol style="padding-left:18px">${t.tut.map(x=>`<li>${esc(x)}</li>`).join("")}</ol></details>`:""}`; };
+     ${(t.tut||[]).length?`<details data-k="tut" style="margin-top:6px"><summary>Samouczek krok po kroku</summary><ol style="padding-left:18px">${t.tut.map(x=>`<li>${esc(x)}</li>`).join("")}</ol></details>`:""}`; };
   $("#svcCat").onchange=info; info();
   $("#svcAdd").onclick=async()=>{ const t=JSON.parse(JSON.stringify(SVC_CATALOG[$("#svcCat").value])); delete t.desc; delete t.tut;
     if((S.state.settings.services||[]).some(x=>x.name===t.name) && !confirm(`Usługa „${t.name}” już jest na liście. Dodać drugą?`)) return;

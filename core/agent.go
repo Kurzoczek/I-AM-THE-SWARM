@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"os/exec"
@@ -32,42 +33,45 @@ type ToolInfo struct {
 }
 
 type Report struct {
-	ID          string               `json:"id"`
-	Name        string               `json:"name"`
-	HTTP        string               `json:"http"`
-	MAC         string               `json:"mac,omitempty"`
-	Update      UpdateStatus         `json:"update"`
-	AppVersion  string               `json:"appVersion"`
-	Metrics     Metrics              `json:"metrics"`
-	Accepting   bool                 `json:"accepting"`
-	Reason      string               `json:"reason"`
-	Threads     int                  `json:"threads"`
-	RAMBudget   uint64               `json:"ramBudget"`
-	RAMLimit    uint64               `json:"ramLimit,omitempty"`
-	RAMNote     string               `json:"ramNote,omitempty"`
-	SwapBudget  uint64               `json:"swapBudget,omitempty"` // swap, z którego rój skorzysta, gdy zabraknie RAM
-	ForceStep   int                  `json:"forceStep,omitempty"`  // tryb Wymuś: o ile kroków złagodzony
-	RPCSplit    []float64            `json:"rpcSplit,omitempty"`   // udziały urządzeń z RPCUse w wczytanym modelu
-	Slots       int                  `json:"slots"`
-	Running     []string             `json:"running"`
-	Models      []ModelInfo          `json:"models"`
-	LoadedModel string               `json:"loadedModel"`
-	Tools       []ToolInfo           `json:"tools"`
-	RPC         string               `json:"rpc,omitempty"`
-	RPCMemMB    int                  `json:"rpcMemMb,omitempty"`
-	RPCUse      []string             `json:"rpcUse,omitempty"` // rpc-servery innych urządzeń z częścią wczytanego tu modelu
-	Bench       *BenchResult         `json:"bench,omitempty"`
-	RTT         map[string]float64   `json:"rtt"`
-	Limits      Limits               `json:"limits"`
-	Dirs        Dirs                 `json:"dirs"`
-	Downloads   []*DownloadInfo      `json:"downloads,omitempty"`
-	Suitability float64              `json:"suitability"`
-	Caps        []string             `json:"caps"`
-	NativeOK    []string             `json:"nativeOk"`
-	Services    map[string]SvcStatus `json:"services"`
-	Web         WebStatus            `json:"web"`
-	ModelFiles  []ModelFile          `json:"modelFiles"`
-	ReceivedAt  time.Time            `json:"receivedAt"`
+	ID           string               `json:"id"`
+	Name         string               `json:"name"`
+	HTTP         string               `json:"http"`
+	MAC          string               `json:"mac,omitempty"`
+	Update       UpdateStatus         `json:"update"`
+	AppVersion   string               `json:"appVersion"`
+	Metrics      Metrics              `json:"metrics"`
+	Accepting    bool                 `json:"accepting"`
+	Reason       string               `json:"reason"`
+	Threads      int                  `json:"threads"`
+	RAMBudget    uint64               `json:"ramBudget"`
+	RAMLimit     uint64               `json:"ramLimit,omitempty"`
+	RAMNote      string               `json:"ramNote,omitempty"`
+	SwapBudget   uint64               `json:"swapBudget,omitempty"` // swap, z którego rój skorzysta, gdy zabraknie RAM
+	ForceStep    int                  `json:"forceStep,omitempty"`  // tryb Wymuś: o ile kroków złagodzony
+	RPCSplit     []float64            `json:"rpcSplit,omitempty"`   // udziały urządzeń z RPCUse w wczytanym modelu
+	Slots        int                  `json:"slots"`
+	Running      []string             `json:"running"`
+	Models       []ModelInfo          `json:"models"`
+	LoadedModel  string               `json:"loadedModel"`
+	Tools        []ToolInfo           `json:"tools"`
+	RPC          string               `json:"rpc,omitempty"`
+	RPCMemMB     int                  `json:"rpcMemMb,omitempty"`
+	RPCUse       []string             `json:"rpcUse,omitempty"`       // rpc-servery innych urządzeń z częścią wczytanego tu modelu
+	LoadingModel string               `json:"loadingModel,omitempty"` // model właśnie wczytywany do pamięci
+	LoadingPct   int                  `json:"loadingPct,omitempty"`
+	LoadingSec   int                  `json:"loadingSec,omitempty"`
+	Bench        *BenchResult         `json:"bench,omitempty"`
+	RTT          map[string]float64   `json:"rtt"`
+	Limits       Limits               `json:"limits"`
+	Dirs         Dirs                 `json:"dirs"`
+	Downloads    []*DownloadInfo      `json:"downloads,omitempty"`
+	Suitability  float64              `json:"suitability"`
+	Caps         []string             `json:"caps"`
+	NativeOK     []string             `json:"nativeOk"`
+	Services     map[string]SvcStatus `json:"services"`
+	Web          WebStatus            `json:"web"`
+	ModelFiles   []ModelFile          `json:"modelFiles"`
+	ReceivedAt   time.Time            `json:"receivedAt"`
 }
 
 type Agent struct {
@@ -189,7 +193,7 @@ func (a *Agent) adapt() {
 	budget := m.RAMTotal * uint64(pct) / 100
 	// nie zabieraj więcej niż realnie wolne (+ to, co już trzyma nasz model)
 	held := uint64(0)
-	if lm := a.be.Loaded(); lm != "" {
+	if lm := a.be.Current(); lm != "" { // wczytany albo właśnie wczytywany – jego pamięć to nie „inne programy”
 		if mi, ok := a.be.find(lm); ok {
 			held = uint64(mi.Size)
 		}
@@ -284,6 +288,9 @@ func (a *Agent) rpcEndpoint(cfg Config) string {
 // rpcNeeded – czy któreś urządzenie ma wczytany model z częścią w rpc-serverze tego urządzenia.
 func (a *Agent) rpcNeeded(cfg Config) bool {
 	me := a.rpcEndpoint(cfg)
+	if containsStr(a.be.RPCInUse(), me) { // model prowadzony przez to urządzenie trzyma część we własnym rpc-serverze
+		return true
+	}
 	for id, r := range a.cl.Reports() {
 		if id != a.self.ID && time.Since(r.ReceivedAt) < 30*time.Second && containsStr(r.RPCUse, me) {
 			return true
@@ -371,6 +378,9 @@ func (a *Agent) buildReport() *Report {
 	a.mu.Unlock()
 	r.Models = a.be.Models()
 	r.LoadedModel = a.be.Loaded()
+	if lm, frac, took := a.be.Loading(); lm != "" {
+		r.LoadingModel, r.LoadingPct, r.LoadingSec = lm, int(frac*100), int(took.Seconds())
+	}
 	for _, t := range cfg.Tools {
 		ti := ToolInfo{Name: t.Name, Title: t.Title, Params: t.Params, MinRAMMB: t.MinRAMMB, Purpose: t.Purpose}
 		if _, ok := toolCommand(t); !ok {
@@ -491,22 +501,24 @@ type progressReq struct {
 	Job      string  `json:"job"`
 	Node     string  `json:"node"`
 	Partial  string  `json:"partial,omitempty"`
+	Thinking string  `json:"thinking,omitempty"`
 	Log      string  `json:"log,omitempty"`
 	Progress float64 `json:"progress"`
 	Note     string  `json:"note,omitempty"`
 }
 
 type doneReq struct {
-	Job    string     `json:"job"`
-	Node   string     `json:"node"`
-	Result string     `json:"result"`
-	Finish string     `json:"finish"`
-	Error  string     `json:"error,omitempty"`
-	Retry  bool       `json:"retry,omitempty"`
-	Log    string     `json:"log,omitempty"`
-	Files  []doneFile `json:"files,omitempty"`
-	Ctx    int        `json:"ctx,omitempty"`    // kontekst modelu (tokeny)
-	Tokens int        `json:"tokens,omitempty"` // rozmowa razem z odpowiedzią (tokeny)
+	Job      string     `json:"job"`
+	Node     string     `json:"node"`
+	Result   string     `json:"result"`
+	Thinking string     `json:"thinking,omitempty"`
+	Finish   string     `json:"finish"`
+	Error    string     `json:"error,omitempty"`
+	Retry    bool       `json:"retry,omitempty"`
+	Log      string     `json:"log,omitempty"`
+	Files    []doneFile `json:"files,omitempty"`
+	Ctx      int        `json:"ctx,omitempty"`    // kontekst modelu (tokeny)
+	Tokens   int        `json:"tokens,omitempty"` // rozmowa razem z odpowiedzią (tokeny)
 }
 
 type doneFile struct {
@@ -596,7 +608,38 @@ func (a *Agent) runChat(ctx context.Context, j *Job) {
 	threads := a.threads
 	a.mu.Unlock()
 	statusMsg := func(s string) { a.progress(ctx, progressReq{Job: j.ID, Partial: j.Partial, Log: s}) }
+	// Wczytywanie dużego modelu (np. z pamięci USB albo z wysyłaniem części przez Wi‑Fi) trwa minutami –
+	// co 10 s zgłaszamy postęp, żeby rój nie uznał zadania za zawieszone i nie zaczynał wczytywania od nowa.
+	loadDone := make(chan struct{})
+	var loadSeen atomic.Value // nazwa modelu, jeśli wczytywanie było widoczne
+	go func() {
+		t := time.NewTicker(10 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-loadDone:
+				return
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if m, frac, took := a.be.Loading(); m != "" {
+					note := fmt.Sprintf("wczytuję model %s do pamięci – %s", m, took.Round(time.Second))
+					if frac > 0 {
+						note = fmt.Sprintf("wczytuję model %s do pamięci – %d%% (%s)", m, int(frac*100), took.Round(time.Second))
+					}
+					loadSeen.Store(m)
+					a.progress(ctx, progressReq{Job: j.ID, Partial: j.Partial, Note: note, Log: note, Progress: math.Max(1, frac*100)})
+				}
+			}
+		}
+	}()
+	loadStart := time.Now()
 	base, key, err := a.be.EnsureFull(ctx, j.RunModel, j.RPC, j.Split, threads, false, statusMsg)
+	close(loadDone)
+	if m, _ := loadSeen.Load().(string); m != "" && err == nil {
+		note := fmt.Sprintf("wczytano model %s w %s", m, time.Since(loadStart).Round(time.Second))
+		a.progress(ctx, progressReq{Job: j.ID, Partial: j.Partial, Note: note, Log: note, Progress: 100})
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return
@@ -622,6 +665,7 @@ func (a *Agent) runChat(ctx context.Context, j *Job) {
 		body["messages"] = msgs
 	}
 	var mu sync.Mutex
+	think := j.Thinking
 	lastSent := time.Now()
 	stop := make(chan struct{})
 	go func() { // okresowe raporty postępu
@@ -635,9 +679,9 @@ func (a *Agent) runChat(ctx context.Context, j *Job) {
 				return
 			case <-t.C:
 				mu.Lock()
-				cur := text
+				cur, curThink := text, think
 				mu.Unlock()
-				if !a.progress(ctx, progressReq{Job: j.ID, Partial: cur}) {
+				if !a.progress(ctx, progressReq{Job: j.ID, Partial: cur, Thinking: curThink}) {
 					a.finishJob(j.ID)
 					return
 				}
@@ -653,6 +697,10 @@ func (a *Agent) runChat(ctx context.Context, j *Job) {
 		mu.Lock()
 		text += s
 		mu.Unlock()
+	}, func(s string) {
+		mu.Lock()
+		think += s
+		mu.Unlock()
 	}, &usage)
 	close(stop)
 	_ = lastSent
@@ -660,15 +708,15 @@ func (a *Agent) runChat(ctx context.Context, j *Job) {
 		return
 	}
 	mu.Lock()
-	final := text
+	final, finalThink := text, think
 	mu.Unlock()
 	if err != nil {
-		a.progress(ctx, progressReq{Job: j.ID, Partial: final})
+		a.progress(ctx, progressReq{Job: j.ID, Partial: final, Thinking: finalThink})
 		var rejected requestError
 		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: !errors.As(err, &rejected)})
 		return
 	}
-	a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Result: final, Finish: finish, Files: a.saveRoutineFile(j, final),
+	a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Result: final, Thinking: finalThink, Finish: finish, Files: a.saveRoutineFile(j, final),
 		Ctx: a.be.Ctx(), Tokens: usage.Prompt + usage.Completion})
 }
 

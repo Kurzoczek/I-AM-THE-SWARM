@@ -78,6 +78,7 @@ type Tool struct {
 type Config struct {
 	NodeID      string       `json:"nodeId"`
 	Name        string       `json:"name"`
+	Lang        string       `json:"lang,omitempty"` // application language ("" = system language)
 	ClusterKey  string       `json:"clusterKey"`
 	ClusterName string       `json:"clusterName"`
 	HTTPPort    int          `json:"httpPort"`

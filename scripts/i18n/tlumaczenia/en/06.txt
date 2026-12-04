@@ -1,0 +1,119 @@
+720	Describe the video to create…
+721	Describe the track (style, mood) or enter the song lyrics…
+722	What should I write, correct or translate?
+723	{0}: the maximum size is {1} MB
+724	The total size of attachments can be at most 128 MB
+725	Attachments · images and text/code files
+726	according to the cluster settings
+727	this device (the one I order from)
+728	the device that computed it
+729	device:
+730	auto – the best available
+731	🧠 swarm picks the model(s) for the job
+732	💾 Save on a device…
+733	🗜 Compressed messages ({0}) – click to read
+734	The conversation goes to the swarm: the coordinator picks the device that can do it best. If the device disappears midway, the answer will be finished on another one.
+735	and the model's thinking
+736	(live)
+737	Summary of the earlier part of the conversation
+738	Tool job (removed from the list)
+739	(unavailable)
+740	Open the attachment
+741	Answers of individual models ({0})
+742	Could not send {0} (HTTP {1})
+743	no device with a copy of the file is available right now
+745	the model returned an empty summary
+746	Too few messages – the last {0} always stay whole
+747	The older part of the conversation is compressed – the original is under “🗜 Compressed messages”
+748	Compression interrupted
+749	Compression failed:
+750	Analyse the attached files.
+751	A language model will describe and analyse the image, but will not change it. To change an image choose the “🖼 Image” mode (a tool is needed: Tools tab).
+752	combined by
+753	sending to the swarm…
+754	compressing the older part of the conversation…
+755	Could not compress the conversation:
+756	The attachments in this conversation exceed the 30 MB limit. Clear the conversation and try again.
+757	computing on:
+758	the conversation does not fit in the context – compressing the older part…
+759	swarm
+760	· moved midway, finished
+761	Sending stopped
+762	No device has tools – add them in the Tools tab.
+763	Run a tool in the swarm
+764	Tool
+765	Save the results on
+766	{0} is missing the program for this tool – install {1}:
+767	. The job will wait until the program is there.
+768	{0} (model – will be fetched if the device does not have it)
+769	Sending the file…
+770	Error:
+771	Save “{0}” on a device
+772	The file will be copied over Wi‑Fi to the results folder (or “Downloads”) of the chosen device – as set in its configuration.
+773	(already has it)
+774	Copying started
+775	Jobs in the swarm
+776	+ New tool job
+777	Model / tool
+778	Progress
+779	Details
+780	tool
+781	+ RAM from {0} device(s)
+782	{0} characters
+783	{0} file(s)
+784	Retry
+785	Delete
+786	No jobs
+787	Finished
+788	Close
+789	Error
+790	💭 Model's thinking
+791	({0} characters)
+792	Files in the swarm
+793	Tool results and files uploaded from the browser. Each file can have copies on several devices – you can download it from any of them as long as one copy is available.
+794	Sending…
+795	File
+796	Copies on
+797	the file was on disk but not in the swarm's list (e.g. after a power cut or a network failure)
+798	No files
+799	Remove the file from the list? (the file on the device's disk stays)
+800	Where the models are
+801	● – loaded in memory, ✓ – file on disk (fits in the RAM limit), ◐ – the file is there, but the model will not fit (it can be split with other devices).
+802	Download a model / file to a device
+803	File address (e.g. a link to a .gguf on Hugging Face)
+804	Download to this device
+805	When a model is unavailable (e.g. the device with it is disconnected), the swarm uses a fallback. Format: one line per model:
+806	Default model for “auto”
+807	auto – the biggest one that fits
+808	Download started
+809	All models in the swarm – also for images, music, video, YuE2 Studio
+810	Files and folders from the “Models” folder of each device (GGUF, safetensors, ONNX, model folders). The swarm keeps copies on several devices and fetches a missing model itself – from another device or from the internet.
+811	Is on
+812	known source – can be fetched from the internet
+813	Delete model
+814	No models
+815	this is the model of a model cluster – the model cluster will be turned off
+816	this is a fallback model – it will be turned off
+817	the swarm keeps copies of this model – deleting it from one device may be refilled
+818	Delete model “{0}”
+819	Delete from all devices
+820	Delete “
+821	” from all devices of the swarm? The files will be erased from the disks.
+822	Partially:
+823	Deleted (
+824	The swarm will make
+825	Language models for conversation and analysis
+826	Creating and editing images
+827	Generating and editing images
+828	Creating and editing texts
+829	Writing, translation and editing
+830	Creating and editing video
+831	Generating and processing videos
+832	Creating and editing music
+833	Generating and editing tracks
+834	They understand several kinds of data at once – text, image, sound, video, documents
+835	Sound + text → text
+836	Searching in documents (page images)
+837	Qwen2.5-Omni 3B (text, image, sound)
+838	Fits on one device
+839	Possible after splitting the model between devices

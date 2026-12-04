@@ -1,0 +1,120 @@
+1200	The coordinator always allows this device ·
+1201	Not run yet.
+1202	Remove the device from the swarm
+1203	Test in progress…
+1204	Remove the device from the swarm? It will come back if it is started with the same key.
+1205	Turn on “Force” mode on the device
+1206	Device settings saved
+1207	📁 Where models are stored
+1208	Models can be in a folder of your choice, also on another disk (including NTFS, exFAT and USB) or on a memory card. The files are really there: the app saves where the folder is and reads and writes them there — without any links. Results, downloaded files and settings stay where they are.
+1209	You can change disconnected devices ({0}) when they come back to the network.
+1210	The engine is stopped while the files are moved and starts again with the next job.
+1211	Move
+1212	Models will go to {0}: to copy {1}, free there {2}.
+1213	Models will go to {0}: it is the same disk, so nothing is copied.
+1214	Not enough space there.
+1215	Folder (full path)
+1216	Models will go to the folder “IamTheSwarm Modele” inside.
+1217	Other disks and memory cards:
+1218	{0} Move to another folder
+1219	↩ Back to the app folder
+1220	⚙ Device work mode
+1221	– the swarm adapts itself to battery, temperature and load, takes only free memory.
+1222	– fixed values from the device settings (threads at most as many as cores).
+1223	– exactly the set threads and the full RAM limit, without limits.
+1224	Threads / RAM for the swarm
+1225	(disconnected)
+1226	eased by {0} steps after a process was force-killed
+1227	set: {0} threads · {1}% RAM – change it in the device settings (Devices → ⚙)
+1228	All devices
+1229	Turn on “Force” mode
+1230	on the device
+1231	on all devices
+1232	Mode “{0}” – {1} device(s)
+1233	Swarm name
+1234	Where to save result files (default)
+1235	on the device the job was ordered from
+1236	where it was computed (no copying)
+1237	always on the chosen device (e.g. a server)
+1238	Chosen storage device
+1239	Max. council members (voters)
+1240	Remember jobs
+1241	Emergency takeover (when the council is unavailable, any running device takes over the role)
+1242	Split large models between devices (llama.cpp RPC)
+1243	Work continuity
+1244	Wait for stronger devices (seconds), then a smaller model
+1245	Copies of the model cluster's model file (devices)
+1246	Fallback model on every device (when only weak devices remain)
+1247	Files in “Results” the swarm does not know about (e.g. after a power cut)
+1248	After a network failure each group of devices keeps working separately. When the network is back, the swarms merge by themselves: jobs, results and files from both sides stay, and results computed twice are deleted from the disks.
+1249	Appearance
+1250	Your own background is saved only in this browser.
+1251	Background image
+1252	Background dimming
+1253	Restore the “Swarm” background
+1254	Swarm key
+1255	Needed for adding devices and for logging in from other devices. Other programs can use the swarm through an OpenAI-compatible API: address
+1256	, API key = swarm key.
+1257	Show
+1258	Log out of this browser
+1259	Role of this device
+1260	show in the panel as “found”
+1261	leave unchanged
+1262	Background set
+1263	🐝 Model cluster – one large model on many devices
+1264	📷 Add a helper (QR code)
+1265	The main device has the model file and runs the chat. Helpers give RAM and power (they do not need the model). The model is split by free memory and speed – faster devices get a bigger part. All devices on the same Wi‑Fi network.
+1266	Main device
+1267	Helpers (empty = all available)
+1268	— no .gguf files on the devices —
+1269	(does not share RAM)
+1270	Free memory
+1271	Speed
+1272	Model part
+1273	Model {0} ({1}) will fit on {2} devices · memory {3} of {4} · about ~{5} tok/s
+1274	Loading the model onto the devices… the first start sends the model parts over Wi‑Fi (then they are in the helpers' cache)
+1275	Movie and music server
+1276	Your home “Netflix”: movies, series, music and photos from the swarm's disks, played in the browser, on the TV (Jellyfin app) and on the phone. Swarm job results and downloaded files are visible as libraries right away.
+1277	Install Podman or Docker on the computer that will work as the server (“Install the required programs” button).
+1278	Add the service – the swarm picks a device with containers (you can pin it in “Edit”).
+1279	When the state changes to “running”, click “Open” and go through the Jellyfin wizard (administrator account, language).
+1280	Add libraries: /media/wyniki (swarm results) and /media/pobrane; add your own folders in “Edit” → volumes, e.g. "/home/me/Movies:/media/movies".
+1281	Install the Jellyfin app on the TV and phone and enter the address from the “Open” button.
+1282	Torrent downloads
+1283	A torrent client with a browser panel. Downloaded files go to the device's “Downloads” folder, so Jellyfin sees them too.
+1284	Add the service and wait for the “running” state.
+1285	The first-login password (user admin) is in the device log: Devices → Manage → 📜 Log (search for “temporary password”).
+1286	After logging in change the password: Tools → Options → Web UI.
+1287	Smart home (host network – preferably Linux)
+1288	A smart home hub: lighting, sockets, sensors, automations. It uses the host network to discover devices at home – works best on Linux.
+1289	Install Podman or Docker on a Linux computer that is always on.
+1290	Add the service and pin it to this computer (Edit → Pin) so it does not wander between devices.
+1291	Open the panel (port 8123) and create an account.
+1292	Add integrations: Settings → Devices & services → Add integration.
+1293	Network ad blocking (DNS on port 5353)
+1294	An ad and tracking filter for the whole home network (DNS server). Port 53 is usually taken, so the service answers on port 5353 – to use it in the router set up forwarding or change the port in “Edit”.
+1295	Install Podman or Docker and add the service.
+1296	Open the wizard (port 3000), set up the administrator account.
+1297	In the router set the DNS server to the address of this device (if the router allows a port – 5353).
+1298	Pin the service to one device – the DNS address should not change.
+1299	Folder synchronisation
+1300	Synchronises folders between computers and phones without a cloud. Swarm job results are shared as the “wyniki” folder.
+1301	Open the panel (port 8384) and set a password (Actions → Settings → GUI).
+1302	On the phone install Syncthing, add this device by its ID (Actions → Show ID) and share the folder.
+1303	Password manager
+1304	Your own password server compatible with the Bitwarden apps (phone, browser). Passwords stay at home.
+1305	Install Podman or Docker, add the service and PIN it to one device (password data should not wander).
+1306	Bitwarden apps require HTTPS – easiest through the “Cloudflare tunnel” service or a reverse proxy.
+1307	Create an account in the panel, then in the Bitwarden app choose “Self-hosted server” and enter the address.
+1308	Requires PostgreSQL and Redis databases – installation with docker compose is recommended; this entry is a starting point
+1309	A backup of photos from phones with face recognition and search (like Google Photos). It also needs PostgreSQL and Redis databases – full installation with docker compose following the Immich instructions.
+1310	Install Docker (with compose support) on a computer with a big disk.
+1311	Follow the instructions at https://immich.app/docs/install/docker-compose – it starts the database and the server.
+1312	You can then leave this swarm entry turned off or change it to “native” running docker compose up.
+1313	Access from the internet without port forwarding
+1314	Publishes chosen swarm services on the internet under your domain, through an encrypted Cloudflare tunnel – without opening ports on the router.
+1315	Install cloudflared (“Install the required programs” button) – the swarm downloads it itself.
+1316	In the service click “Edit” and replace WKLEJ_TOKEN with your token.
+1317	My program
+1318	Any program run by the swarm on one of the devices. When the device disappears, the swarm runs it on another one that has the program.
+1319	Install the program on the devices that can run it.
