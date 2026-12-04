@@ -8,6 +8,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -42,6 +43,9 @@ type Report struct {
 	Reason      string               `json:"reason"`
 	Threads     int                  `json:"threads"`
 	RAMBudget   uint64               `json:"ramBudget"`
+	RAMLimit    uint64               `json:"ramLimit,omitempty"`
+	RAMNote     string               `json:"ramNote,omitempty"`
+	RPCSplit    []float64            `json:"rpcSplit,omitempty"` // udziały urządzeń z RPCUse w wczytanym modelu
 	Slots       int                  `json:"slots"`
 	Running     []string             `json:"running"`
 	Models      []ModelInfo          `json:"models"`
@@ -49,6 +53,7 @@ type Report struct {
 	Tools       []ToolInfo           `json:"tools"`
 	RPC         string               `json:"rpc,omitempty"`
 	RPCMemMB    int                  `json:"rpcMemMb,omitempty"`
+	RPCUse      []string             `json:"rpcUse,omitempty"` // rpc-servery innych urządzeń z częścią wczytanego tu modelu
 	Bench       *BenchResult         `json:"bench,omitempty"`
 	RTT         map[string]float64   `json:"rtt"`
 	Limits      Limits               `json:"limits"`
@@ -81,6 +86,8 @@ type Agent struct {
 	accepting      bool
 	reason         string
 	ramBudget      uint64
+	ramLimit       uint64 // ustawiony limit (procent RAM) – budżet bywa mniejszy w trybie automatycznym
+	ramNote        string
 	lastM          Metrics
 	rtt            map[string]float64
 	pulling        map[string]bool
@@ -159,7 +166,14 @@ func (a *Agent) adapt() {
 	if isAndroid() {
 		threads = maxInt(1, cores/2) // zwykle połowa to szybkie rdzenie
 	}
-	if L.Mode == "manual" && L.MaxThreads > 0 {
+	fixed := L.Mode == "manual" || L.Mode == "force" // stałe wartości, bez dopasowywania do baterii i obciążenia
+	switch {
+	case L.Mode == "force": // Wymuś: dokładnie ustawiona liczba (także więcej niż rdzeni), 0 – wszystkie rdzenie
+		threads = cores
+		if L.MaxThreads > 0 {
+			threads = L.MaxThreads
+		}
+	case L.MaxThreads > 0: // ustawione w panelu – w trybie automatycznym i ręcznym, najwyżej tyle, ile rdzeni
 		threads = minInt(L.MaxThreads, cores)
 	}
 	threads = maxInt(1, threads)
@@ -175,8 +189,11 @@ func (a *Agent) adapt() {
 			held = uint64(mi.Size)
 		}
 	}
-	if avail := m.RAMAvail + held; L.Mode != "manual" && avail < budget {
-		budget = avail
+	limit := budget
+	ramNote := ""
+	if avail := m.RAMAvail + held; !fixed && avail < budget {
+		budget = avail // tryb automatyczny: nie więcej, niż jest teraz wolne (resztę zajmują inne programy)
+		ramNote = "ograniczone wolną pamięcią"
 	}
 	accepting, reason := true, ""
 	onBattery := m.Battery >= 0 && !m.Charging
@@ -196,7 +213,7 @@ func (a *Agent) adapt() {
 	case modelsMoving.Load():
 		accepting, reason = false, "przenosi modele do nowego folderu"
 	}
-	if L.Mode != "manual" && accepting {
+	if !fixed && accepting {
 		if onBattery && m.Battery < L.MinBattery+20 {
 			threads, reason = maxInt(1, threads/2), "oszczędzanie baterii"
 		}
@@ -206,7 +223,8 @@ func (a *Agent) adapt() {
 		a.mu.Lock()
 		busy := len(a.active) > 0
 		a.mu.Unlock()
-		if !busy && m.CPUPercent > 85 {
+		// obciążenie od własnego silnika albo rpc-servera liczącego dla innych urządzeń to nie „inne programy”
+		if !busy && m.CPUPercent > 85 && !a.rpcNeeded(cfg) && !a.be.UsedWithin(time.Minute) {
 			threads, reason = maxInt(1, threads/2), "urządzenie zajęte przez inne programy"
 		}
 	}
@@ -216,11 +234,52 @@ func (a *Agent) adapt() {
 		threads = a.threads
 	}
 	a.threads, a.accepting, a.reason, a.ramBudget, a.lastM = threads, accepting, reason, budget, m
+	a.ramLimit, a.ramNote = limit, ramNote
 	busy := len(a.active) > 0
 	a.mu.Unlock()
 	a.be.IdleCheck(busy)
+	a.be.SetRAMBudget(budget)
+	if !busy {
+		a.releaseRPCPeers()
+	}
 	a.be.rpcThreads = threads
-	a.be.EnsureRPC(accepting && cfg.SetupDone)
+	// rpc-server zatrzymany w chwili, gdy inne urządzenie trzyma w nim część modelu, wywraca tamten
+	// silnik (llama-server: ggml_backend_rpc_buffer_set_tensor) – zostaje, dopóki model go używa
+	a.be.EnsureRPC(cfg.SetupDone && (accepting || a.rpcNeeded(cfg)))
+}
+
+func (a *Agent) rpcEndpoint(cfg Config) string {
+	return fmt.Sprintf("%s:%d", strings.Split(selfHTTP(), ":")[0], cfg.Llama.RPCPort)
+}
+
+// rpcNeeded – czy któreś urządzenie ma wczytany model z częścią w rpc-serverze tego urządzenia.
+func (a *Agent) rpcNeeded(cfg Config) bool {
+	me := a.rpcEndpoint(cfg)
+	for id, r := range a.cl.Reports() {
+		if id != a.self.ID && time.Since(r.ReceivedAt) < 30*time.Second && containsStr(r.RPCUse, me) {
+			return true
+		}
+	}
+	return false
+}
+
+// releaseRPCPeers – bezczynny model podzielony między urządzenia jest zwalniany, gdy któreś z nich
+// przestało udostępniać pamięć (bateria, temperatura, wstrzymanie) – wtedy może zatrzymać rpc-server.
+func (a *Agent) releaseRPCPeers() {
+	use := a.be.RPCInUse()
+	if len(use) == 0 {
+		return
+	}
+	for id, r := range a.cl.Reports() {
+		if id == a.self.ID || r.Accepting || time.Since(r.ReceivedAt) > 30*time.Second {
+			continue
+		}
+		if r.RPC != "" && containsStr(use, r.RPC) {
+			logf("Zwalniam model %s – urządzenie %s przestało udostępniać pamięć (%s)", a.be.Loaded(), r.Name, r.Reason)
+			a.be.Stop()
+			return
+		}
+	}
 }
 
 // suitability – jak dobrze urządzenie nadaje się na koordynatora / do pracy (0..1).
@@ -271,7 +330,7 @@ func (a *Agent) buildReport() *Report {
 	cfg := a.cfg.Snapshot()
 	a.mu.Lock()
 	r := &Report{ID: a.self.ID, Name: cfg.Name, HTTP: selfHTTP(), MAC: localMAC(), AppVersion: appVersion, Metrics: a.lastM,
-		Accepting: a.accepting, Reason: a.reason, Threads: a.threads, RAMBudget: a.ramBudget,
+		Accepting: a.accepting, Reason: a.reason, Threads: a.threads, RAMBudget: a.ramBudget, RAMLimit: a.ramLimit, RAMNote: a.ramNote,
 		Slots: maxInt(1, cfg.Limits.Slots), RTT: map[string]float64{}, Limits: cfg.Limits, Dirs: cfg.Dirs, Bench: cfg.Bench}
 	for id := range a.active {
 		r.Running = append(r.Running, id)
@@ -289,9 +348,9 @@ func (a *Agent) buildReport() *Report {
 		}
 		r.Tools = append(r.Tools, ti)
 	}
+	r.RPCUse, r.RPCSplit = a.be.RPCInUse(), a.be.RPCShares()
 	if a.be.RPCRunning() {
-		host := strings.Split(selfHTTP(), ":")[0]
-		r.RPC = fmt.Sprintf("%s:%d", host, cfg.Llama.RPCPort)
+		r.RPC = a.rpcEndpoint(cfg)
 		r.RPCMemMB = cfg.Llama.ShareRAMMB
 		if r.RPCMemMB == 0 {
 			r.RPCMemMB = int(a.ramBudget >> 20)
@@ -416,6 +475,8 @@ type doneReq struct {
 	Retry  bool       `json:"retry,omitempty"`
 	Log    string     `json:"log,omitempty"`
 	Files  []doneFile `json:"files,omitempty"`
+	Ctx    int        `json:"ctx,omitempty"`    // kontekst modelu (tokeny)
+	Tokens int        `json:"tokens,omitempty"` // rozmowa razem z odpowiedzią (tokeny)
 }
 
 type doneFile struct {
@@ -519,11 +580,15 @@ func (a *Agent) runChat(ctx context.Context, j *Job) {
 			}
 		}
 	}()
+	var usage chatUsage
+	if strings.Contains(base, "127.0.0.1") {
+		body["stream_options"] = map[string]any{"include_usage": true}
+	}
 	finish, err := streamChat(ctx, base, key, body, func(s string) {
 		mu.Lock()
 		text += s
 		mu.Unlock()
-	})
+	}, &usage)
 	close(stop)
 	_ = lastSent
 	if ctx.Err() != nil {
@@ -534,10 +599,12 @@ func (a *Agent) runChat(ctx context.Context, j *Job) {
 	mu.Unlock()
 	if err != nil {
 		a.progress(ctx, progressReq{Job: j.ID, Partial: final})
-		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: true})
+		var rejected requestError
+		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: !errors.As(err, &rejected)})
 		return
 	}
-	a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Result: final, Finish: finish, Files: a.saveRoutineFile(j, final)})
+	a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Result: final, Finish: finish, Files: a.saveRoutineFile(j, final),
+		Ctx: a.be.Ctx(), Tokens: usage.Prompt + usage.Completion})
 }
 
 var rePercent = regexp.MustCompile(`(\d{1,3}(?:[.,]\d+)?)\s*%`)

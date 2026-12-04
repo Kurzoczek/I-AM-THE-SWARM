@@ -10,7 +10,7 @@ import (
 
 // Limits – jak bardzo aplikacja może obciążać urządzenie.
 type Limits struct {
-	Mode             string `json:"mode"`             // "auto" | "manual"
+	Mode             string `json:"mode"`             // "auto" | "manual" | "force" (Wymuś)
 	MaxRAMPercent    int    `json:"maxRamPercent"`    // maks. % całego RAM dla zadań
 	MaxThreads       int    `json:"maxThreads"`       // 0 = automatycznie
 	Slots            int    `json:"slots"`            // ile zadań naraz
@@ -136,6 +136,14 @@ func defaultDirs() Dirs {
 	}
 }
 
+// defaultCtx – domyślny kontekst (tokeny); rdzeń zmniejsza go, gdy model albo pamięć nie pozwalają.
+func defaultCtx() int {
+	if isAndroid() {
+		return 8192
+	}
+	return 16384
+}
+
 func defaultLimits() Limits {
 	if isAndroid() {
 		return Limits{Mode: "auto", MaxRAMPercent: 50, Slots: 1, MinBattery: 40, MaxTempC: 42, AllowCoordinator: true, Role: "auto"}
@@ -152,7 +160,7 @@ func loadConfig(dataDir string) (*Config, error) {
 		DiscPort: 7701,
 		Dirs:     defaultDirs(),
 		Limits:   defaultLimits(),
-		Llama:    LlamaConfig{CtxSize: 4096, RPCPort: 50052, ShareRAM: true},
+		Llama:    LlamaConfig{CtxSize: defaultCtx(), RPCPort: 50052, ShareRAM: true},
 		path:     p,
 		mu:       &sync.Mutex{},
 	}
@@ -175,8 +183,8 @@ func loadConfig(dataDir string) (*Config, error) {
 	if c.Llama.RPCPort == 0 {
 		c.Llama.RPCPort = 50052
 	}
-	if c.Llama.CtxSize == 0 {
-		c.Llama.CtxSize = 4096
+	if c.Llama.CtxSize == 0 || c.Llama.CtxSize == 4096 {
+		c.Llama.CtxSize = defaultCtx() // 4096 – dawny domyślny kontekst; rdzeń sam zmniejsza, gdy brak pamięci
 	}
 	if c.Limits.Slots == 0 {
 		c.Limits.Slots = 1

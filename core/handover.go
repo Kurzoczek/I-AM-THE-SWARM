@@ -28,6 +28,7 @@ type procRec struct {
 	Model   string `json:"model,omitempty"`
 	Key     string `json:"key,omitempty"`
 	Threads int    `json:"threads,omitempty"`
+	Ctx     int    `json:"ctx,omitempty"`
 	Bind    string `json:"bind,omitempty"`
 	ID      string `json:"id,omitempty"`
 	Sig     string `json:"sig,omitempty"`
@@ -62,7 +63,7 @@ func (a *App) procSnapshot() procFile {
 	b := a.ag.be
 	b.mu.Lock()
 	if b.proc != nil && b.ready {
-		pf.Llama = &procRec{PID: b.proc.Pid, Port: b.port, Model: b.model, Key: b.rpcKey, Threads: b.threads, Exe: "llama-server"}
+		pf.Llama = &procRec{PID: b.proc.Pid, Port: b.port, Model: b.model, Key: b.rpcKey, Threads: b.threads, Ctx: b.ctx, Exe: "llama-server"}
 	}
 	if b.rpcProc != nil {
 		pf.RPC = &procRec{PID: b.rpcProc.Pid, Bind: b.rpcBind, Port: a.cfg.Snapshot().Llama.RPCPort, Threads: b.rpcThreads, Exe: "rpc-server"}
@@ -184,6 +185,7 @@ func (b *Backend) adopt(r procRec) bool {
 	exited := make(chan struct{})
 	b.mu.Lock()
 	b.proc, b.exited, b.port, b.model, b.rpcKey, b.threads, b.ready, b.lastUse = p, exited, r.Port, r.Model, r.Key, r.Threads, true, time.Now()
+	b.ctx = r.Ctx
 	b.logPath = filepath.Join(b.cfg.Snapshot().Dirs.Cache, "llama-server.log")
 	b.mu.Unlock()
 	go watchAdopted(r.PID, exited, func() {

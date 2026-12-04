@@ -28,9 +28,9 @@ header{display:flex;align-items:center;gap:14px;padding:12px 18px;background:rgb
 .logo b{color:var(--acc);text-shadow:0 0 14px rgba(179,77,255,.7)}
 .logo small{display:block;font-weight:500;letter-spacing:0;color:var(--muted);font-size:11.5px}
 nav{display:flex;gap:4px;flex-wrap:wrap}
-nav button{background:none;border:1px solid transparent;color:var(--muted);padding:7px 11px;border-radius:9px;cursor:pointer;font:inherit}
-nav button:hover{color:var(--text);background:rgba(179,77,255,.1)}
-nav button.on{color:var(--text);background:rgba(179,77,255,.2);border-color:var(--line)}
+nav button,nav a.tab{background:none;border:1px solid transparent;color:var(--muted);padding:7px 11px;border-radius:9px;cursor:pointer;font:inherit;text-decoration:none;display:inline-block}
+nav button:hover,nav a.tab:hover{color:var(--text);background:rgba(179,77,255,.1)}
+nav button.on,nav a.tab.on{color:var(--text);background:rgba(179,77,255,.2);border-color:var(--line)}
 main{padding:18px;max-width:1500px;margin:0 auto}
 a{color:var(--acc)}
 .banner{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:var(--r);margin-bottom:16px;font-weight:600;border:1px solid}
@@ -86,6 +86,8 @@ th{color:var(--muted);font-weight:600;font-size:12px}
 .msg{max-width:860px;margin:8px 0;padding:10px 13px;border-radius:12px;white-space:pre-wrap;word-wrap:break-word}
 .msg.user{margin-left:auto;background:rgba(179,77,255,.22);border:1px solid rgba(179,77,255,.4)}
 .msg.assistant{background:var(--panel2);border:1px solid var(--line)}
+.msg.summary{background:transparent;border:1px dashed var(--line);font-size:.93em}
+details.squeezed{margin:8px 0;max-width:860px}details.squeezed>summary{cursor:pointer;color:var(--muted);font-size:.9em}details.squeezed .msg{opacity:.75}
 .msg .meta{font-size:11px;color:var(--muted);margin-top:6px}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
 .modal .card{max-width:760px;width:100%;max-height:90vh;overflow:auto}
@@ -108,7 +110,7 @@ pre{background:rgba(0,0,0,.4);padding:10px;border-radius:8px;overflow:auto;max-h
   .logo small{font-size:11px}
   nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -10px;padding:0 10px 8px}
   nav::-webkit-scrollbar{display:none}
-  nav button{flex:none;white-space:nowrap;padding:6px 9px;font-size:13px}
+  nav button,nav a.tab{flex:none;white-space:nowrap;padding:6px 9px;font-size:13px}
   nav>span{flex:none;white-space:nowrap}
   /* paski z przyciskami: tekst na całą szerokość, przyciski pod spodem */
   .banner{flex-wrap:wrap;gap:8px;padding:10px 12px}
@@ -154,7 +156,11 @@ const store = {
   set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 };
 let KEY = store.get("swarmKey", "");
-let HELLO = null, S = null, TAB = store.get("tab", "pulpit");
+let HELLO = null, S = null, TAB = tabFromPath() || store.get("tab", "pulpit");
+// każda zakładka ma własny adres (/czat, /modele…) – można ją otworzyć w osobnej karcie albo oknie przeglądarki
+function tabFromPath(){ const p=location.pathname.replace(/^\/+|\/+$/g,""); return ["pulpit","czat","zadania","pliki","modele","narzedzia","uslugi","urzadzenia","siec","api","zdarzenia","ustawienia","pomoc","samouczki","informacje"].includes(p)?p:""; }
+function tabURL(t){ return "/"+t; }
+window.addEventListener("popstate",()=>{ const t=tabFromPath()||"pulpit"; if(t!==TAB){ TAB=t; buildNav(); render(true); } });
 const fmtB = b => { if(!b && b!==0) return "—"; const u=["B","KB","MB","GB","TB"]; let i=0; b=Number(b); while(b>=1024&&i<4){b/=1024;i++} return b.toFixed(i?1:0)+" "+u[i]; };
 const fmtT = t => { const d=new Date(t); return isNaN(d)||d.getFullYear()<2000 ? "—" : d.toLocaleString("pl-PL",{hour:"2-digit",minute:"2-digit",second:"2-digit",day:"2-digit",month:"2-digit"}); };
 function toast(msg, ms=3500){ const d=document.createElement("div"); d.className="toast"; d.textContent=msg; document.body.appendChild(d); setTimeout(()=>d.remove(), ms); }
@@ -244,15 +250,19 @@ const LVL={viewer:1,user:2,operator:3,admin:4};
 const can = l => S && S.me && (LVL[S.me.role]||0) >= LVL[l];
 
 const TABS = [["pulpit","Pulpit"],["czat","Czat"],["zadania","Zadania"],["pliki","Pliki"],["modele","Modele"],["narzedzia","Narzędzia"],["uslugi","Usługi"],["urzadzenia","Urządzenia"],["siec","Sieć"],["api","API"],["zdarzenia","Zdarzenia"],["ustawienia","Ustawienia"],["pomoc","Pomoc"],["samouczki","Samouczki"],["informacje","Informacje"]];
+const FORCE_WARN="⚠ Tryb „Wymuś”: rój bierze dokładnie ustawioną liczbę wątków (także więcej niż rdzeni; 0 – wszystkie rdzenie) i pełny limit RAM – również pamięć, której używają inne programy – i nie zmniejsza pracy przy obciążeniu, oszczędzaniu baterii ani chłodzeniu. Urządzenie może zwalniać, a w skrajnych przypadkach system operacyjny może siłowo zamknąć procesy (aplikację roju, silnik modeli albo inne programy). Ustawione progi baterii i temperatury nadal działają.";
 const TAB_LVL={czat:"user",narzedzia:"operator",uslugi:"operator",api:"admin"};
-function goTab(t,anchor){ TAB=t; store.set("tab",TAB); buildNav(); render(true); if(anchor) setTimeout(()=>{ const el=document.getElementById(anchor); if(el){ el.scrollIntoView({behavior:"smooth",block:"start"}); if(el.tagName==="DETAILS") el.open=true; } },60); }
+function goTab(t,anchor){ TAB=t; store.set("tab",TAB); if(location.pathname!==tabURL(t)) history.pushState(null,"",tabURL(t)); buildNav(); render(true); if(anchor) setTimeout(()=>{ const el=document.getElementById(anchor); if(el){ el.scrollIntoView({behavior:"smooth",block:"start"}); if(el.tagName==="DETAILS") el.open=true; } },60); }
 function buildNav(){
   const tabs=TABS.filter(([k])=>!TAB_LVL[k]||!S||can(TAB_LVL[k]));
   if(S && !tabs.some(([k])=>k===TAB)) TAB="pulpit";
   const me=S&&S.me&&S.me.name?`<span class="small muted" style="margin-left:auto;align-self:center;padding:0 8px">👤 ${esc(S.me.name)} · ${ROLE_PL[S.me.role]||""}${KEY&&KEY.startsWith("sess-")?` · <a href="#" onclick="logout();return false">wyloguj</a>`:""}</span>`:"";
-  $("#nav").innerHTML = tabs.map(([k,l])=>`<button data-t="${k}" class="${k===TAB?"on":""}">${l}</button>`).join("")+me;
-  $("#nav").querySelectorAll("button").forEach(b=>b.onclick=()=>{ TAB=b.dataset.t; store.set("tab",TAB); buildNav(); render(true); });
-  const on=$("#nav button.on"); if(on&&$("#nav").scrollWidth>$("#nav").clientWidth) on.scrollIntoView({block:"nearest",inline:"center"});
+  $("#nav").innerHTML = tabs.map(([k,l])=>`<a class="tab ${k===TAB?"on":""}" data-t="${k}" href="${tabURL(k)}">${l}</a>`).join("")+me;
+  // zwykłe kliknięcie – bez przeładowania; Ctrl/środkowy przycisk/Shift – nowa karta lub okno przeglądarki
+  $("#nav").querySelectorAll("a.tab").forEach(b=>b.onclick=e=>{ if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0) return; e.preventDefault(); goTab(b.dataset.t); });
+  if(S && location.pathname!==tabURL(TAB)) history.replaceState(null,"",tabURL(TAB)+location.hash);
+  document.title="I am THE SWARM – "+((TABS.find(([k])=>k===TAB)||[])[1]||"");
+  const on=$("#nav a.tab.on"); if(on&&$("#nav").scrollWidth>$("#nav").clientWidth) on.scrollIntoView({block:"nearest",inline:"center"});
 }
 
 let refreshing=false;
@@ -318,7 +328,31 @@ function partialUpdate(){
 }
 
 // ---------- Pulpit ----------
-function nodeCard(n){
+// modelShares – ile wczytanego modelu trzyma każde urządzenie (model w całości albo podzielony między urządzenia)
+function modelShares(){
+  const out={}, push=(id,x)=>(out[id]||(out[id]=[])).push(x);
+  const byRPC={}; for(const n of nodes()){ const r=rep(n.id); if(r&&r.rpc) byRPC[r.rpc]=n.id; }
+  for(const n of nodes()){
+    const r=rep(n.id); if(!r||!r.loadedModel||!alive(n.id)) continue;
+    const use=r.rpcUse||[];
+    if(!use.length){ push(n.id,{model:r.loadedModel,pct:100}); continue; }
+    let selfIn=false;
+    use.forEach((ep,i)=>{ const id=byRPC[ep]; if(id===n.id) selfIn=true;
+      push(id||ep,{model:r.loadedModel,pct:r.rpcSplit&&r.rpcSplit[i]!=null?r.rpcSplit[i]*100:null,head:n.id,parts:use.length}); });
+    if(!selfIn) push(n.id,{model:r.loadedModel,lead:true,parts:use.length});
+  }
+  return out;
+}
+function sharesHTML(list,id){
+  if(!list||!list.length) return "—";
+  return list.map(x=>{
+    const who=x.head&&x.head!==id?` · dla ${esc(nodeName(x.head))}`:x.head===id?" · prowadzi":"";
+    if(x.lead) return `${esc(x.model)} · prowadzi, części na ${x.parts} urządz.`;
+    const pct=x.pct==null?"część (podział wg pamięci)":`${x.pct.toFixed(0)}% modelu`;
+    return `${esc(x.model)} · <b>${pct}</b>${who}${x.pct!=null?`<div class="bar" style="margin-top:3px"><i style="width:${x.pct.toFixed(0)}%"></i></div>`:""}`;
+  }).join("<br>");
+}
+function nodeCard(n,shares){
   const r=rep(n.id), on=alive(n.id), m=r?r.metrics:{};
   const info=S.info, st=S.state;
   const badges=[];
@@ -327,6 +361,7 @@ function nodeCard(n){
   badges.push(on ? (r.accepting?`<span class="badge ok">dostępne</span>`:`<span class="badge warn">pauza: ${esc(r.reason)}</span>`) : `<span class="badge err">rozłączone</span>`);
   if(r && r.reason && r.accepting) badges.push(`<span class="badge warn">${esc(r.reason)}</span>`);
   if(r && r.rpc) badges.push(`<span class="badge">użycza RAM</span>`);
+  if(r && r.limits && r.limits.mode==="force") badges.push(`<span class="badge warn" title="${esc(FORCE_WARN)}">⚠ wymuszone limity</span>`);
   const running = jobs().filter(j=>j.status==="running"&&j.node===n.id);
   if(running.length) badges.push(`<span class="badge" style="border-color:var(--acc)">⚙ ${running.length} zad.</span>`);
   const used = m.ramTotal ? (m.ramTotal-m.ramAvail) : 0, pct = m.ramTotal? used/m.ramTotal*100 : 0;
@@ -334,31 +369,44 @@ function nodeCard(n){
    <div class="top"><div><div class="nm">${esc(n.name)}</div><div class="pl">${platIcon(n.platform)} · ${esc(n.arch)} · ${esc(n.http)}</div></div>
    <div class="small muted" style="text-align:right">${r&&r.bench?("wynik "+Math.round(r.bench.score)):"bez testu"}</div></div>
    <div class="badges">${badges.join("")}</div>
-   ${r?`<div class="small">RAM ${fmtB(used)} / ${fmtB(m.ramTotal)} · dla klastra do ${fmtB(r.ramBudget)}</div><div class="bar"><i style="width:${pct.toFixed(0)}%"></i></div>
+   ${r?`<div class="small">RAM ${fmtB(used)} / ${fmtB(m.ramTotal)} · dla klastra do ${fmtB(r.ramBudget)}${ramWhy(r)}</div><div class="bar"><i style="width:${pct.toFixed(0)}%"></i></div>
    <div class="kv">
-     <span>CPU</span><span>${m.cpuPercent>=0?m.cpuPercent.toFixed(0)+"%":"—"} · ${m.cores} rdz. · wątki dla klastra: ${r.threads}</span>
+     <span>CPU</span><span>${m.cpuPercent>=0?m.cpuPercent.toFixed(0)+"%":"—"} · ${m.cores} rdz. · wątki dla klastra: ${r.threads}${threadsWhy(r,m)}</span>
      <span>Zasilanie</span><span>${m.battery<0?"sieciowe":(m.battery+"% "+(m.charging?"⚡ ładuje":"🔋 bateria"))}</span>
      <span>Temp.</span><span>${m.tempC>0?m.tempC.toFixed(0)+"°C":"—"}</span>
      <span>Wi‑Fi</span><span>${m.wifiSignal>=0?m.wifiSignal+"%":"—"}${m.wifiLinkMbps?(" · "+m.wifiLinkMbps+" Mb/s"):""}</span>
-     <span>Model</span><span>${esc(r.loadedModel||"—")}</span>
+     <span>Model</span><span>${sharesHTML((shares||modelShares())[n.id],n.id)}</span>
      <span>Zadania</span><span>${running.map(j=>esc(j.title)).join(", ")||"—"}</span>
    </div>`:`<div class="muted small">Brak raportu z urządzenia</div>`}
   </div>`;
 }
+// dlaczego rój ma mniej, niż ustawiono w urządzeniu
+function ramWhy(r){
+  const L=r.limits||{};
+  if(r.ramLimit&&r.ramBudget<r.ramLimit*0.97) return ` <span class="muted" title="W trybie automatycznym rój bierze tylko pamięć, której nie używają inne programy. W trybach Ręczny i Wymuś (ustawienia urządzenia) – pełny limit.">(ustawiono ${L.maxRamPercent}% = ${fmtB(r.ramLimit)} – reszta zajęta przez inne programy)</span>`;
+  return "";
+}
+function threadsWhy(r,m){
+  const L=r.limits||{}, set=L.maxThreads||0;
+  if(set>0&&r.threads<set) return ` <span class="muted">(ustawiono ${set}${set>m.cores?` – urządzenie ma ${m.cores} rdz.`:r.reason?" – "+esc(r.reason):r.accepting?"":" – wstrzymane"})</span>`;
+  if(!set) return ` <span class="muted">(automatycznie)</span>`;
+  return "";
+}
 function vPulpit(){
   const ns=nodes(), on=ns.filter(n=>alive(n.id));
-  let ram=0, bud=0; for(const n of on){ const r=rep(n.id); if(r){ ram+=r.metrics.ramTotal||0; bud+=r.ramBudget||0; } }
+  let ram=0, bud=0, lim=0; for(const n of on){ const r=rep(n.id); if(r){ ram+=r.metrics.ramTotal||0; bud+=r.ramBudget||0; lim+=r.ramLimit||r.ramBudget||0; } }
+  const shares=modelShares();
   const js=jobs();
   $("#main").innerHTML = bannerHTML() + `
   <div class="stats">
    <div class="card stat"><div class="v">${on.length} / ${ns.length}</div><div class="l">urządzeń dostępnych</div></div>
-   <div class="card stat"><div class="v">${fmtB(bud)}</div><div class="l">RAM dla klastra (z ${fmtB(ram)})</div></div>
+   <div class="card stat"><div class="v">${fmtB(bud)}</div><div class="l">RAM dla klastra (z ${fmtB(ram)}${lim>bud*1.03?` · ustawiono ${fmtB(lim)}, reszta zajęta przez inne programy`:""})</div></div>
    <div class="card stat"><div class="v">${js.filter(j=>j.status==="running").length}</div><div class="l">zadań w toku</div></div>
    <div class="card stat"><div class="v">${js.filter(j=>j.status==="queued"||j.status==="paused").length}</div><div class="l">w kolejce / czeka</div></div>
    <div class="card stat"><div class="v">${allModels().length}</div><div class="l">modeli w roju</div></div>
    <div class="card stat"><div class="v">${poolText()}</div><div class="l">pula mocy (RAM udostępniany innym · łączne GFLOPS)</div></div>
   </div>
-  <div class="grid">${ns.map(nodeCard).join("")}</div>
+  <div class="grid">${ns.map(n=>nodeCard(n,shares)).join("")}</div>
   <div class="card" style="margin-top:14px"><h3>Ostatnie zdarzenia</h3>${eventsHTML(8)}</div>`;
 }
 
@@ -392,7 +440,24 @@ let chatDragDepth = 0;
 const CHAT_FILE_MAX = 64 * 1024 * 1024;        // audio/wideo dla trybów twórczych bywa większe
 const CHAT_FILES_TOTAL_MAX = 128 * 1024 * 1024;
 const CHAT_TEXT_EXTS = new Set(["txt","md","csv","json","xml","yaml","yml","log","py","js","ts","tsx","jsx","html","css","go","java","kt","rs","c","h","cpp","sh","sql","toml","ini","cfg","conf","diff","patch"]);
-function saveChat(){ store.set("chat", CHAT.slice(-80)); }
+// Cała rozmowa w IndexedDB przeglądarki (localStorage mieści tylko kilka MB – dawniej zapisywane było 80 ostatnich wiadomości).
+const chatDB={
+  open(){ return this.p||(this.p=new Promise((res,rej)=>{ const r=indexedDB.open("iamtheswarm",1); r.onupgradeneeded=()=>r.result.createObjectStore("kv"); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); })); },
+  async get(k){ const db=await this.open(); return new Promise((res,rej)=>{ const q=db.transaction("kv").objectStore("kv").get(k); q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error); }); },
+  async set(k,v){ const db=await this.open(); return new Promise((res,rej)=>{ const t=db.transaction("kv","readwrite"); t.objectStore("kv").put(v,k); t.oncomplete=()=>res(); t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error); }); }
+};
+let chatSaveWarned=false;
+function saveChat(){
+  const copy=JSON.parse(JSON.stringify(CHAT));
+  chatDB.set("chat",copy).then(()=>{ try{ localStorage.removeItem("chat"); }catch(e){} }).catch(e=>{
+    try{ localStorage.setItem("chat",JSON.stringify(copy)); }
+    catch(e2){ if(!chatSaveWarned){ chatSaveWarned=true; toast("Nie udało się zapisać rozmowy w przeglądarce: "+((e&&e.message)||e2.message),8000); } }
+  });
+}
+chatDB.get("chat").then(v=>{
+  if(Array.isArray(v)&&!chatBusy&&v.length>=CHAT.length){ CHAT=v; if(TAB==="czat") drawChat(); }
+  else if(CHAT.length) saveChat(); // przeniesienie rozmowy zapisanej dawniej w localStorage
+}).catch(()=>{});
 function chatFileKind(file){
   const ext=file.name.split(".").pop().toLowerCase();
   if(["image/png","image/jpeg","image/webp","image/gif"].includes(file.type)) return "image";
@@ -406,7 +471,7 @@ function vCzat(){
   <div class="row" style="margin-bottom:8px">
     <div style="flex:2"><label>Model</label><select id="chatModel"></select></div>
     <div style="flex:2"><label>Pliki z narzędzi zapisuj na</label><select id="chatSave"></select></div>
-    <div style="flex:1;align-self:flex-end;display:flex;gap:6px"><button class="b2" id="toolBtn">🔧 Narzędzie</button><button class="b2" id="clearBtn">Wyczyść</button></div>
+    <div style="flex:1;align-self:flex-end;display:flex;gap:6px"><button class="b2" id="toolBtn">🔧 Narzędzie</button><button class="b2" id="squeezeBtn" title="Zastąp starszą część rozmowy streszczeniem – oryginał zostaje do odczytu">🗜 Kompresuj</button><button class="b2" id="clearBtn">Wyczyść</button></div>
   </div>
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatStrict" ${store.get("chatStrict",false)?"checked":""}> Tylko pełny model (nie schodź do mniejszego, czekaj na mocniejsze urządzenia)</label>
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatMulti" ${store.get("chatMulti",false)?"checked":""}> Zapytaj kilka modeli naraz i połącz odpowiedzi <a href="#" onclick="multiDialog();return false" class="small">(wybierz modele: <span id="multiList">${esc((store.get("multiModels",["swarm-chat","swarm-code"])).join(", "))}</span>)</a></label>
@@ -454,6 +519,7 @@ function vCzat(){
   });
   $("#stopBtn").onclick = ()=>{ if(chatAbort) chatAbort.abort(); };
   $("#clearBtn").onclick = ()=>{ CHAT=[]; CHAT_FILES=[]; saveChat(); drawChat(); drawChatAttachments(); };
+  $("#squeezeBtn").onclick = squeezeNow;
   $("#toolBtn").onclick = ()=>toolDialog(true);
   $("#chatIn").onkeydown = e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); sendChat(); } };
   drawChat();
@@ -531,7 +597,9 @@ function updChatModels(force){
   if(sel.dataset.h!==html){ sel.innerHTML=html; sel.dataset.h=html; sel.value = ms.some(m=>m.name===cur)||cur==="swarm-auto"?cur:"auto"; }
   // karty zadań narzędzi w czacie
   let changed=false;
-  for(const m of CHAT){ if(m.toolJob){ const j=S.state.jobs[m.toolJob]; if(j && m.status!==j.status+":"+(j.files||[]).length+":"+Math.round(j.progress||0)){ m.status=j.status+":"+(j.files||[]).length+":"+Math.round(j.progress||0); changed=true; } } }
+  for(const m of CHAT){ if(m.toolJob){ const j=S.state.jobs[m.toolJob]; if(j && m.status!==j.status+":"+(j.files||[]).length+":"+Math.round(j.progress||0)){ m.status=j.status+":"+(j.files||[]).length+":"+Math.round(j.progress||0); changed=true;
+    // wynik albo błąd zapisany w rozmowie – zadania znikają ze stanu roju, a model ma o nich wiedzieć
+    if(["done","failed","cancelled"].includes(j.status)){ m.job={title:j.title,status:j.status,error:j.error||"",files:(j.files||[]).length}; } } } }
   if(changed){ drawChat(); saveChat(); }
 }
 function fileButtons(fid){
@@ -547,7 +615,15 @@ function fileButtons(fid){
 }
 function drawChat(){
   const log=$("#chatlog"); if(!log) return;
-  log.innerHTML = CHAT.map((m,i)=>{
+  let html="", group=[];
+  const flush=()=>{ if(group.length){ html+=`<details class="squeezed"><summary>🗜 Skompresowane wiadomości (${group.filter(m=>m.role!=="summary").length}) – kliknij, żeby przeczytać</summary>${group.map(chatMsgHTML).join("")}</details>`; group=[]; } };
+  for(const m of CHAT){ if(m.compressed) group.push(m); else { flush(); html+=chatMsgHTML(m); } }
+  flush();
+  log.innerHTML = html || `<div class="muted" style="padding:20px">Rozmowa trafia do roju: koordynator wybiera urządzenie, które najlepiej da radę. Jeśli urządzenie zniknie w trakcie, odpowiedź będzie dokończona na innym.</div>`;
+  log.scrollTop=log.scrollHeight;
+}
+function chatMsgHTML(m){
+    if(m.role==="summary") return `<div class="msg summary">🗜 <b>Streszczenie wcześniejszej części rozmowy</b> <span class="small muted">· ${m.count} wiadomości · ${fmtT(m.at)}${m.model?" · "+esc(m.model):""}</span>\n${esc(m.content)}</div>`;
     if(m.toolJob){
       const j=S&&S.state.jobs[m.toolJob];
       if(!j) return `<div class="msg assistant">Zadanie narzędzia (usunięte z listy)</div>`;
@@ -561,8 +637,6 @@ function drawChat(){
     const files=(m.files||[]).map(f=>`<div class="small" style="margin-top:5px"><a href="/api/files/${encodeURIComponent(f.id)}/view?key=${encodeURIComponent(KEY)}" target="_blank" rel="noopener" title="Otwórz załącznik">📎 ${esc(f.name)} · ${fmtB(f.size)}</a>${f.missing?' <span class="muted">(niedostępny)</span>':''}</div>`).join("");
     const multi=(m.multi||[]).length?`<details style="margin-top:8px"><summary class="small">Odpowiedzi poszczególnych modeli (${m.multi.length})</summary>${m.multi.map(x=>`<div style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px"><div class="small"><b>${esc(x.model)}</b>${x.node?" · "+esc(x.node):""} · ${(x.seconds||0).toFixed(1)} s</div><div style="white-space:pre-wrap">${x.error?`<span style="color:var(--err)">${esc(x.error)}</span>`:esc(x.text)}</div></div>`).join("")}</details>`:"";
     return `<div class="msg ${m.role}">${esc(m.content)}${files}${multi}${m.meta?`<div class="meta">${esc(m.meta)}</div>`:""}</div>`;
-  }).join("") || `<div class="muted" style="padding:20px">Rozmowa trafia do roju: koordynator wybiera urządzenie, które najlepiej da radę. Jeśli urządzenie zniknie w trakcie, odpowiedź będzie dokończona na innym.</div>`;
-  log.scrollTop=log.scrollHeight;
 }
 async function uploadChatFile(item,signal){
   if(item.uploaded)return item.uploaded;
@@ -595,9 +669,19 @@ function base64Of(buffer){
 async function chatRequestMessages(signal){
   const out=[];
   let lastUser=-1; CHAT.forEach((m,i)=>{ if(m.role==="user") lastUser=i; });
+  const sum=[...CHAT].reverse().find(m=>m.role==="summary"&&!m.compressed);
+  if(sum) out.push({role:"system",content:"Streszczenie wcześniejszej części tej rozmowy (starsze wiadomości zostały skompresowane):\n"+sum.content});
   for(const [i,m] of CHAT.entries()){
-    if(m.toolJob||!["user","assistant"].includes(m.role)||m.err)continue;
+    if(m.compressed||m.pending||!["user","assistant"].includes(m.role))continue;
+    if(m.toolJob){ // zadanie narzędzia (obraz, muzyka…) – model wie, co się stało, także o błędach
+      const j=m.job||(S&&S.state.jobs[m.toolJob]&&{title:S.state.jobs[m.toolJob].title,status:S.state.jobs[m.toolJob].status,error:S.state.jobs[m.toolJob].error||"",files:(S.state.jobs[m.toolJob].files||[]).length});
+      if(j&&["done","failed","cancelled"].includes(j.status)) out.push({role:"assistant",content:j.status==="done"?`[Zadanie narzędzia „${j.title}”: gotowe, plików: ${j.files}]`:j.status==="cancelled"?`[Zadanie narzędzia „${j.title}”: anulowane]`:`[Zadanie narzędzia „${j.title}” zakończyło się błędem: ${j.error}]`});
+      continue;
+    }
+    const failure=m.role==="assistant"&&(m.meta||"").startsWith("⚠ ")?m.meta.slice(2):"";
+    if(m.err){ out.push({role:"assistant",content:`[Błąd działania modelu – odpowiedź nie powstała: ${failure||"nieznany błąd"}]`}); continue; }
     let text=m.content||""; const images=[];
+    if(failure) text+=`\n\n[Odpowiedź przerwana: ${failure}]`;
     for(const f of m.files||[]){
       if(f.kind==="media"){ text+=`\n\n[Załącznik: ${f.name} – plik audio/wideo, ${fmtB(f.size)}]`; continue; }
       let blob;
@@ -618,6 +702,64 @@ async function chatRequestMessages(signal){
     out.push({role:m.role,content:images.length?[{type:"text",text},...images]:text});
   }
   return out;
+}
+// ---------- kompresja rozmowy: starsza część zastąpiona streszczeniem, oryginał zostaje do odczytu ----------
+const SQUEEZE_KEEP=4; // tyle ostatnich wiadomości zostaje zawsze w całości
+const SQUEEZE_PROMPT="Kompresujesz wcześniejszą część rozmowy użytkownika z asystentem AI, żeby asystent mógł ją dalej prowadzić przy ograniczonej pamięci. Napisz zwięzłe streszczenie w języku rozmowy (domyślnie po polsku), w punktach. Zachowaj: fakty o użytkowniku (imię, preferencje, sprzęt, plany), ustalenia i decyzje, prośby i ich stan (zrobione / otwarte), ważne liczby, nazwy, ścieżki plików i kluczowe fragmenty kodu, błędy działania modelu i narzędzi oraz ich przyczyny. Pomiń powitania i powtórzenia. Nie dodawaj niczego od siebie. Jeśli dostaniesz dotychczasowe streszczenie – połącz je z nową częścią w jedno streszczenie.";
+function chatCtx(){ const a=[...CHAT].reverse().find(m=>m.ctx); return a?{ctx:a.ctx,tokens:a.tokens||0}:null; }
+function chatNeedsSqueeze(){
+  const c=chatCtx(); if(!c) return false;
+  const after=CHAT.slice(CHAT.lastIndexOf([...CHAT].reverse().find(m=>m.ctx))+1).filter(m=>!m.compressed);
+  const extra=after.reduce((n,m)=>n+(m.content||"").length,0)/3; // tokeny dopisane od ostatniego pomiaru (szacunek)
+  return c.tokens+extra > c.ctx*0.7;
+}
+function squeezeLine(m){
+  if(m.toolJob){ const j=m.job; return j?`[Zadanie narzędzia „${j.title}”: ${j.status==="done"?"gotowe, plików: "+j.files:j.status==="cancelled"?"anulowane":"błąd: "+j.error}]`:""; }
+  const failure=m.role==="assistant"&&(m.meta||"").startsWith("⚠ ")?m.meta.slice(2):"";
+  if(m.err) return `[Błąd działania modelu – odpowiedź nie powstała: ${failure||"nieznany błąd"}]`;
+  const files=(m.files||[]).map(f=>` [załącznik: ${f.name}]`).join("");
+  return (m.role==="user"?"Użytkownik: ":"Asystent: ")+(m.content||"")+files+(failure?` [odpowiedź przerwana: ${failure}]`:"");
+}
+async function squeezeChat(model,signal,upto,force){
+  const end=upto?CHAT.indexOf(upto):CHAT.length;
+  const live=CHAT.slice(0,end<0?CHAT.length:end).filter(m=>!m.compressed&&!m.pending&&["user","assistant"].includes(m.role));
+  const keep=force?Math.min(2,SQUEEZE_KEEP):SQUEEZE_KEEP;
+  let cand=live.slice(0,Math.max(0,live.length-keep));
+  if(!cand.length) return false;
+  const known=(upto&&upto._ctx)||(chatCtx()||{}).ctx||4096;
+  let limit=Math.max(1200,known*1.6); // znaki na jedną porcję do streszczenia (≈ połowa kontekstu)
+  let prev=[...CHAT].reverse().find(m=>m.role==="summary"&&!m.compressed);
+  while(cand.length){
+    const batch=[]; let size=0;
+    while(cand.length && (batch.length===0 || size+squeezeLine(cand[0]).length<=limit)){ const m=cand.shift(); batch.push(m); size+=squeezeLine(m).length; }
+    const text=batch.map(squeezeLine).filter(Boolean).join("\n\n").slice(0,limit*1.2);
+    const r=await fetch("/v1/chat/completions",{method:"POST",signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY},
+      body:JSON.stringify({model,stream:false,messages:[{role:"system",content:SQUEEZE_PROMPT},{role:"user",content:(prev?"Dotychczasowe streszczenie:\n"+prev.content+"\n\n":"")+"Dalsza część rozmowy:\n"+text}]})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok){
+      const msg=(d.error&&d.error.message)||("HTTP "+r.status);
+      if(/za długa/.test(msg)&&limit>1200){ cand.unshift(...batch); limit=Math.max(1200,limit/2); continue; } // mniejsza porcja
+      throw new Error(msg);
+    }
+    const sum=((d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content)||"").replace(/<think>[\s\S]*?<\/think>/g,"").trim();
+    if(!sum) throw new Error("model zwrócił puste streszczenie");
+    batch.forEach(m=>m.compressed=true);
+    const count=batch.length+(prev?prev.count:0);
+    if(prev) prev.compressed=true;
+    const entry={role:"summary",content:sum,count,at:Date.now(),model:d.model||model};
+    CHAT.splice(CHAT.indexOf(batch[batch.length-1])+1,0,entry);
+    prev=entry; saveChat(); drawChat();
+  }
+  return true;
+}
+async function squeezeNow(){
+  if(chatBusy) return;
+  chatBusy=true; chatAbort=new AbortController(); $("#sendBtn").disabled=true; $("#stopBtn").classList.remove("hidden");
+  try{
+    if(!(await squeezeChat($("#chatModel").value||"auto",chatAbort.signal,null,false))) toast(`Za mało wiadomości – ${SQUEEZE_KEEP} ostatnie zostają zawsze w całości`);
+    else toast("Starsza część rozmowy skompresowana – oryginał jest pod „🗜 Skompresowane wiadomości”");
+  }catch(e){ toast(e.name==="AbortError"?"Kompresję przerwano":"Kompresja nie powiodła się: "+e.message,7000); }
+  chatBusy=false; chatAbort=null; $("#sendBtn").disabled=false; $("#stopBtn").classList.add("hidden");
 }
 async function sendChat(){
   if(chatBusy) return;
@@ -654,43 +796,66 @@ async function sendChat(){
       ans.content=d.combined?d.combined.text:(d.answers.find(x=>!x.error)||{}).text||"";
       ans.multi=d.answers; ans.meta=`${d.combined?"połączone przez "+d.combined.model+" · ":""}${d.answers.length} modele · ${((Date.now()-t0)/1000).toFixed(1)} s`;
     } else {
-    const msgs=await chatRequestMessages(chatAbort.signal);
-    if(mode==="text") msgs.unshift({role:"system",content:"Jesteś redaktorem i autorem tekstów. Piszesz, poprawiasz, skracasz, tłumaczysz i streszczasz teksty. Zachowuj język użytkownika (domyślnie polski), dbaj o poprawność i styl. Zwracaj gotowy tekst, bez zbędnych komentarzy."});
-    const hasImage=CHAT.some(m=>m.role==="user"&&(m.files||[]).some(f=>f.kind==="image"));
+    const hasImage=CHAT.some(m=>m.role==="user"&&!m.compressed&&(m.files||[]).some(f=>f.kind==="image"));
     let model=$("#chatModel").value||"auto";
     if(model==="auto"&&(hasImage||mode==="multimodal")) model="swarm-vision";
     const t0=Date.now();
     let nodesSeen=new Set(), runModel="";
-    const payload={model,messages:msgs,stream:true,swarm:{strict:!!($("#chatStrict")&&$("#chatStrict").checked)}};
-    const body=JSON.stringify(payload);
-    if(new TextEncoder().encode(body).length>30*1024*1024) throw new Error("Załączniki w tej rozmowie przekraczają limit 30 MB. Wyczyść rozmowę i spróbuj ponownie.");
-    ans={role:"assistant",content:"",meta:"wysyłanie do roju…"}; CHAT.push(ans); drawChat();
-    const r = await fetch("/v1/chat/completions",{method:"POST",signal:chatAbort.signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY},body});
-    if(!r.ok){ const e=await r.json().catch(()=>({})); throw new Error((e.error&&e.error.message)||("HTTP "+r.status)); }
-    const rd=r.body.getReader(), dec=new TextDecoder(); let buf="";
-    while(true){
-      const {done,value}=await rd.read(); if(done) break;
-      buf+=dec.decode(value,{stream:true});
-      let i; while((i=buf.indexOf("\n\n"))>=0){
-        const ev=buf.slice(0,i); buf=buf.slice(i+2);
-        const line=ev.split("\n").find(l=>l.startsWith("data:")); if(!line) continue;
-        const d=line.slice(5).trim(); if(d==="[DONE]") continue;
-        let o; try{o=JSON.parse(d)}catch(e){continue}
-        if(o.error) throw new Error(o.error.message);
-        const c=o.choices&&o.choices[0]; if(c&&c.delta&&c.delta.content) ans.content+=c.delta.content;
-        if(o.swarm&&o.swarm.node) nodesSeen.add(o.swarm.node);
-        if(o.model) runModel=o.model;
-        ans.meta=`liczy: ${[...nodesSeen].join(" → ")||"…"}${runModel?" · "+runModel:""}`;
-        drawChat();
+    ans={role:"assistant",content:"",meta:"wysyłanie do roju…",pending:true}; CHAT.push(ans); drawChat();
+    if(chatNeedsSqueeze()){ // rozmowa zbliża się do granicy kontekstu – starsza część zastąpiona streszczeniem
+      ans.meta="kompresuję starszą część rozmowy…"; drawChat();
+      try{ await squeezeChat(model,chatAbort.signal,userMessage,false); }
+      catch(e){ if(e.name==="AbortError") throw e; toast("Nie udało się skompresować rozmowy: "+e.message,6000); }
+      ans.meta="wysyłanie do roju…"; drawChat();
+    }
+    for(let attempt=0;;attempt++){
+      const msgs=await chatRequestMessages(chatAbort.signal);
+      if(mode==="text"){ const sp="Jesteś redaktorem i autorem tekstów. Piszesz, poprawiasz, skracasz, tłumaczysz i streszczasz teksty. Zachowuj język użytkownika (domyślnie polski), dbaj o poprawność i styl. Zwracaj gotowy tekst, bez zbędnych komentarzy.";
+        if(msgs[0]&&msgs[0].role==="system") msgs[0].content=sp+"\n\n"+msgs[0].content; else msgs.unshift({role:"system",content:sp}); }
+      const payload={model,messages:msgs,stream:true,swarm:{strict:!!($("#chatStrict")&&$("#chatStrict").checked)}};
+      const body=JSON.stringify(payload);
+      if(new TextEncoder().encode(body).length>30*1024*1024) throw new Error("Załączniki w tej rozmowie przekraczają limit 30 MB. Wyczyść rozmowę i spróbuj ponownie.");
+      try{
+        const r = await fetch("/v1/chat/completions",{method:"POST",signal:chatAbort.signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY},body});
+        if(!r.ok){ const e=await r.json().catch(()=>({})); throw new Error((e.error&&e.error.message)||("HTTP "+r.status)); }
+        const rd=r.body.getReader(), dec=new TextDecoder(); let buf="";
+        while(true){
+          const {done,value}=await rd.read(); if(done) break;
+          buf+=dec.decode(value,{stream:true});
+          let i; while((i=buf.indexOf("\n\n"))>=0){
+            const ev=buf.slice(0,i); buf=buf.slice(i+2);
+            const line=ev.split("\n").find(l=>l.startsWith("data:")); if(!line) continue;
+            const d=line.slice(5).trim(); if(d==="[DONE]") continue;
+            let o; try{o=JSON.parse(d)}catch(e){continue}
+            if(o.error) throw new Error(o.error.message);
+            const c=o.choices&&o.choices[0]; if(c&&c.delta&&c.delta.content) ans.content+=c.delta.content;
+            if(o.swarm&&o.swarm.node) nodesSeen.add(o.swarm.node);
+            if(o.swarm&&o.swarm.ctx){ ans.ctx=o.swarm.ctx; ans.tokens=o.swarm.tokens||0; }
+            if(o.model) runModel=o.model;
+            ans.meta=`liczy: ${[...nodesSeen].join(" → ")||"…"}${runModel?" · "+runModel:""}`;
+            drawChat();
+          }
+        }
+        break;
+      }catch(e){
+        // rozmowa nie mieści się w kontekście modelu – kompresujemy i próbujemy jeszcze raz
+        if(e.name!=="AbortError" && attempt<2 && !ans.content && /za długa/.test(e.message)){
+          const k=/kontekst: (\d+)/.exec(e.message); if(k) userMessage._ctx=+k[1];
+          ans.meta="rozmowa nie mieści się w kontekście – kompresuję starszą część…"; drawChat();
+          if(await squeezeChat(model,chatAbort.signal,userMessage,true)){ ans.meta="wysyłanie do roju…"; drawChat(); continue; }
+        }
+        throw e;
       }
     }
-    ans.meta=`${[...nodesSeen].join(" → ")||"rój"} · ${runModel||model} · ${((Date.now()-t0)/1000).toFixed(1)} s${nodesSeen.size>1?" · przeniesione w trakcie, dokończone":""}`;
+    const used=ans.ctx?` · kontekst ${Math.round(100*ans.tokens/ans.ctx)}% z ${ans.ctx}`:"";
+    ans.meta=`${[...nodesSeen].join(" → ")||"rój"} · ${runModel||model} · ${((Date.now()-t0)/1000).toFixed(1)} s${nodesSeen.size>1?" · przeniesione w trakcie, dokończone":""}${used}`;
     }
   }catch(e){
     if(ans){ ans.meta="⚠ "+(e.name==="AbortError"?"zatrzymano":e.message); if(!ans.content) ans.err=true; }
     else if(userMessage){ CHAT.push({role:"assistant",content:"",meta:"⚠ "+e.message,err:true}); }
     else toast(e.name==="AbortError"?"Wysyłanie zatrzymano":e.message);
   }
+  if(ans) delete ans.pending;
   chatBusy=false; chatAbort=null; const sb=$("#sendBtn"); if(sb){ sb.disabled=false; $("#stopBtn").classList.add("hidden"); }
   const ab=$("#chatAttachBtn"); if(ab) ab.disabled=false;
   saveChat(); drawChat();
@@ -1265,7 +1430,7 @@ async function hashAction(){
   if(!["update=self","update=all","leave"].includes(h)) return;
   history.replaceState(null,"",location.pathname);
   if(h==="leave"){ leaveDialog(S.self); return; }
-  TAB="urzadzenia"; buildNav(); render(true);
+  goTab("urzadzenia");
   try{
     await api("/api/updates",{json:{action:"check"}}); await refresh();
     if(h==="update=self"){ const r=rep(S.self); if(!(r&&r.update&&r.update.available)){ toast("To urządzenie ma najnowszą wersję"); return; }
@@ -1277,8 +1442,38 @@ window.addEventListener("hashchange",()=>hashAction());
 async function nodeAct(id,action){
   try{ await api("/api/nodes/"+id,{json:{action}}); toast({lead:"Przekazano rolę koordynatora",wol:"Wysłano sygnał wybudzenia"}[action]); refresh(); }catch(e){ toast(e.message); }
 }
-async function showDevLog(id){
-  try{ const d=await api(`/api/node/${id}/local/manage?lines=400`); modal(`<h3>Dziennik: ${esc(nodeName(id))}</h3><p class="small muted">Wersja ${esc(d.version)} · ${platIcon(d.platform)} · działa od ${fmtT(d.started)}</p><pre style="max-height:60vh;overflow:auto;font-size:12px">${esc((d.log||[]).join("\n"))}</pre><button class="b2" onclick="closeModal()">Zamknij</button>`); }catch(e){ toast(e.message); }
+// Dziennik urządzenia: aplikacja (plik z datami, z rotacją), silnik modeli, rpc-server, usługi.
+const DLOG={};
+async function showDevLog(id,keep){
+  const st=DLOG[id]||(DLOG[id]={source:"app",lines:500,q:""});
+  let d;
+  try{ d=await api(`/api/node/${id}/local/logs?source=${encodeURIComponent(st.source)}&lines=${st.lines}&q=${encodeURIComponent(st.q)}`); }
+  catch(e){ // starsza wersja na urządzeniu – dziennik z pamięci
+    try{ const m=await api(`/api/node/${id}/local/manage?lines=400`); d={sources:[],lines:m.log,version:m.version,platform:m.platform,started:m.started,old:true}; }
+    catch(e2){ toast(e2.message); return; }
+  }
+  const lines=d.lines||[];
+  const color=l=>/błąd|error|nie udało|nie można|nieoczekiwanie|panic|fatal|abort|⚠/i.test(l)?"color:var(--err)":/ostrzeż|warn|zatrzyman|przerwan/i.test(l)?"color:var(--warn)":"";
+  const body=lines.length?lines.map(l=>`<div style="${color(l)}">${esc(l)}</div>`).join(""):`<div class="muted">${st.q?"Nic nie pasuje do szukanego tekstu.":"Dziennik jest pusty."}</div>`;
+  const html=`<h3>📜 Dziennik: ${esc(nodeName(id))}</h3>
+   <p class="small muted">Wersja ${esc(d.version||"")} · ${platIcon(d.platform)} · działa od ${fmtT(d.started)}${d.dir?` · pliki: <code>${esc(d.dir)}</code>`:""}${d.old?" · starsza wersja aplikacji – tylko ostatnie wiersze z pamięci":""}</p>
+   ${d.sources&&d.sources.length?`<div class="row" style="align-items:flex-end">
+     <div style="flex:2"><label>Dziennik</label><select id="dl_src">${d.sources.map(x=>`<option value="${esc(x.id)}" ${x.id===st.source?"selected":""}>${esc(x.title)} · ${fmtB(x.size)}</option>`).join("")}</select></div>
+     <div style="flex:2"><label>Szukaj</label><input id="dl_q" value="${esc(st.q)}" placeholder="np. błąd, model, aktualizacja"></div>
+     <div style="flex:1"><label>Wierszy</label><select id="dl_n">${[200,500,2000,10000].map(n=>`<option ${n===st.lines?"selected":""}>${n}</option>`).join("")}</select></div>
+   </div>`:""}
+   <pre id="dl_pre" style="max-height:58vh;overflow:auto;font-size:12px;white-space:pre-wrap">${body}</pre>
+   <div class="row" style="margin-top:8px">
+     ${d.sources&&d.sources.length?`<button class="b2" onclick="showDevLog('${id}',true)">↻ Odśwież</button>
+     <a class="b2" style="text-decoration:none;color:var(--text);padding:7px 12px;border-radius:8px;border:1px solid var(--line)" href="/api/node/${id}/local/logs?source=${encodeURIComponent(st.source)}&download=1&key=${encodeURIComponent(KEY)}">⬇ Pobierz cały dziennik</a>`:""}
+     <button class="b2" onclick="closeModal()">Zamknij</button></div>`;
+  modal(html);
+  const pre=$("#dl_pre"); if(pre) pre.scrollTop=pre.scrollHeight;
+  if($("#dl_src")){
+    $("#dl_src").onchange=()=>{ st.source=$("#dl_src").value; showDevLog(id,true); };
+    $("#dl_n").onchange=()=>{ st.lines=+$("#dl_n").value; showDevLog(id,true); };
+    let t=0; $("#dl_q").oninput=()=>{ clearTimeout(t); t=setTimeout(()=>{ st.q=$("#dl_q").value; showDevLog(id,true).then(()=>{ const q=$("#dl_q"); if(q){ q.focus(); q.setSelectionRange(q.value.length,q.value.length); } }); },400); };
+  }
 }
 function accountCard(){
   const sess=KEY&&KEY.startsWith("sess-");
@@ -1533,7 +1728,7 @@ async function drawPrograms(){
 async function installProg(nid,id,method){
   if(!can("admin")){ toast("Instalacja programów wymaga roli administratora"); return; }
   try{ await api(`/api/node/${nid}/local/install`,{json:{id,method:method||""}}); toast("Instalacja rozpoczęta na "+nodeName(nid)); }catch(e){ toast(e.message,9000); }
-  if(TAB!=="narzedzia"){ TAB="narzedzia"; store.set("tab",TAB); buildNav(); render(true); }
+  if(TAB!=="narzedzia") goTab("narzedzia");
   if($("#tnNode")){ $("#tnNode").value=nid; store.set("toolNode",nid); }
   drawPrograms(); setTimeout(()=>loadToolsets().then(updToolsTable),3000);
 }
@@ -1566,8 +1761,9 @@ async function editDevice(id){
       <div class="small muted" style="margin-top:6px">Wolne miejsce: ${Object.entries(d.metrics.diskFree||{}).map(([k,v])=>k+" "+fmtB(v)).join(" · ")}</div>
     </div>
     <div><h3>Zasoby i zachowanie</h3>
-      <label>Tryb</label><select id="e_mode"><option value="auto" ${L.mode==="auto"?"selected":""}>Automatyczny – aplikacja sama dostosowuje się do baterii, temperatury i obciążenia</option><option value="manual" ${L.mode==="manual"?"selected":""}>Ręczny – stałe wartości poniżej</option></select>
-      <div class="row"><div><label>Maks. RAM dla klastra (%)</label><input id="e_ram" type="number" min="5" max="95" value="${L.maxRamPercent}"></div><div><label>Wątki (0 = auto)</label><input id="e_thr" type="number" min="0" value="${L.maxThreads}"></div></div>
+      <label>Tryb</label><select id="e_mode" onchange="$('#e_force').classList.toggle('hidden',this.value!=='force')"><option value="auto" ${L.mode==="auto"?"selected":""}>Automatyczny – aplikacja sama dostosowuje się do baterii, temperatury i obciążenia</option><option value="manual" ${L.mode==="manual"?"selected":""}>Ręczny – stałe wartości poniżej (wątki najwyżej tyle, ile rdzeni)</option><option value="force" ${L.mode==="force"?"selected":""}>⚠ Wymuś – dokładnie ustawione wartości, bez żadnych ograniczeń</option></select>
+      <div id="e_force" class="banner warn small ${L.mode==="force"?"":"hidden"}" style="margin-top:6px"><div class="dot"></div><div>⚠ Tryb „Wymuś”: rój bierze dokładnie ustawioną liczbę wątków (także więcej niż rdzeni; 0 – wszystkie rdzenie) i pełny limit RAM – również pamięć, której używają inne programy – i nie zmniejsza pracy przy obciążeniu, oszczędzaniu baterii ani chłodzeniu. Urządzenie może zwalniać, a w skrajnych przypadkach system operacyjny może siłowo zamknąć procesy (aplikację roju, silnik modeli albo inne programy). Ustawione progi baterii i temperatury nadal działają.</div></div>
+      <div class="row"><div><label>Maks. RAM dla klastra (%)</label><input id="e_ram" type="number" min="5" max="99" value="${L.maxRamPercent}"></div><div><label>Wątki (0 = auto)</label><input id="e_thr" type="number" min="0" value="${L.maxThreads}"></div></div>
       <div class="row"><div><label>Zadań naraz</label><input id="e_slots" type="number" min="1" value="${L.slots}"></div><div><label>Maks. temperatura (°C)</label><input id="e_temp" type="number" value="${L.maxTempC}"></div></div>
       <div class="row"><div><label>Min. bateria bez ładowarki (%)</label><input id="e_bat" type="number" value="${L.minBattery}"></div></div>
       <label class="check"><input type="checkbox" id="e_chg" ${L.requireCharging?"checked":""}> Pracuj tylko podczas ładowania</label>
@@ -1602,6 +1798,7 @@ async function editDevice(id){
   $("#e_unload").onclick=async()=>{ try{ await api(`/api/node/${id}/local/unload`,{json:{}}); toast("Zwolniono"); }catch(e){ toast(e.message); } };
   if($("#e_forget")) $("#e_forget").onclick=async()=>{ if(!confirm("Usunąć urządzenie z roju? Wróci, jeśli zostanie uruchomione z tym samym kluczem.")) return; try{ await api("/api/nodes/"+id,{method:"DELETE"}); DEV_OPEN=null; $("#devEdit").innerHTML=""; refresh(); }catch(e){ toast(e.message); } };
   $("#e_save").onclick=async()=>{
+    if($("#e_mode").value==="force" && L.mode!=="force" && !confirm(FORCE_WARN+"\n\nWłączyć tryb „Wymuś” na urządzeniu "+(c.name||"")+"?")) return;
     const tools=c.tools||[];
     const ext=$("#e_ext").value.split("\n").map(l=>l.split("=")).filter(p=>p.length>=2&&p[1].trim()).map(p=>({name:p[0].trim(),url:p.slice(1).join("=").trim()}));
     const nc={ name:$("#e_name").value.trim(), dirs:{models:$("#e_dm").value,outputs:$("#e_do").value,downloads:$("#e_dd").value,cache:$("#e_dc").value},
@@ -1665,7 +1862,7 @@ function storNodeHTML(n){
   }
   if(!mv.running){
     const went=(mv.moved||[]).filter(f=>!f.error), stayed=(mv.moved||[]).filter(f=>f.error);
-    if(went.length) h+=`<div class="small" style="color:var(--ok);margin-top:4px">Przeniesiono: modele.</div>`;
+    went.forEach(f=>{ h+=`<div class="small" style="color:var(--ok);margin-top:4px">${f.note?"Folder zmieniony: "+esc(f.note)+".":`Przeniesiono: modele (${fmtB(f.bytes)}).`}</div>`; });
     stayed.forEach(f=>{ h+=`<div class="small" style="color:var(--warn);margin-top:4px;word-break:break-word">Modele zostały na miejscu: ${esc(f.error)}</div>`; });
   }
   if(x.error) h+=`<div class="small" style="color:var(--err);margin-top:4px;word-break:break-word">${esc(x.error)}</div>`;
@@ -2094,6 +2291,7 @@ function wizDraw(){
   if(s===2) body=`<h3>Ile zasobów oddać rojowi</h3>
     <label class="check"><input type="radio" name="lm" value="auto" ${c.limits.mode==="auto"?"checked":""}> <b>Automatycznie</b> (polecane) – mniej pracy przy słabej baterii, wysokiej temperaturze i gdy korzystasz z urządzenia</label>
     <label class="check"><input type="radio" name="lm" value="manual" ${c.limits.mode==="manual"?"checked":""}> Ręcznie – stałe wartości</label>
+    <label class="check"><input type="radio" name="lm" value="force" ${c.limits.mode==="force"?"checked":""}> ⚠ Wymuś – dokładnie ustawione wartości, bez ograniczeń <span class="small muted" style="display:block">⚠ Tryb „Wymuś”: rój bierze dokładnie ustawioną liczbę wątków (także więcej niż rdzeni; 0 – wszystkie rdzenie) i pełny limit RAM – również pamięć, której używają inne programy – i nie zmniejsza pracy przy obciążeniu, oszczędzaniu baterii ani chłodzeniu. Urządzenie może zwalniać, a w skrajnych przypadkach system operacyjny może siłowo zamknąć procesy (aplikację roju, silnik modeli albo inne programy). Ustawione progi baterii i temperatury nadal działają.</span></label>
     <div class="row"><div><label>Maks. RAM dla roju (%)</label><input id="w_ram" type="number" value="${c.limits.maxRamPercent}"></div><div><label>Wątki (0 = auto)</label><input id="w_thr" type="number" value="${c.limits.maxThreads||0}"></div></div>
     <div class="row"><div><label>Min. bateria bez ładowarki (%)</label><input id="w_bat" type="number" value="${c.limits.minBattery}"></div><div><label>Maks. temperatura (°C)</label><input id="w_temp" type="number" value="${c.limits.maxTempC}"></div></div>
     <label class="check"><input type="checkbox" id="w_chg" ${c.limits.requireCharging?"checked":""}> Pracuj tylko podczas ładowania</label>
@@ -2101,7 +2299,7 @@ function wizDraw(){
   if(s===3) body=`<h3>Silnik modeli językowych</h3>
     ${(W.det.hints||[]).map(h=>`<div class="banner warn" style="font-weight:500"><div class="dot"></div>${esc(h)}</div>`).join("")}
     <label>Ścieżka llama-server ${W.det.llamaServer==="@wbudowany"?"(@wbudowany = silnik dołączony do aplikacji)":W.det.llamaServer?"(wykryto)":""}</label><input id="w_ls" value="${esc(c.llama.serverPath||W.det.llamaServer||"")}">
-    <label>Kontekst (tokeny)</label><input id="w_ctx" type="number" value="${c.llama.ctxSize||4096}">
+    <label>Kontekst (tokeny)</label><input id="w_ctx" type="number" value="${c.llama.ctxSize||16384}">
     <label class="check"><input type="checkbox" id="w_share" ${c.llama.shareRam?"checked":""}> Udostępniaj RAM do dzielenia dużych modeli (rpc-server)</label>
     <label>Ścieżka rpc-server ${W.det.rpcServer==="@wbudowany"?"(wbudowany w aplikację)":W.det.rpcServer?"(wykryto)":""}</label><input id="w_rp" value="${esc(c.llama.rpcPath||W.det.rpcServer||"")}">
     <label>Zewnętrzne serwery (jeden na linię: nazwa = adres)</label><textarea id="w_ext">${esc(c.externals.map(x=>x.name+" = "+x.url).join("\n"))}</textarea>`;

@@ -13,6 +13,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -39,6 +40,7 @@ type movedFolder struct {
 	Name  string `json:"name"`
 	Bytes int64  `json:"bytes"`
 	Error string `json:"error,omitempty"`
+	Note  string `json:"note,omitempty"`
 }
 
 // modelsMove – stan przenosin (jak w studiu: running, folder, postęp, wynik).
@@ -253,6 +255,9 @@ func (a *App) runModelsMove(cur, target string) {
 	moveMu.Unlock()
 	err := a.moveModelsTo(cur, target)
 	res := movedFolder{Name: "Modele", Bytes: bytes}
+	if err == nil && bytes == 0 {
+		res.Note = "w poprzednim folderze nie było modeli – nowe będą zapisywane tutaj"
+	}
 	if err != nil {
 		res.Error = err.Error()
 	}
@@ -264,6 +269,28 @@ func (a *App) runModelsMove(cur, target string) {
 		a.event("ok", a.cfg.Snapshot().Name+": modele przeniesione do "+target)
 	} else {
 		logf("Modele zostały na miejscu: %v", err)
+	}
+}
+
+// Dziennik przenosin (przenosiny.json w danych aplikacji): ścieżki kopii w toku (.arriving) i starej
+// kopii do usunięcia (.leaving). Po przerwaniu (restart, aktualizacja, wyłączenie) porządek przy starcie
+// robi się według niego – folder modeli w konfiguracji może już wskazywać inne miejsce.
+type moveJournal struct {
+	Staged  string `json:"staged,omitempty"`
+	Leaving string `json:"leaving,omitempty"`
+}
+
+func journalPath(dataDir string) string { return filepath.Join(dataDir, "przenosiny.json") }
+
+func (a *App) journal(j moveJournal) {
+	p := journalPath(a.dataDir)
+	if j.Staged == "" && j.Leaving == "" {
+		os.Remove(p)
+		return
+	}
+	b, _ := json.Marshal(j)
+	if os.WriteFile(p+".tmp", b, 0o644) == nil {
+		os.Rename(p+".tmp", p)
 	}
 }
 
@@ -289,9 +316,11 @@ func (a *App) moveModelsTo(cur, target string) error {
 	}
 	staged := target + stagedSfx
 	os.RemoveAll(staged)
+	a.journal(moveJournal{Staged: staged})
 	var done int64
 	if err := copyVerified(cur, staged, &done); err != nil {
 		os.RemoveAll(staged)
+		a.journal(moveJournal{})
 		if moveCancel.Load() {
 			return fmt.Errorf("przerwano na twoje życzenie")
 		}
@@ -299,14 +328,19 @@ func (a *App) moveModelsTo(cur, target string) error {
 	}
 	if err := os.Rename(staged, target); err != nil {
 		os.RemoveAll(staged)
+		a.journal(moveJournal{})
 		return fmt.Errorf("nie można opublikować %s: %v", target, err)
 	}
-	a.cfg.Update(func(c *Config) { c.Dirs.Models = target })
 	aside := cur + leavingSfx
+	a.journal(moveJournal{Leaving: aside})
+	a.cfg.Update(func(c *Config) { c.Dirs.Models = target })
 	if err := os.Rename(cur, aside); err != nil {
+		a.journal(moveJournal{})
 		return fmt.Errorf("modele przeniesione, ale starej kopii w %s nie udało się usunąć – usuń ją sam", cur)
 	}
-	if err := os.RemoveAll(aside); err != nil {
+	err := os.RemoveAll(aside)
+	a.journal(moveJournal{})
+	if err != nil {
 		return fmt.Errorf("modele przeniesione, ale starej kopii w %s nie udało się usunąć – usuń ją sam", aside)
 	}
 	return nil
@@ -376,13 +410,28 @@ func copyVerified(src, dst string, done *int64) error {
 	})
 }
 
-// sweepModelsMove – przy starcie: porządek po przerwanych przenosinach (.leaving – stara kopia
-// folderu, który już się przeniósł; .arriving – niedokończona kopia, nigdy nieużywana).
-func sweepModelsMove(cfg Config) {
-	for _, p := range []string{filepath.Clean(cfg.Dirs.Models), filepath.Clean(defaultModelsDir())} {
-		os.RemoveAll(p + leavingSfx)
-		os.RemoveAll(p + stagedSfx)
+// sweepModelsMove – przy starcie: porządek po przerwanych przenosinach według dziennika
+// (.leaving – stara kopia folderu, który już się przeniósł; .arriving – niedokończona kopia,
+// nigdy nieużywana). Usuwa tylko ścieżki z tymi końcówkami i nigdy obecnego folderu modeli.
+func sweepModelsMove(cfg Config, dataDir string) {
+	cur := filepath.Clean(cfg.Dirs.Models)
+	paths := []string{cur + leavingSfx, cur + stagedSfx, filepath.Clean(defaultModelsDir()) + leavingSfx}
+	if b, err := os.ReadFile(journalPath(dataDir)); err == nil {
+		var j moveJournal
+		if json.Unmarshal(b, &j) == nil {
+			paths = append(paths, j.Staged, j.Leaving)
+		}
 	}
+	for _, p := range paths {
+		p = filepath.Clean(p)
+		if p != cur && (strings.HasSuffix(p, stagedSfx) || strings.HasSuffix(p, leavingSfx)) {
+			if _, err := os.Stat(p); err == nil {
+				logf("Usuwam pozostałość przerwanych przenosin modeli: %s", p)
+				os.RemoveAll(p)
+			}
+		}
+	}
+	os.Remove(journalPath(dataDir))
 }
 
 // ensureDirs – przy starcie: foldery modeli, wyników i pobranych są zawsze na miejscu (dotąd powstawały

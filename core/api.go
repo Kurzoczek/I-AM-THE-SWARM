@@ -188,8 +188,13 @@ func (a *App) leaderOnly(h http.HandlerFunc) http.HandlerFunc {
 
 // ---------- strona ----------
 
+// panelTabs – zakładki panelu mają własne adresy (/czat, /modele…): każdą można otworzyć w osobnej karcie.
+var panelTabs = map[string]bool{"pulpit": true, "czat": true, "zadania": true, "pliki": true, "modele": true, "narzedzia": true,
+	"uslugi": true, "urzadzenia": true, "siec": true, "api": true, "zdarzenia": true, "ustawienia": true, "pomoc": true,
+	"samouczki": true, "informacje": true}
+
 func (a *App) handleIndex(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/" && r.URL.Path != "/index.html" {
+	if r.URL.Path != "/" && r.URL.Path != "/index.html" && !panelTabs[strings.Trim(r.URL.Path, "/")] {
 		http.NotFound(w, r)
 		return
 	}
@@ -373,7 +378,7 @@ func (a *App) applySetup(q setupReq) {
 		}
 		c.Llama = q.Llama
 		if c.Llama.CtxSize == 0 {
-			c.Llama.CtxSize = 4096
+			c.Llama.CtxSize = defaultCtx()
 		}
 		if c.Llama.RPCPort == 0 {
 			c.Llama.RPCPort = 50052
@@ -519,6 +524,10 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 	}
 	if sub == "update" {
 		a.handleLocalUpdate(w, r)
+		return
+	}
+	if sub == "logs" {
+		a.handleLogs(w, r)
 		return
 	}
 	if sub == "manage" {
@@ -1143,10 +1152,15 @@ func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
 		flusher, _ = w.(http.Flusher)
 	}
+	var final *Job
 	chunk := func(delta map[string]any, finish any, runModel, node string) {
+		sw := map[string]any{"job": job.ID, "node": node}
+		if final != nil && final.Ctx > 0 {
+			sw["ctx"], sw["tokens"] = final.Ctx, final.Tokens // panel kompresuje rozmowę, zanim przestanie się mieścić
+		}
 		b, _ := json.Marshal(map[string]any{"id": cid, "object": "chat.completion.chunk", "created": created, "model": runModel,
 			"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}},
-			"swarm":   map[string]any{"job": job.ID, "node": node}})
+			"swarm":   sw})
 		fmt.Fprintf(w, "data: %s\n\n", b)
 		if flusher != nil {
 			flusher.Flush()
@@ -1181,6 +1195,7 @@ func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			switch j.Status {
 			case "done":
 				if stream {
+					final = &j
 					chunk(map[string]any{}, j.Finish, j.RunModel, nodeName)
 					fmt.Fprint(w, "data: [DONE]\n\n")
 					if flusher != nil {
@@ -1190,7 +1205,7 @@ func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 				}
 				writeJSON(w, 200, map[string]any{"id": cid, "object": "chat.completion", "created": created, "model": j.RunModel,
 					"choices": []any{map[string]any{"index": 0, "message": map[string]any{"role": "assistant", "content": j.Result}, "finish_reason": j.Finish}},
-					"swarm":   map[string]any{"job": job.ID, "node": nodeName, "history": j.History}})
+					"swarm":   map[string]any{"job": job.ID, "node": nodeName, "history": j.History, "ctx": j.Ctx, "tokens": j.Tokens}})
 				return
 			case "failed", "cancelled":
 				msg := j.Error

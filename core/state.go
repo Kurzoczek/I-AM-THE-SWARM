@@ -36,6 +36,8 @@ type Job struct {
 	Partial  string            `json:"partial,omitempty"`
 	Result   string            `json:"result,omitempty"`
 	Finish   string            `json:"finish,omitempty"`
+	Ctx      int               `json:"ctx,omitempty"`    // kontekst modelu, który odpowiadał (tokeny)
+	Tokens   int               `json:"tokens,omitempty"` // rozmowa razem z odpowiedzią (tokeny)
 	Error    string            `json:"error,omitempty"`
 	Log      string            `json:"log,omitempty"`
 	Progress float64           `json:"progress"`

@@ -61,7 +61,10 @@ const HELP = [
       "<b>👑 koordynator</b> – urządzenie, które rozdziela zadania; <b>rada</b> – urządzenia, które głosują przy wyborze nowego koordynatora.",
       "<b>pauza: …</b> – urządzenie chwilowo nie przyjmuje pracy (bateria, temperatura, wstrzymanie ręczne).",
       "<b>użycza RAM</b> – urządzenie udostępnia pamięć do dzielenia dużego modelu.",
+      "<b>Model</b> – wczytany model i jaki procent modelu trzyma urządzenie: 100% – cały model tutaj; przy modelu podzielonym między urządzenia – udział każdego z nich i urządzenie, które go prowadzi.",
+      "<b>RAM dla klastra</b> i <b>wątki dla klastra</b> – ile rój naprawdę dostaje. Gdy jest mniej, niż ustawiono, w nawiasie widać powód: w trybie automatycznym rój bierze tylko pamięć, której nie używają inne programy, a wątki zmniejsza przy oszczędzaniu baterii, chłodzeniu albo obciążeniu przez inne programy; liczba wątków nie przekroczy liczby rdzeni (wyjątek: tryb ⚠ Wymuś, oznaczony na karcie plakietką „wymuszone limity”).",
       "Kliknięcie karty urządzenia przenosi do jego ustawień."])}
+    <p class="small">Każda zakładka ma własny adres (np. <code>/czat</code>, <code>/modele</code>) – otworzysz ją w osobnej karcie albo oknie przeglądarki kliknięciem z Ctrl, środkowym przyciskiem myszy albo z menu „Otwórz w nowej karcie”.</p>
     ${hgo("pulpit", "Pulpit")}` },
 
   { id: "czat", t: "💬 Czat", b: () => `
@@ -72,6 +75,12 @@ const HELP = [
       "<b>✍️ Teksty</b> – pisanie, poprawianie, tłumaczenie i streszczanie tekstów.",
       "<b>🧩 Multimodalny</b> – pytania o obrazy, zrzuty ekranu i dokumenty (model z plikiem <i>mmproj</i>).",
       "<b>🖼 Obraz</b>, <b>🎬 Wideo</b>, <b>🎵 Muzyka</b> – zadanie dla narzędzia roju o tym przeznaczeniu. ⚠ przy trybie oznacza, że żadne urządzenie nie ma takiego narzędzia – dodasz je w zakładce " + hgo("narzedzia", "Narzędzia") + "."])}
+    <h4>Pamięć rozmowy i kompresja</h4>
+    ${hul([
+      "Model dostaje przy każdym pytaniu całą rozmowę – także błędy działania modelu i wyniki zadań narzędzi. Cała rozmowa zapisuje się w przeglądarce (bez limitu wiadomości); „Wyczyść” zaczyna od nowa.",
+      "Gdy rozmowa zajmuje ok. 70% kontekstu modelu (widać to pod odpowiedzią: „kontekst X% z N”) albo przestaje się mieścić, panel <b>kompresuje</b> starszą część: model pisze jej streszczenie, a cztery ostatnie wiadomości zostają w całości. Przycisk <b>🗜 Kompresuj</b> robi to na żądanie.",
+      "Skompresowane wiadomości nie znikają – są pod „🗜 Skompresowane wiadomości” do przeczytania, razem z wcześniejszymi streszczeniami.",
+      "Kontekst ustawiasz w ustawieniach urządzenia („Kontekst (tokeny)”, domyślnie 16 384, na telefonie 8 192). Rdzeń sam go zmniejsza, gdy model był uczony na krótszym albo gdy pamięć podręczna kontekstu nie zmieści się w RAM obok modelu."])}
     <h4>Załączniki</h4>
     ${hul([
       "📎 dołącza pliki; możesz też <b>wkleić</b> (Ctrl+V) obraz lub plik ze schowka albo przeciągnąć go na okno.",
@@ -170,9 +179,9 @@ const HELP = [
       "Kod zawiera klucz roju – nie pokazuj go obcym."])}
     <h4>Zarządzanie urządzeniem</h4>
     ${hul([
-      "<b>↻ Uruchom ponownie</b>, <b>⏸ Wstrzymaj pracę</b>, <b>⏹ Zamknij aplikację</b>, <b>📜 Dziennik</b>, <b>👑 Uczyń koordynatorem</b>, <b>⛓ Odłącz od roju</b> (z pytaniem: działaj dalej jako osobny rój albo zakończ).",
+      "<b>↻ Uruchom ponownie</b>, <b>⏸ Wstrzymaj pracę</b>, <b>⏹ Zamknij aplikację</b>, <b>📜 Dziennik</b> (aplikacja, silnik modeli, rpc-server i usługi; szukanie, kolorowanie błędów, pobranie całości – pliki w folderze danych aplikacji, podfolder <code>logi</code>, z datą przy każdym wierszu, 5 plików po 5 MB), <b>👑 Uczyń koordynatorem</b>, <b>⛓ Odłącz od roju</b> (z pytaniem: działaj dalej jako osobny rój albo zakończ).",
       "<b>Ogólne i foldery</b> – nazwa, foldery wyników, pobranych plików i pamięci podręcznej. Folder modeli zmienisz w " + hgo("ustawienia", "Ustawienia → Gdzie są przechowywane modele", "mdirBox") + " (przycisk <b>Przenieś…</b> prowadzi tam) – pobrane modele przenoszą się razem z nim, np. na większy dysk albo kartę pamięci.",
-      "<b>Zasoby i zachowanie</b> – tryb automatyczny (aplikacja sama dopasowuje się do baterii i temperatury) albo ręczne limity RAM, wątków, zadań naraz; rola w roju; co robić po połączeniu z Wi‑Fi (zapytaj o zgodę / dołącz sam / nie uruchamiaj).",
+      "<b>Zasoby i zachowanie</b> – tryb automatyczny (aplikacja sama dopasowuje się do baterii i temperatury) albo ręczne limity; ustawiona liczba wątków obowiązuje w obu trybach (w automatycznym rój zmniejsza ją przy baterii, temperaturze i obciążeniu), limit RAM w trybie automatycznym obejmuje tylko wolną pamięć. Tryb <b>⚠ Wymuś</b> bierze dokładnie ustawione wartości – wątki także ponad liczbę rdzeni, pełny limit RAM nawet kosztem innych programów, bez zmniejszania przy obciążeniu; urządzenie może wtedy zwalniać, a w skrajnych przypadkach system może siłowo zamknąć procesy (progi baterii i temperatury działają dalej); zadania naraz; rola w roju; co robić po połączeniu z Wi‑Fi (zapytaj o zgodę / dołącz sam / nie uruchamiaj).",
       "<b>Silnik LLM</b> – ścieżka llama-server (puste = wbudowany), kontekst, dodatkowe argumenty, trzymanie modelu w pamięci.",
       "<b>Dzielenie dużych modeli</b> – udostępnianie RAM innym (rpc-server).",
       "<b>Zewnętrzne serwery</b> – Ollama, LM Studio i inne serwery zgodne z OpenAI jako dodatkowe źródła modeli.",

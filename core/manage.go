@@ -33,6 +33,7 @@ var ring = &logRing{}
 
 func (l *logRing) Write(b []byte) (int, error) {
 	os.Stderr.Write(b)
+	appLog.write(string(b))
 	l.mu.Lock()
 	for _, s := range strings.Split(strings.TrimRight(string(b), "\n"), "\n") {
 		l.lines = append(l.lines, s)

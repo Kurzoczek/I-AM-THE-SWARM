@@ -55,7 +55,10 @@ type Backend struct {
 	externals []ModelInfo
 	scannedAt time.Time
 
+	ctx        int    // kontekst (tokeny), z jakim działa wczytany model
+	ramBudget  uint64 // pamięć dostępna dla roju (ustawia agent)
 	rpcProc    *os.Process
+	rpcFailAt  time.Time // ostatnie nieoczekiwane zakończenie – ponowne uruchomienie po przerwie
 	rpcThreads int
 	rpcDone    chan struct{}
 }
@@ -244,8 +247,15 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 	}
 	b.stopLocked()
 	port := freePort()
+	ctxSize, ctxNote := b.pickCtx(m, cfg.Llama.CtxSize, len(rpc))
+	if ctxNote != "" {
+		logf("%s: %s", model, ctxNote)
+		if status != nil {
+			status(ctxNote)
+		}
+	}
 	args := []string{"-m", m.path, "--host", "127.0.0.1", "--port", fmt.Sprint(port),
-		"-t", fmt.Sprint(maxInt(1, threads)), "-c", fmt.Sprint(cfg.Llama.CtxSize)}
+		"-t", fmt.Sprint(maxInt(1, threads)), "-c", fmt.Sprint(ctxSize)}
 	if m.mmproj != "" {
 		args = append(args, "--mmproj", m.mmproj) // obrazy w czacie (model multimodalny)
 	}
@@ -282,6 +292,7 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 	}
 	exited := make(chan struct{})
 	b.proc, b.exited, b.port, b.model, b.rpcKey, b.threads, b.ready, b.lastUse = cmd.Process, exited, port, model, rpcKey, threads, false, time.Now()
+	b.ctx = ctxSize
 	b.mu.Unlock()
 	go func() {
 		cmd.Wait()
@@ -359,7 +370,100 @@ func (b *Backend) IdleCheck(busy bool) {
 	}
 }
 
+// pickCtx – kontekst dla modelu: ustawiony w urządzeniu, ale nie większy niż ten, na którym model
+// uczono, i taki, żeby pamięć podręczna kontekstu (KV cache) zmieściła się obok modelu w RAM.
+func (b *Backend) pickCtx(m ModelInfo, want, rpcParts int) (int, string) {
+	if want <= 0 {
+		want = defaultCtx()
+	}
+	g, err := readGGUF(m.path)
+	if err != nil {
+		return want, ""
+	}
+	asked := want
+	if g.CtxTrain > 0 && want > g.CtxTrain {
+		want = g.CtxTrain
+	}
+	per := g.kvPerToken()
+	if per > 0 && b.ramBudget > 0 {
+		modelHere := m.Size / int64(rpcParts+1) // przy podziale większość modelu leży na innych urządzeniach
+		free := int64(b.ramBudget) - modelHere - 512<<20
+		for want > 2048 && per*int64(want) > free {
+			want /= 2
+		}
+	}
+	if want < asked {
+		return want, fmt.Sprintf("kontekst %d tokenów (ustawiono %d – tyle mieści model i wolna pamięć)", want, asked)
+	}
+	return want, ""
+}
+
+func (b *Backend) SetRAMBudget(v uint64) {
+	b.mu.Lock()
+	b.ramBudget = v
+	b.mu.Unlock()
+}
+
+// UsedWithin – czy wczytany model odpowiadał w ostatnim czasie d.
+func (b *Backend) UsedWithin(d time.Duration) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.proc != nil && time.Since(b.lastUse) < d
+}
+
+// Ctx – kontekst wczytanego modelu (0 – brak modelu).
+func (b *Backend) Ctx() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.proc == nil {
+		return 0
+	}
+	return b.ctx
+}
+
 // ---------- rpc-server (udostępnianie RAM) ----------
+
+// RPCInUse – rpc-servery innych urządzeń, w których leży część wczytanego tu modelu.
+func (b *Backend) RPCInUse() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.proc == nil {
+		return nil
+	}
+	eps := strings.Split(b.rpcKey, "|")[0]
+	if eps == "" {
+		return nil
+	}
+	return strings.Split(eps, ",")
+}
+
+// RPCShares – udziały urządzeń z RPCInUse w modelu (--tensor-split); nil – podział wg pamięci urządzeń.
+func (b *Backend) RPCShares() []float64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.proc == nil {
+		return nil
+	}
+	i := strings.Index(b.rpcKey, "|ts=")
+	if i < 0 {
+		return nil
+	}
+	var out []float64
+	sum := 0.0
+	for _, f := range strings.Split(strings.Split(b.rpcKey[i+4:], "|")[0], ",") {
+		var v float64
+		fmt.Sscanf(f, "%g", &v)
+		out = append(out, v)
+		sum += v
+	}
+	if sum <= 0 {
+		return nil
+	}
+	for k := range out {
+		out[k] /= sum
+	}
+	return out
+}
 
 func (b *Backend) RPCRunning() bool {
 	b.mu.Lock()
@@ -379,11 +483,13 @@ func (b *Backend) EnsureRPC(enabled bool) {
 		bind = "127.0.0.1"
 	}
 	if b.rpcProc != nil && (!want || b.rpcBind != bind) {
-		b.rpcProc.Kill()
+		p := b.rpcProc
 		b.rpcProc = nil
+		p.Kill()
+		logf("rpc-server zatrzymany (%s)", map[bool]string{true: "zmiana szyfrowania", false: "urządzenie nie udostępnia teraz pamięci"}[want])
 	}
 	ensureRPCTunnelServer(want && bind == "127.0.0.1", cfg.Llama.RPCPort)
-	if !want || b.rpcProc != nil {
+	if !want || b.rpcProc != nil || time.Since(b.rpcFailAt) < 30*time.Second {
 		return
 	}
 	b.rpcBind = bind
@@ -398,6 +504,11 @@ func (b *Backend) EnsureRPC(enabled bool) {
 	cacheDir := filepath.Join(cfg.Dirs.Cache, "rpc")
 	os.MkdirAll(cacheDir, 0o755)
 	cmd.Env = append(withLibDir(os.Environ(), rp), "LLAMA_CACHE="+cacheDir)
+	logPath := filepath.Join(cfg.Dirs.Cache, "rpc-server.log")
+	if lf, err := os.Create(logPath); err == nil {
+		cmd.Stdout, cmd.Stderr = lf, lf
+		defer lf.Close() // proces ma własną kopię uchwytu
+	}
 	detach(cmd)
 	hideWindow(cmd)
 	if err := cmd.Start(); err != nil {
@@ -406,12 +517,16 @@ func (b *Backend) EnsureRPC(enabled bool) {
 	}
 	b.rpcProc = cmd.Process
 	go func() {
-		cmd.Wait()
+		err := cmd.Wait()
 		b.mu.Lock()
-		if b.rpcProc == cmd.Process {
-			b.rpcProc = nil
+		unexpected := b.rpcProc == cmd.Process // nie zatrzymaliśmy go sami
+		if unexpected {
+			b.rpcProc, b.rpcFailAt = nil, time.Now()
 		}
 		b.mu.Unlock()
+		if unexpected {
+			logf("rpc-server zakończył się nieoczekiwanie (%v): %s", err, strings.ReplaceAll(fileTail(logPath, 3), "\n", " | "))
+		}
 	}()
 	logf("rpc-server uruchomiony na porcie %d (udostępnianie RAM)", cfg.Llama.RPCPort)
 }
@@ -425,10 +540,25 @@ type chatChunk struct {
 		} `json:"delta"`
 		FinishReason *string `json:"finish_reason"`
 	} `json:"choices"`
+	Usage *struct {
+		PromptTokens     int `json:"prompt_tokens"`
+		CompletionTokens int `json:"completion_tokens"`
+	} `json:"usage"`
+	Timings *struct {
+		PromptN    int `json:"prompt_n"`
+		CacheN     int `json:"cache_n"`
+		PredictedN int `json:"predicted_n"`
+	} `json:"timings"`
+}
+
+// chatUsage – ile tokenów zajęła rozmowa (zapytanie + odpowiedź) – panel kompresuje rozmowę,
+// zanim przestanie się mieścić w kontekście.
+type chatUsage struct {
+	Prompt, Completion int
 }
 
 // streamChat – wysyła zapytanie do silnika i przekazuje kolejne fragmenty tekstu.
-func streamChat(ctx context.Context, baseURL, key string, body map[string]any, onText func(string)) (string, error) {
+func streamChat(ctx context.Context, baseURL, key string, body map[string]any, onText func(string), usage *chatUsage) (string, error) {
 	body["stream"] = true
 	b, _ := json.Marshal(body)
 	req, _ := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(baseURL, "/")+"/v1/chat/completions", strings.NewReader(string(b)))
@@ -472,6 +602,13 @@ func streamChat(ctx context.Context, baseURL, key string, body map[string]any, o
 				}
 				if ch.Choices[0].FinishReason != nil && *ch.Choices[0].FinishReason != "" {
 					finish = *ch.Choices[0].FinishReason
+				}
+			}
+			if usage != nil && json.Unmarshal([]byte(data), &ch) == nil {
+				if ch.Usage != nil && ch.Usage.PromptTokens > 0 {
+					usage.Prompt, usage.Completion = ch.Usage.PromptTokens, ch.Usage.CompletionTokens
+				} else if ch.Timings != nil && ch.Timings.PromptN+ch.Timings.CacheN > 0 {
+					usage.Prompt, usage.Completion = ch.Timings.PromptN+ch.Timings.CacheN, ch.Timings.PredictedN
 				}
 			}
 		}
@@ -532,14 +669,37 @@ func fileExists(p string) bool {
 	return err == nil && !st.IsDir()
 }
 
+// requestError – silnik odrzucił samo zapytanie (np. za długa rozmowa, obraz dla modelu bez mmproj):
+// ponowienie na tym samym modelu nic nie da, więc zadanie kończy się od razu z czytelnym błędem.
+type requestError struct{ error }
+
+func (e requestError) Unwrap() error { return e.error }
+
 // engineError – czytelny komunikat zamiast surowej odpowiedzi llama-server.
 func engineError(code int, body string) error {
+	err := engineErrorText(code, body)
+	if code >= 400 && code < 500 {
+		return requestError{err}
+	}
+	return err
+}
+
+func engineErrorText(code int, body string) error {
 	low := strings.ToLower(body)
 	switch {
 	case strings.Contains(low, "image input is not supported") || strings.Contains(low, "mmproj"):
 		return fmt.Errorf("ten model nie rozumie obrazów (brak pliku mmproj). Wybierz w czacie „🧠 rój dobiera model(e)” albo pobierz model multimodalny razem z plikiem mmproj: Modele → Modele multimodalne")
 	case strings.Contains(low, "exceeds the available context") || strings.Contains(low, "context size"):
-		return fmt.Errorf("rozmowa jest za długa dla tego modelu (kontekst). Wyczyść rozmowę albo zwiększ „Kontekst (tokeny)” w ustawieniach urządzenia")
+		var e struct {
+			Error struct {
+				NCtx int `json:"n_ctx"`
+			} `json:"error"`
+		}
+		json.Unmarshal([]byte(body), &e)
+		if e.Error.NCtx > 0 {
+			return fmt.Errorf("rozmowa jest za długa dla tego modelu (kontekst: %d tokenów). Panel skompresuje starszą część rozmowy; możesz też zwiększyć „Kontekst (tokeny)” w ustawieniach urządzenia", e.Error.NCtx)
+		}
+		return fmt.Errorf("rozmowa jest za długa dla tego modelu (kontekst). Panel skompresuje starszą część rozmowy; możesz też zwiększyć „Kontekst (tokeny)” w ustawieniach urządzenia")
 	case strings.Contains(low, "audio input is not supported"):
 		return fmt.Errorf("ten model nie rozumie dźwięku – wybierz model audio z plikiem mmproj (Modele → Modele multimodalne → audio)")
 	}

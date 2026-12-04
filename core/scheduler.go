@@ -797,6 +797,7 @@ func (s *Scheduler) onDone(d doneReq) (int, uint64) {
 			return
 		}
 		j.Status, j.Result, j.Finish, j.Finished, j.Progress = "done", d.Result, d.Finish, time.Now(), 100
+		j.Ctx, j.Tokens = d.Ctx, d.Tokens
 		if j.Kind == "chat" {
 			j.Partial = ""
 		}

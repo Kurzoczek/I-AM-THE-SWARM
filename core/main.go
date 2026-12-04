@@ -40,6 +40,7 @@ func main() {
 	setupResolver() // Android: DNS z sieci telefonu (bez /etc/resolv.conf)
 	useBundledLlama()
 
+	openFileLog(*dataDir)
 	cfg, err := loadConfig(*dataDir)
 	if err != nil {
 		log.Fatalf("Błąd konfiguracji: %v", err)
@@ -60,7 +61,7 @@ func main() {
 		os.Exit(runWakeCLI(cfg.Snapshot(), *dataDir, *wakeTimeout))
 	}
 	snap := cfg.Snapshot()
-	sweepModelsMove(snap)
+	sweepModelsMove(snap, *dataDir)
 	ensureDirs(snap)
 	ip := snap.Advertise
 	if ip == "" {
