@@ -36,7 +36,7 @@ cmake -S "$WORK/src" -B "$WORK/build-$ABI" \
   -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF \
   -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF
 # nazwa celu rpc-servera bywała różna w kolejnych wersjach llama.cpp (rpc-server, ggml-rpc-server)
-RPC_T=$(grep -ohP 'set\(TARGET \K[A-Za-z0-9_-]*rpc-server' "$WORK/src/tools/rpc/CMakeLists.txt" "$WORK/src/examples/rpc/CMakeLists.txt" 2>/dev/null | head -1)
+RPC_T=$(grep -ohP 'set\(TARGET \K[A-Za-z0-9_-]*rpc-server' "$WORK/src/tools/rpc/CMakeLists.txt" "$WORK/src/examples/rpc/CMakeLists.txt" 2>/dev/null | head -1 || true)
 RPC_T=${RPC_T:-rpc-server}
 cmake --build "$WORK/build-$ABI" --config Release -j"$(nproc 2>/dev/null || echo 4)" --target llama-server "$RPC_T"
 cp "$WORK/build-$ABI/bin/llama-server" "$OUT/libllama_server.so"
