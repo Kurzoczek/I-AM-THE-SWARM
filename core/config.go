@@ -19,6 +19,7 @@ type Limits struct {
 	MaxTempC         int    `json:"maxTempC"`         // powyżej – pauza
 	AllowCoordinator bool   `json:"allowCoordinator"` // może zostać koordynatorem (wyliczane z Role)
 	Role             string `json:"role"`             // auto | agent (tylko element) | prefer (preferuj jako koordynatora)
+	NoSwap           bool   `json:"noSwap,omitempty"` // nie korzystaj ze swapu, gdy brakuje RAM (domyślnie korzysta)
 }
 
 type Dirs struct {

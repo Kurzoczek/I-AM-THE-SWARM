@@ -32,3 +32,16 @@ func processAlive(pid int) bool {
 }
 
 func procIs(pid int, exe string) bool { return true }
+
+// killedBySystem – proces zakończony z powodu braku pamięci (STATUS_NO_MEMORY, przekroczony limit pamięci).
+func killedBySystem(err error) bool {
+	ee, ok := err.(*exec.ExitError)
+	if !ok {
+		return false
+	}
+	switch uint32(ee.ExitCode()) {
+	case 0xC0000017, 0xC000012D, 0xC000009A:
+		return true
+	}
+	return false
+}

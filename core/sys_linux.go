@@ -151,3 +151,25 @@ func sysDiskTotal(path string) uint64 {
 	}
 	return st.Blocks * uint64(st.Bsize)
 }
+
+// sysSwap – wolny i całkowity swap (Linux, Android: także zram).
+func sysSwap() (free, total uint64) {
+	b, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return 0, 0
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		f := strings.Fields(l)
+		if len(f) < 2 {
+			continue
+		}
+		v, _ := strconv.ParseUint(f[1], 10, 64)
+		switch f[0] {
+		case "SwapTotal:":
+			total = v * 1024
+		case "SwapFree:":
+			free = v * 1024
+		}
+	}
+	return
+}

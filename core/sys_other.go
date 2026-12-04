@@ -64,3 +64,32 @@ func sysDiskTotal(path string) uint64 {
 	}
 	return uint64(st.Blocks) * uint64(st.Bsize)
 }
+
+// sysSwap – macOS: sysctl vm.swapusage („total = 2048.00M  used = 1024.00M  free = 1024.00M”).
+func sysSwap() (free, total uint64) {
+	out, err := exec.Command("sysctl", "-n", "vm.swapusage").Output()
+	if err != nil {
+		return 0, 0
+	}
+	f := strings.Fields(string(out))
+	val := func(key string) uint64 {
+		for i := 0; i+2 < len(f); i++ {
+			if f[i] == key && f[i+1] == "=" {
+				s := f[i+2]
+				mul := float64(1)
+				switch {
+				case strings.HasSuffix(s, "G"):
+					mul = 1 << 30
+				case strings.HasSuffix(s, "M"):
+					mul = 1 << 20
+				case strings.HasSuffix(s, "K"):
+					mul = 1 << 10
+				}
+				v, _ := strconv.ParseFloat(strings.TrimRight(s, "GMK"), 64)
+				return uint64(v * mul)
+			}
+		}
+		return 0
+	}
+	return val("free"), val("total")
+}

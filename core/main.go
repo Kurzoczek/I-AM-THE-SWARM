@@ -45,6 +45,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("Błąd konfiguracji: %v", err)
 	}
+	loadForce(*dataDir)
+	forceMode = func() (bool, string) { L := cfg.Snapshot().Limits; return L.Mode == "force", forceSig(L) }
+	killedBefore := !*wake && startAliveMark(*dataDir)
 	addToolPaths(cfg.Snapshot()) // programy zainstalowane przez rój (Narzędzia → Programy)
 	cfg.Update(func(c *Config) {
 		if *port > 0 {
@@ -73,6 +76,10 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	app := &App{cfg: cfg, dataDir: *dataDir, self: self, ctx: ctx, started: time.Now()}
 	app.cl = newCluster(cfg, *dataDir, self)
+	forceEvent = app.event
+	if killedBefore { // poprzednia aplikacja została siłowo zamknięta (np. brak pamięci)
+		go func() { time.Sleep(10 * time.Second); forceKilled("aplikację roju") }()
+	}
 	app.ag = newAgent(cfg, app.cl, self)
 	app.sch = newScheduler(app.cl)
 	app.disc = newDiscovery(app)
@@ -132,6 +139,7 @@ func main() {
 	sctx, c2 := context.WithTimeout(context.Background(), 3*time.Second)
 	defer c2()
 	srv.Shutdown(sctx)
+	markCleanExit()
 }
 
 func (a *App) startServices() {

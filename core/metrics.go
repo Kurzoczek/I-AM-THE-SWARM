@@ -18,6 +18,8 @@ type Metrics struct {
 	Cores        int               `json:"cores"`
 	RAMTotal     uint64            `json:"ramTotal"`
 	RAMAvail     uint64            `json:"ramAvail"`
+	SwapFree     uint64            `json:"swapFree"`
+	SwapTotal    uint64            `json:"swapTotal"`
 	CPUPercent   float64           `json:"cpuPercent"` // -1 = nieznane
 	Battery      int               `json:"battery"`    // -1 = brak baterii
 	Charging     bool              `json:"charging"`
@@ -56,6 +58,7 @@ func (m *metricsCollector) Collect(dirs Dirs) Metrics {
 	defer m.mu.Unlock()
 	out := Metrics{Platform: platformName(), Arch: runtime.GOARCH, Cores: runtime.NumCPU(), CPUPercent: -1, Battery: -1, TempC: -1, WifiSignal: -1}
 	out.RAMTotal, out.RAMAvail = sysMemory()
+	out.SwapFree, out.SwapTotal = sysSwap()
 	if s, ok := sysCPUSample(); ok {
 		if m.cpuPrev.total > 0 && s.total > m.cpuPrev.total {
 			dt := float64(s.total - m.cpuPrev.total)

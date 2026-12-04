@@ -600,6 +600,7 @@ func (u *updater) install(a *App) {
 		time.Sleep(500 * time.Millisecond)
 		// cała aplikacja jest wymieniana (APK / folder Windows) – silnik nie może działać z plików, które znikną
 		a.shutdownAll()
+		markCleanExit()
 		os.Exit(exitUpdate)
 	default: // sam plik wykonywalny
 		exe, err := os.Executable()

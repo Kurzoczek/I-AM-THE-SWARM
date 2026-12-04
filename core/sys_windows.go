@@ -123,3 +123,19 @@ func sysDiskTotal(path string) uint64 {
 	}
 	return total
 }
+
+// sysSwap – plik stronicowania: wolne i całkowite miejsce ponad pamięć fizyczną.
+func sysSwap() (free, total uint64) {
+	var m memoryStatusEx
+	m.Length = uint32(unsafe.Sizeof(m))
+	if r, _, _ := procGlobalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&m))); r == 0 {
+		return 0, 0
+	}
+	if m.TotalPageFile > m.TotalPhys {
+		total = m.TotalPageFile - m.TotalPhys
+	}
+	if m.AvailPageFile > m.AvailPhys {
+		free = m.AvailPageFile - m.AvailPhys
+	}
+	return
+}

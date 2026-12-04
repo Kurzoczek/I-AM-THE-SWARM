@@ -96,6 +96,7 @@ func (a *App) handleManage(w http.ResponseWriter, r *http.Request) {
 				a.restartKeep(code, true, "keep") // model w pamięci i usługi działają dalej
 			}
 			a.shutdownAll()
+			markCleanExit()
 			os.Exit(code)
 		}()
 	case "restart-services":

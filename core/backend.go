@@ -295,13 +295,17 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 	b.ctx = ctxSize
 	b.mu.Unlock()
 	go func() {
-		cmd.Wait()
+		err := cmd.Wait()
 		close(exited)
 		b.mu.Lock()
-		if b.proc == cmd.Process {
+		unexpected := b.proc == cmd.Process // nie zatrzymaliśmy go sami
+		if unexpected {
 			b.proc, b.ready = nil, false
 		}
 		b.mu.Unlock()
+		if unexpected && killedBySystem(err) {
+			forceKilled("silnik modeli (llama-server, " + model + ")")
+		}
 	}()
 	if status != nil {
 		status(fmt.Sprintf("Ładowanie modelu %s (%s, %d wątków)…", model, humanBytes(uint64(m.Size)), threads))
@@ -526,6 +530,9 @@ func (b *Backend) EnsureRPC(enabled bool) {
 		b.mu.Unlock()
 		if unexpected {
 			logf("rpc-server zakończył się nieoczekiwanie (%v): %s", err, strings.ReplaceAll(fileTail(logPath, 3), "\n", " | "))
+			if killedBySystem(err) {
+				forceKilled("rpc-server (udostępnianie pamięci)")
+			}
 		}
 	}()
 	logf("rpc-server uruchomiony na porcie %d (udostępnianie RAM)", cfg.Llama.RPCPort)

@@ -45,7 +45,9 @@ type Report struct {
 	RAMBudget   uint64               `json:"ramBudget"`
 	RAMLimit    uint64               `json:"ramLimit,omitempty"`
 	RAMNote     string               `json:"ramNote,omitempty"`
-	RPCSplit    []float64            `json:"rpcSplit,omitempty"` // udziały urządzeń z RPCUse w wczytanym modelu
+	SwapBudget  uint64               `json:"swapBudget,omitempty"` // swap, z którego rój skorzysta, gdy zabraknie RAM
+	ForceStep   int                  `json:"forceStep,omitempty"`  // tryb Wymuś: o ile kroków złagodzony
+	RPCSplit    []float64            `json:"rpcSplit,omitempty"`   // udziały urządzeń z RPCUse w wczytanym modelu
 	Slots       int                  `json:"slots"`
 	Running     []string             `json:"running"`
 	Models      []ModelInfo          `json:"models"`
@@ -167,14 +169,17 @@ func (a *Agent) adapt() {
 		threads = maxInt(1, cores/2) // zwykle połowa to szybkie rdzenie
 	}
 	fixed := L.Mode == "manual" || L.Mode == "force" // stałe wartości, bez dopasowywania do baterii i obciążenia
-	switch {
-	case L.Mode == "force": // Wymuś: dokładnie ustawiona liczba (także więcej niż rdzeni), 0 – wszystkie rdzenie
-		threads = cores
-		if L.MaxThreads > 0 {
-			threads = L.MaxThreads
-		}
-	case L.MaxThreads > 0: // ustawione w panelu – w trybie automatycznym i ręcznym, najwyżej tyle, ile rdzeni
+	if L.MaxThreads > 0 {                            // ustawione w panelu – w trybie automatycznym i ręcznym, najwyżej tyle, ile rdzeni
 		threads = minInt(L.MaxThreads, cores)
+	}
+	autoThreads := threads
+	step := forceStep(L)
+	if L.Mode == "force" { // Wymuś: dokładnie ustawiona liczba (także więcej niż rdzeni), 0 – wszystkie rdzenie
+		want := cores
+		if L.MaxThreads > 0 {
+			want = L.MaxThreads
+		}
+		threads = maxInt(autoThreads, want-step) // po siłowym zamknięciu procesu – o krok lżej
 	}
 	threads = maxInt(1, threads)
 	pct := L.MaxRAMPercent
@@ -191,9 +196,25 @@ func (a *Agent) adapt() {
 	}
 	limit := budget
 	ramNote := ""
-	if avail := m.RAMAvail + held; !fixed && avail < budget {
-		budget = avail // tryb automatyczny: nie więcej, niż jest teraz wolne (resztę zajmują inne programy)
+	autoBudget := budget
+	if avail := m.RAMAvail + held; avail < budget {
+		autoBudget = avail
+	}
+	if !fixed && autoBudget < budget {
+		budget = autoBudget // tryb automatyczny: nie więcej, niż jest teraz wolne (resztę zajmują inne programy)
 		ramNote = "ograniczone wolną pamięcią"
+	}
+	if L.Mode == "force" && step > 0 {
+		cut := uint64(step) << 30
+		if budget > autoBudget+cut {
+			budget -= cut
+		} else {
+			budget = autoBudget
+		}
+		ramNote = fmt.Sprintf("tryb Wymuś złagodzony po siłowym zamknięciu procesu (krok %d)", step)
+		forceAtFloor = budget <= autoBudget && threads <= autoThreads
+	} else {
+		forceAtFloor = false
 	}
 	accepting, reason := true, ""
 	onBattery := m.Battery >= 0 && !m.Charging
@@ -246,6 +267,14 @@ func (a *Agent) adapt() {
 	// rpc-server zatrzymany w chwili, gdy inne urządzenie trzyma w nim część modelu, wywraca tamten
 	// silnik (llama-server: ggml_backend_rpc_buffer_set_tensor) – zostaje, dopóki model go używa
 	a.be.EnsureRPC(cfg.SetupDone && (accepting || a.rpcNeeded(cfg)))
+}
+
+// swapBudget – wolny swap (z zapasem 20%), gdy urządzenie pozwala z niego korzystać.
+func swapBudget(L Limits, m Metrics) uint64 {
+	if L.NoSwap {
+		return 0
+	}
+	return m.SwapFree / 5 * 4
 }
 
 func (a *Agent) rpcEndpoint(cfg Config) string {
@@ -331,6 +360,7 @@ func (a *Agent) buildReport() *Report {
 	a.mu.Lock()
 	r := &Report{ID: a.self.ID, Name: cfg.Name, HTTP: selfHTTP(), MAC: localMAC(), AppVersion: appVersion, Metrics: a.lastM,
 		Accepting: a.accepting, Reason: a.reason, Threads: a.threads, RAMBudget: a.ramBudget, RAMLimit: a.ramLimit, RAMNote: a.ramNote,
+		ForceStep: forceStep(cfg.Limits), SwapBudget: swapBudget(cfg.Limits, a.lastM),
 		Slots: maxInt(1, cfg.Limits.Slots), RTT: map[string]float64{}, Limits: cfg.Limits, Dirs: cfg.Dirs, Bench: cfg.Bench}
 	for id := range a.active {
 		r.Running = append(r.Running, id)
@@ -759,6 +789,9 @@ loop:
 		return
 	}
 	if err != nil {
+		if tctx.Err() == nil && killedBySystem(err) {
+			forceKilled("narzędzie „" + tool.Title + "”")
+		}
 		retry := tctx.Err() == nil // przekroczenie czasu = bez ponawiania
 		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: "program zakończył się błędem: " + err.Error(), Log: lg, Retry: retry})
 		return

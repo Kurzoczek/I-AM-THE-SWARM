@@ -247,6 +247,7 @@ func (a *App) restartKeep(code int, keepModels bool, services string) {
 	}
 	a.writeProcs(pf)
 	ensureRPCTunnelServer(false, 0)
+	markCleanExit()
 	os.Exit(code)
 }
 

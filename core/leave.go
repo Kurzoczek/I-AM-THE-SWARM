@@ -92,6 +92,7 @@ func (a *App) handleLeave(w http.ResponseWriter, r *http.Request) {
 			os.WriteFile(bootstrapMarker(a.dataDir), []byte(time.Now().Format(time.RFC3339)), 0o644)
 			os.WriteFile(skipGateMarker(a.dataDir), []byte("leave"), 0o644)
 			logf("Odłączono – start jako osobny rój")
+			markCleanExit()
 			os.Exit(exitRestart)
 		}
 		a.cfg.Update(func(c *Config) {
@@ -100,6 +101,7 @@ func (a *App) handleLeave(w http.ResponseWriter, r *http.Request) {
 			c.SetupDone = false
 		})
 		logf("Odłączono od roju – zamykanie aplikacji")
+		markCleanExit()
 		os.Exit(exitQuit)
 	}()
 }

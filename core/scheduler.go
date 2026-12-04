@@ -210,6 +210,19 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 		if best != "" {
 			return pickResult{node: best}, ""
 		}
+		// za mało RAM – urządzenie, na którym narzędzie zmieści się razem ze swapem (wolniej)
+		for _, c := range cands {
+			for _, t := range c.r.Tools {
+				if t.Name == j.Tool && t.Missing == "" && t.MinRAMMB > 0 && (c.r.RAMBudget+c.r.SwapBudget)>>20 >= uint64(t.MinRAMMB) {
+					if sc := nodeScore(c.r, false, busyCount(st, c.id)); sc > bs {
+						best, bs = c.id, sc
+					}
+				}
+			}
+		}
+		if best != "" {
+			return pickResult{node: best, note: "za mało RAM – korzysta ze swapu (wolniej)"}, ""
+		}
 		if !degradeOK {
 			if missing != "" {
 				return pickResult{}, "brakuje programu " + missing + " na urządzeniach z tym narzędziem – zainstaluj go w Narzędzia → Programy; zadanie poczeka"
@@ -299,9 +312,15 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 		if purpose == "vision" && !anyMatch {
 			return pickResult{}, "żaden model w roju nie rozumie obrazów – pobierz model multimodalny razem z plikiem mmproj (Modele → Modele multimodalne)"
 		}
+		withSwap := false // gdy żaden model nie mieści się w RAM – drugi przebieg ze swapem (najmniejszy model pierwszy)
+	collect:
 		for _, c := range cands {
 			for _, m := range c.r.Models {
-				fits := m.Source != "local" || uint64(float64(m.Size)*1.15)+256<<20 <= c.r.RAMBudget
+				room := c.r.RAMBudget
+				if withSwap {
+					room += c.r.SwapBudget
+				}
+				fits := m.Source != "local" || uint64(float64(m.Size)*1.15)+256<<20 <= room
 				if !fits {
 					continue
 				}
@@ -320,9 +339,16 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 		for _, v := range seen {
 			all = append(all, v)
 		}
+		if len(all) == 0 && !withSwap {
+			withSwap = true
+			goto collect
+		}
 		sort.Slice(all, func(a, b int) bool {
 			if all[a].loaded != all[b].loaded {
 				return all[a].loaded
+			}
+			if withSwap {
+				return all[a].size < all[b].size
 			}
 			return all[a].size > all[b].size
 		})
@@ -409,6 +435,26 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 				n2 += fmt.Sprintf("model podzielony na %d urządzenia", len(chosen)+1)
 				return pickResult{node: headForShard.id, model: model, rpc: chosen, note: n2}, ""
 			}
+		}
+		// za mało RAM nawet po podzieleniu – urządzenie, na którym model zmieści się razem ze swapem
+		// (model jest czytany z pliku – mmap – więc system dociąga jego części z dysku; wolniej)
+		swapBest, swapScore := "", -1.0
+		for _, c := range cands {
+			for _, m := range c.r.Models {
+				if m.Name == model && m.Source == "local" && c.r.SwapBudget > 0 &&
+					uint64(float64(m.Size)*1.15)+256<<20 <= c.r.RAMBudget+c.r.SwapBudget {
+					if sc := nodeScore(c.r, false, busyCount(st, c.id)) + float64(c.r.RAMBudget>>30); sc > swapScore {
+						swapBest, swapScore = c.id, sc
+					}
+				}
+			}
+		}
+		if swapBest != "" {
+			n2 := note
+			if n2 != "" {
+				n2 += "; "
+			}
+			return pickResult{node: swapBest, model: model, note: n2 + "za mało RAM – model korzysta ze swapu (wolniej)"}, ""
 		}
 	}
 	if want != "" && want != "auto" {
