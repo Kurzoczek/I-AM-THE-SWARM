@@ -250,7 +250,7 @@ const LVL={viewer:1,user:2,operator:3,admin:4};
 const can = l => S && S.me && (LVL[S.me.role]||0) >= LVL[l];
 
 const TABS = [["pulpit","Pulpit"],["czat","Czat"],["zadania","Zadania"],["pliki","Pliki"],["modele","Modele"],["narzedzia","Narzędzia"],["uslugi","Usługi"],["urzadzenia","Urządzenia"],["siec","Sieć"],["api","API"],["zdarzenia","Zdarzenia"],["ustawienia","Ustawienia"],["pomoc","Pomoc"],["samouczki","Samouczki"],["informacje","Informacje"]];
-const FORCE_WARN="⚠ Tryb „Wymuś”: rój bierze dokładnie ustawioną liczbę wątków (także więcej niż rdzeni; 0 – wszystkie rdzenie) i pełny limit RAM – również pamięć, której używają inne programy – i nie zmniejsza pracy przy obciążeniu, oszczędzaniu baterii ani chłodzeniu. Urządzenie może zwalniać, a w skrajnych przypadkach system operacyjny może siłowo zamknąć procesy (aplikację roju, silnik modeli albo inne programy). Gdy system siłowo zamknie proces roju, urządzenie samo przechodzi na lżejsze ustawienia (wątki −1, RAM −1 GB na krok) – aż do wartości trybu automatycznego. Gdy system siłowo zamknie proces roju, urządzenie samo przechodzi na lżejsze ustawienia (wątki −1, RAM −1 GB na krok) – aż do wartości trybu automatycznego. Ustawione progi baterii i temperatury nadal działają.";
+const FORCE_WARN="⚠ Tryb „Wymuś”: rój bierze dokładnie ustawioną liczbę wątków (także więcej niż rdzeni; 0 – wszystkie rdzenie) i pełny limit RAM – również pamięć, której używają inne programy – i nie zmniejsza pracy przy obciążeniu, oszczędzaniu baterii ani chłodzeniu. Urządzenie może zwalniać, a w skrajnych przypadkach system operacyjny może siłowo zamknąć procesy (aplikację roju, silnik modeli albo inne programy). Gdy system siłowo zamknie proces roju, urządzenie samo przechodzi na lżejsze ustawienia (wątki −1, RAM −1 GB na krok) – aż do wartości trybu automatycznego. Ustawione progi baterii i temperatury nadal działają.";
 const TAB_LVL={czat:"user",narzedzia:"operator",uslugi:"operator",api:"admin"};
 function goTab(t,anchor){ TAB=t; store.set("tab",TAB); if(location.pathname!==tabURL(t)) history.pushState(null,"",tabURL(t)); buildNav(); render(true); if(anchor) setTimeout(()=>{ const el=document.getElementById(anchor); if(el){ el.scrollIntoView({behavior:"smooth",block:"start"}); if(el.tagName==="DETAILS") el.open=true; } },60); }
 function buildNav(){
@@ -361,6 +361,7 @@ function nodeCard(n,shares){
   badges.push(on ? (r.accepting?`<span class="badge ok">dostępne</span>`:`<span class="badge warn">pauza: ${esc(r.reason)}</span>`) : `<span class="badge err">rozłączone</span>`);
   if(r && r.reason && r.accepting) badges.push(`<span class="badge warn">${esc(r.reason)}</span>`);
   if(r && r.rpc) badges.push(`<span class="badge">użycza RAM</span>`);
+  if(r && r.limits && r.limits.mode==="manual") badges.push(`<span class="badge">tryb ręczny</span>`);
   if(r && r.limits && r.limits.mode==="force") badges.push(`<span class="badge warn" title="${esc(FORCE_WARN)}">⚠ wymuszone limity${r.forceStep?` · złagodzone o ${r.forceStep} ${r.forceStep===1?"krok":"kroki"} po siłowym zamknięciu procesu`:""}</span>`);
   const running = jobs().filter(j=>j.status==="running"&&j.node===n.id);
   if(running.length) badges.push(`<span class="badge" style="border-color:var(--acc)">⚙ ${running.length} zad.</span>`);
@@ -1357,7 +1358,7 @@ function drawUpdates(){
    <p class="small" style="margin:8px 0 0">${rel?`Najnowsze wydanie (${st.updateChannel==="stable"?"stabilne":"beta"}): <b>${esc(rel.tag)}</b> · ${fmtT(rel.published)}`:"Brak informacji o wydaniach"}${u.checked&&!u.checked.startsWith("0001")?` · sprawdzono ${fmtT(u.checked)}`:""}${u.error?` · <span style="color:var(--err)">${esc(u.error)}</span>`:""}</p>
    ${run.active?`<p class="small">Aktualizacja po kolei do ${esc(run.tag)}: teraz <b>${esc(run.current?nodeName(run.current):"—")}</b>, w kolejce ${(run.queue||[]).length}, gotowe ${(run.done||[]).length}${(run.failed||[]).length?`, nieudane ${run.failed.length}`:""}</p>`:""}
    ${outd.length?`<p class="small muted">Do aktualizacji: ${outd.map(n=>esc(n.name)).join(", ")}. Urządzenia aktualizują się po kolei, koordynator na końcu – rój cały czas działa.</p>`:rel?`<p class="small muted">Wszystkie działające urządzenia mają najnowszą wersję.</p>`:""}
-   ${busy.map(n=>{const x=rep(n.id).update; return `<div class="small">${esc(n.name)}: ${({downloading:"pobieranie "+Math.round((x.progress||0)*100)+"%",draining:"kończy bieżące zadania…",installing:"instalowanie…",error:"błąd: "+esc(x.error||"")})[x.state]||esc(x.state)}</div>`}).join("")}
+   ${busy.map(n=>{const x=rep(n.id).update; return `<div class="small">${esc(n.name)}: ${({downloading:"pobieranie "+Math.round((x.progress||0)*100)+"%",draining:"kończy bieżące zadania…",installing:"instalowanie…",confirm:"⚠ czeka na potwierdzenie na urządzeniu: "+esc(x.error||""),error:"<span style=\"color:var(--err)\">błąd: "+esc(x.error||"")+"</span>"})[x.state]||esc(x.state)}</div>`}).join("")}
    ${can("admin")?`<div class="row" style="margin-top:8px"><div><label>Kanał</label><select id="u_ch" onchange="updSet()"><option value="beta" ${st.updateChannel!=="stable"?"selected":""}>beta – najnowsze wersje do testów</option><option value="stable" ${st.updateChannel==="stable"?"selected":""}>stabilne – tylko zatwierdzone</option></select></div>
      <div><label>Nowa wersja</label><select id="u_auto" onchange="updSet()">${[["ask","zapytaj o instalację na każdym urządzeniu"],["notify","tylko pokaż, zainstaluję sam"],["install","instaluj automatycznie (po kolei)"]].map(([v,t])=>`<option value="${v}" ${(st.updateAuto||"ask")===v?"selected":""}>${t}</option>`).join("")}</select></div></div>
      <div class="row"><div><label>Przed instalacją</label><select id="u_rs" onchange="updSet()"><option value="drain" ${st.updateRestart!=="now"?"selected":""}>dokończ bieżące zadania (nie bierz nowych)</option><option value="now" ${st.updateRestart==="now"?"selected":""}>instaluj od razu (zadania przejmą inne urządzenia)</option></select></div>
@@ -1888,10 +1889,40 @@ function storStart(nid,directory){
   setTimeout(()=>drawModelDirs(),400);
 }
 function storCancel(nid){ storGuard(nid,async()=>{ await api(`/api/node/${nid}/local/models/storage`,{json:{cancel:true}}); }); }
+// ---------- Tryb pracy urządzeń: Automatyczny / Ręczny / ⚠ Wymuś (każde urządzenie albo wszystkie naraz) ----------
+const MODES=[["auto","Automatyczny"],["manual","Ręczny"],["force","⚠ Wymuś"]];
+const MODE_PENDING={}; // zapisany tryb, zanim dotrze nowy raport z urządzenia
+function modeBoxHTML(){
+  const ns=nodes();
+  const btns=(id,cur)=>MODES.map(([m,l])=>`<button class="${m===cur?"b":"b2"}" style="padding:5px 11px" onclick="setDevMode(${id?`'${id}'`:"null"},'${m}')">${l}</button>`).join(" ");
+  return `<h3>⚙ Tryb pracy urządzeń</h3>
+   <p class="small muted"><b>Automatyczny</b> – rój sam dopasowuje się do baterii, temperatury i obciążenia, bierze tylko wolną pamięć. <b>Ręczny</b> – stałe wartości z ustawień urządzenia (wątki najwyżej tyle, ile rdzeni). <b>⚠ Wymuś</b> – dokładnie ustawione wątki i pełny limit RAM, bez ograniczeń.</p>
+   <div class="banner warn small" style="margin:6px 0"><div class="dot"></div><div>${esc(FORCE_WARN)}</div></div>
+   <table><tr><th>Urządzenie</th><th>Tryb</th><th>Wątki / RAM dla roju</th></tr>
+   ${ns.map(n=>{ const r=rep(n.id), L=r&&r.limits||{}; if(MODE_PENDING[n.id]===L.mode) delete MODE_PENDING[n.id]; const cur=MODE_PENDING[n.id]||L.mode||"auto"; return `<tr><td><b>${esc(n.name)}</b>${alive(n.id)?"":" <span class=\"muted small\">(rozłączone)</span>"}</td>
+     <td>${alive(n.id)&&can("operator")?btns(n.id,cur):esc((MODES.find(x=>x[0]===cur)||MODES[0])[1])}${r&&r.forceStep?`<div class="small" style="color:var(--warn)">złagodzone o ${r.forceStep} kroki po siłowym zamknięciu procesu</div>`:""}</td>
+     <td class="small">${r?`${r.threads} wątków · ${fmtB(r.ramBudget)}<br><span class="muted">ustawiono: ${L.maxThreads||"auto"} wątków · ${L.maxRamPercent||"?"}% RAM – zmienisz w ustawieniach urządzenia (Urządzenia → ⚙)</span>`:"—"}</td></tr>`; }).join("")}
+   ${can("operator")?`<tr><td><b>Wszystkie urządzenia</b></td><td>${btns(null,"")}</td><td></td></tr>`:""}</table>`;
+}
+async function setDevMode(id,mode){
+  const ids=id?[id]:nodes().filter(n=>alive(n.id)).map(n=>n.id);
+  if(mode==="force" && !confirm(FORCE_WARN+"\n\nWłączyć tryb „Wymuś” "+(id?"na urządzeniu "+nodeName(id):"na wszystkich urządzeniach")+"?")) return;
+  let ok=0;
+  for(const nid of ids){
+    try{
+      const d=await api(`/api/node/${nid}/local/config`);
+      const c=d.config; c.limits=Object.assign({},c.limits,{mode});
+      await api(`/api/node/${nid}/local/config`,{method:"PUT",json:c}); ok++; MODE_PENDING[nid]=mode;
+    }catch(e){ toast(nodeName(nid)+": "+e.message,6000); }
+  }
+  if(ok) toast(`Tryb „${(MODES.find(x=>x[0]===mode)||[])[1]}” – ${ok} urządz.`);
+  const b=$("#modeBox"); if(b) b.innerHTML=modeBoxHTML();
+}
 function vUstawienia(){
   const st=S.state.settings;
   if(!can("admin")){ $("#main").innerHTML=bannerHTML()+`<div class="grid">${accountCard()}</div>`; return; }
   $("#main").innerHTML = bannerHTML()+`<div class="grid">${accountCard()}${usersCard()}${securityCard(st)}
+  <div class="card" style="grid-column:1/-1" id="modeBox">${modeBoxHTML()}</div>
   <div class="card" id="mdirBox" style="grid-column:1/-1"><h3>📁 Gdzie są przechowywane modele</h3><div class="muted small">Wczytywanie…</div></div>
   <div class="card"><h3>Rój</h3>
    <label>Nazwa roju</label><input id="s_name" value="${esc(st.clusterName)}">

@@ -315,7 +315,12 @@ func (a *App) askNodeUpdate(id string) error {
 	if err != nil {
 		return err
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 400))
+		return fmt.Errorf("urządzenie odpowiedziało %s: %s", resp.Status, strings.TrimSpace(string(b)))
+	}
+	logf("Aktualizacja: polecenie instalacji wysłane do %s", addr)
 	return nil
 }
 
@@ -583,7 +588,7 @@ func (u *updater) install(a *App) {
 	}
 	os.MkdirAll(dir, 0o755)
 	dst := filepath.Join(dir, asset.Name)
-	if err := downloadVerified(asset, dst, func(p float64) { u.set(func(s *UpdateStatus) { s.Progress = p }) }); err != nil {
+	if err := a.downloadUpdate(asset, dst, func(p float64) { u.set(func(s *UpdateStatus) { s.Progress = p }) }); err != nil {
 		fail(err)
 		return
 	}
@@ -655,6 +660,11 @@ func downloadVerified(a RelAsset, dst string, progress func(float64)) error {
 	if resp.StatusCode != 200 {
 		return fmt.Errorf("pobieranie: %s", resp.Status)
 	}
+	return saveVerified(resp.Body, a.Size, want, dst, progress)
+}
+
+// saveVerified – zapis pobieranego pliku z kontrolą SHA-256.
+func saveVerified(body io.Reader, size int64, want, dst string, progress func(float64)) error {
 	f, err := os.Create(dst + ".part")
 	if err != nil {
 		return err
@@ -663,13 +673,13 @@ func downloadVerified(a RelAsset, dst string, progress func(float64)) error {
 	var done int64
 	buf := make([]byte, 256<<10)
 	for {
-		n, rerr := resp.Body.Read(buf)
+		n, rerr := body.Read(buf)
 		if n > 0 {
 			f.Write(buf[:n])
 			h.Write(buf[:n])
 			done += int64(n)
-			if a.Size > 0 && progress != nil {
-				progress(float64(done) / float64(a.Size))
+			if size > 0 && progress != nil {
+				progress(float64(done) / float64(size))
 			}
 		}
 		if rerr == io.EOF {
@@ -825,4 +835,118 @@ func cmpVersion(tag, curVer, curBuild string) int {
 		}
 	}
 	return 0
+}
+
+// ---------- pliki aktualizacji przez koordynatora (sieć lokalna, bez DNS) ----------
+// Telefon albo komputer pobiera paczkę najpierw od koordynatora (po adresie IP w sieci lokalnej –
+// nie potrzebuje DNS ani dostępu do GitHuba), a dopiero gdy się nie uda – z GitHuba.
+// Skrót SHA-256 pochodzi z opisu wydania GitHub, więc plik jest sprawdzany tak samo.
+
+var mirrorMu sync.Mutex
+
+// handleUpdateAsset – /api/update/asset/<nazwa>: koordynator oddaje plik wydania z pamięci podręcznej
+// (przy pierwszym zapytaniu pobiera go z GitHuba i sprawdza skrót).
+func (a *App) handleUpdateAsset(w http.ResponseWriter, r *http.Request) {
+	name := filepath.Base(strings.TrimPrefix(r.URL.Path, "/api/update/asset/"))
+	var rel *Release
+	a.cl.View(func(s *State) { rel = s.channelRelease() })
+	if rel == nil {
+		httpErr(w, 404, "brak wydania")
+		return
+	}
+	var asset RelAsset
+	for _, x := range rel.Assets {
+		if x.Name == name {
+			asset = x
+		}
+	}
+	if asset.Name == "" {
+		httpErr(w, 404, "brak pliku "+name+" w wydaniu "+rel.Tag)
+		return
+	}
+	dir := filepath.Join(a.dataDir, "update-cache", rel.Tag)
+	dst := filepath.Join(dir, asset.Name)
+	mirrorMu.Lock()
+	if _, err := os.Stat(dst); err != nil {
+		os.RemoveAll(filepath.Join(a.dataDir, "update-cache")) // starsze wydania
+		os.MkdirAll(dir, 0o755)
+		logf("Aktualizacja: pobieram %s dla urządzeń roju", asset.Name)
+		if err := downloadVerified(asset, dst, nil); err != nil {
+			mirrorMu.Unlock()
+			httpErr(w, 502, "koordynator nie pobrał pliku: "+err.Error())
+			return
+		}
+	}
+	mirrorMu.Unlock()
+	logf("Aktualizacja: wysyłam %s do %s", asset.Name, r.RemoteAddr)
+	w.Header().Set("Content-Type", "application/octet-stream")
+	http.ServeFile(w, r, dst)
+}
+
+// downloadUpdate – najpierw od koordynatora (sieć lokalna), potem z GitHuba.
+func (a *App) downloadUpdate(asset RelAsset, dst string, progress func(float64)) error {
+	if addr, self := a.cl.LeaderHTTP(0); addr != "" && !self {
+		err := downloadFromMirror(asset, "http://"+addr+"/api/update/asset/"+asset.Name, a.cfg.Snapshot().ClusterKey, dst, progress)
+		if err == nil {
+			logf("Aktualizacja pobrana od koordynatora (%s)", addr)
+			return nil
+		}
+		logf("Aktualizacja od koordynatora nieudana (%v) – pobieram z GitHuba", err)
+	}
+	return downloadVerified(asset, dst, progress)
+}
+
+func downloadFromMirror(a RelAsset, url, key, dst string, progress func(float64)) error {
+	want := strings.TrimPrefix(a.Digest, "sha256:")
+	if want == "" {
+		return fmt.Errorf("brak skrótu SHA-256")
+	}
+	req, _ := http.NewRequest("GET", url, nil)
+	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("X-Swarm-Node", "1")
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 400))
+		return fmt.Errorf("%s %s", resp.Status, strings.TrimSpace(string(b)))
+	}
+	return saveVerified(resp.Body, a.Size, want, dst, progress)
+}
+
+// watchInstallResult – Android: wynik instalacji zapisany przez aplikację (update/result.json) –
+// brak zgody na instalowanie, potrzebne potwierdzenie na telefonie, inny podpis, błąd instalatora.
+// Trafia do dziennika, zdarzeń i stanu aktualizacji urządzenia (widać go w panelu koordynatora).
+func (a *App) watchInstallResult() {
+	dir := os.Getenv("SWARM_UPDATE_DIR")
+	if dir == "" {
+		return
+	}
+	p := filepath.Join(dir, "result.json")
+	for {
+		if b, err := os.ReadFile(p); err == nil {
+			os.Remove(p)
+			var q struct {
+				Tag, Status, Message string
+				Notifications        *bool
+			}
+			if json.Unmarshal(b, &q) == nil && q.Message != "" {
+				msg := q.Message
+				if q.Notifications != nil && !*q.Notifications && (q.Status == "confirm" || q.Status == "permission") {
+					msg += " (powiadomienia aplikacji są wyłączone – włącz je albo otwórz aplikację na telefonie)"
+				}
+				name := a.cfg.Snapshot().Name
+				logf("Aktualizacja %s: %s", q.Tag, msg)
+				a.event(map[bool]string{true: "warn", false: "err"}[q.Status == "confirm"], name+": aktualizacja "+q.Tag+" – "+msg)
+				state := "error"
+				if q.Status == "confirm" {
+					state = "confirm"
+				}
+				a.ag.upd.set(func(s *UpdateStatus) { s.State, s.Error = state, msg })
+			}
+		}
+		time.Sleep(5 * time.Second)
+	}
 }

@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -70,6 +71,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/hf/batch", a.need(lvlViewer, a.handleHFBatch))
 	mux.HandleFunc("/api/hf/download", a.need(lvlOperator, a.handleHFDownload))
 	mux.HandleFunc("/api/models/delete", a.need(lvlOperator, a.leaderOnly(a.handleModelDelete)))
+	mux.HandleFunc("/api/update/asset/", a.need(lvlViewer, a.handleUpdateAsset)) // pliki wydania dla urządzeń roju
 	mux.HandleFunc("/api/updates", a.byMethod(lvlViewer, lvlOperator, a.leaderOnly(a.handleUpdates)))
 
 	// klaster
@@ -127,7 +129,81 @@ func (a *App) routes() http.Handler {
 		}
 		writeJSON(w, 200, map[string]any{"ok": true})
 	})))
-	return mux
+	return a.logRequests(mux)
+}
+
+// configDiff – zmienione pola ustawień urządzenia (do dziennika).
+func configDiff(a, b Config) string {
+	flat := func(c Config) map[string]string {
+		out := map[string]string{}
+		for k, v := range map[string]any{"nazwa": c.Name, "foldery": c.Dirs, "limity": c.Limits, "silnik": c.Llama, "zewnętrzne": c.Externals,
+			"narzędzia": len(c.Tools), "seeds": c.Seeds, "udziały": c.Shares, "www": c.Web, "start": c.AutoJoin} {
+			{
+				bs, _ := json.Marshal(v)
+				var fields map[string]any
+				if json.Unmarshal(bs, &fields) == nil {
+					for fk, fv := range fields {
+						fb, _ := json.Marshal(fv)
+						out[k+"."+fk] = string(fb)
+					}
+					continue
+				}
+				out[k] = string(bs)
+			}
+		}
+		return out
+	}
+	fa, fb := flat(a), flat(b)
+	var ch []string
+	for k, v := range fb {
+		if fa[k] != v {
+			ch = append(ch, k+": "+shorten(fa[k], 60)+" → "+shorten(v, 60))
+		}
+	}
+	sort.Strings(ch)
+	if len(ch) == 0 {
+		return "bez zmian"
+	}
+	return strings.Join(ch, "; ")
+}
+
+// statusWriter – kod odpowiedzi do dziennika.
+type statusWriter struct {
+	http.ResponseWriter
+	code int
+}
+
+func (s *statusWriter) WriteHeader(c int) { s.code = c; s.ResponseWriter.WriteHeader(c) }
+func (s *statusWriter) Flush() {
+	if f, ok := s.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// logRequests – dziennik działań: każda zmiana z panelu albo API (POST/PUT/DELETE) i pobrania plików –
+// kto, co, wynik i czas. Bez treści rozmów i bez częstych zapytań o stan oraz ruchu między urządzeniami.
+func (a *App) logRequests(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		quiet := strings.HasPrefix(p, "/internal/") || r.Header.Get("X-Swarm-Node") == "1" ||
+			(r.Method == "GET" && !strings.Contains(p, "/download") && !strings.HasPrefix(p, "/api/update/asset/"))
+		if quiet {
+			h.ServeHTTP(w, r)
+			return
+		}
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w, code: 200}
+		h.ServeHTTP(sw, r)
+		who := r.Header.Get("X-Swarm-User") // ustawia need() po sprawdzeniu uprawnień
+		if who == "" {
+			who = "?"
+		}
+		from := r.RemoteAddr
+		if i := strings.LastIndex(from, ":"); i > 0 {
+			from = from[:i]
+		}
+		logf("%s %s – %d (%s, %s, %s)", r.Method, p, sw.code, who, from, time.Since(start).Round(time.Millisecond))
+	})
 }
 
 // ---------- uprawnienia ----------
@@ -557,6 +633,7 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 			httpErr(w, 400, err.Error())
 			return
 		}
+		before := a.cfg.Snapshot()
 		a.cfg.Update(func(c *Config) {
 			if q.Name != "" {
 				c.Name = q.Name
@@ -590,8 +667,14 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 			os.MkdirAll(d, 0o755)
 		}
 		a.ag.be.Rescan()
-		a.ag.be.EnsureRPC(false) // przeładowanie z nowymi ustawieniami
+		ob, nb := before.Llama, cfg.Llama
+		if ob.RPCPath != nb.RPCPath || ob.RPCPort != nb.RPCPort || ob.RPCArgs != nb.RPCArgs || ob.ShareRAM != nb.ShareRAM {
+			// zmiana ustawień rpc-servera – uruchamiamy go od nowa (inne ustawienia nie ruszają działającego rpc-servera,
+			// w którym inne urządzenie może trzymać część modelu)
+			a.ag.be.EnsureRPC(false)
+		}
 		go a.ag.adapt()
+		logf("Ustawienia urządzenia zmienione (%s): %s", r.Header.Get("X-Swarm-User"), configDiff(before, cfg))
 		writeJSON(w, 200, map[string]any{"ok": true})
 	case sub == "bench" && r.Method == "POST":
 		a.ag.mu.Lock()

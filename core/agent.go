@@ -526,6 +526,25 @@ func (a *Agent) finishJob(id string) {
 
 // sendDone – wynik musi dotrzeć do koordynatora (ponawiamy także po zmianie koordynatora).
 func (a *Agent) sendDone(d doneReq) {
+	id := d.Job
+	if len(id) > 6 {
+		id = id[:6]
+	}
+	switch {
+	case d.Error != "" && d.Retry:
+		logf("Zadanie %s – błąd (do ponowienia): %s", id, shorten(d.Error, 300))
+	case d.Error != "":
+		logf("Zadanie %s – błąd: %s", id, shorten(d.Error, 300))
+	default:
+		info := ""
+		if d.Tokens > 0 {
+			info = fmt.Sprintf(", %d tokenów z %d", d.Tokens, d.Ctx)
+		}
+		if len(d.Files) > 0 {
+			info += fmt.Sprintf(", plików: %d", len(d.Files))
+		}
+		logf("Zadanie %s – gotowe (%s%s)", id, d.Finish, info)
+	}
 	for i := 0; i < 120; i++ {
 		err := a.cl.forwardJSON("/internal/done", d, nil)
 		if err == nil {
@@ -540,6 +559,21 @@ func (a *Agent) sendDone(d doneReq) {
 
 func (a *Agent) runJob(ctx context.Context, j *Job) {
 	defer a.finishJob(j.ID)
+	started := time.Now()
+	what := j.RunModel
+	if j.Kind == "tool" {
+		what = "narzędzie " + j.Tool
+	}
+	extra := ""
+	if len(j.RPC) > 0 {
+		extra = fmt.Sprintf(", model podzielony: %d urządzeń pomocniczych", len(j.RPC))
+	}
+	logf("Zadanie %s „%s” – start (%s%s)", j.ID[:6], shorten(j.Title, 80), what, extra)
+	defer func() {
+		if ctx.Err() != nil {
+			logf("Zadanie %s – przerwane po %s (anulowane albo przejęte przez inne urządzenie)", j.ID[:6], time.Since(started).Round(time.Second))
+		}
+	}()
 	switch j.Kind {
 	case "chat":
 		a.runChat(ctx, j)

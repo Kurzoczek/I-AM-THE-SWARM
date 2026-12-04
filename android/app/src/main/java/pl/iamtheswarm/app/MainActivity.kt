@@ -275,6 +275,15 @@ class MainActivity : Activity() {
 
     // ---------- menu ----------
 
+    override fun onResume() {
+        super.onResume()
+        // aktualizacja czeka na potwierdzenie (np. przy wyłączonych powiadomieniach) – okno systemu od razu
+        Updater.pendingConfirm?.let { i ->
+            Updater.pendingConfirm = null
+            try { startActivity(i) } catch (_: Exception) {}
+        }
+    }
+
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menu.add(0, 1, 0, "Odśwież panel")
         menu.add(0, 2, 0, "Bez optymalizacji baterii")

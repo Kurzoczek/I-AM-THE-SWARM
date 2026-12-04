@@ -92,6 +92,7 @@ func main() {
 	go app.updateLoop()
 	go app.watchBinary()
 	go app.desktopUpdateAsk()
+	go app.watchInstallResult()
 
 	app.applySecurity()
 	go app.securityLoop()

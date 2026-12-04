@@ -257,6 +257,7 @@ func (s *State) newerThan(o *State) bool {
 }
 
 func (s *State) addEvent(level, text string) {
+	logf("[zdarzenie%s] %s", map[string]string{"warn": " ⚠", "error": " ✖", "err": " ✖"}[level], text) // dziennik koordynatora
 	s.Events = append(s.Events, Event{T: time.Now(), Level: level, Text: text})
 	if len(s.Events) > 400 {
 		s.Events = s.Events[len(s.Events)-400:]

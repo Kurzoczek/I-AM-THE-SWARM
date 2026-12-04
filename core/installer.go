@@ -952,6 +952,9 @@ func runSystemInstall() int {
 
 // event – wpis w dzienniku zdarzeń roju (przez koordynatora).
 func (a *App) event(level, text string) {
+	if _, self := a.cl.LeaderHTTP(0); !self {
+		logf("[zdarzenie → koordynator] %s", text) // na koordynatorze zapisze je addEvent
+	}
 	go a.cl.forwardJSON("/internal/event", map[string]string{"level": level, "text": text}, nil)
 }
 

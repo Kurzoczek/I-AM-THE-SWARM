@@ -25,6 +25,18 @@ object Updater {
     private const val CHANNEL = "update"
     private const val NOTIF = 7703
 
+    /** Okno potwierdzenia instalacji od systemu – pokazywane, gdy użytkownik otworzy aplikację. */
+    @Volatile var pendingConfirm: Intent? = null
+
+    /** Wynik instalacji dla rdzenia (trafia do dziennika i panelu koordynatora). */
+    fun report(ctx: Context, tag: String, status: String, message: String) {
+        try {
+            val j = JSONObject().put("tag", tag).put("status", status).put("message", message)
+                .put("notifications", ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled())
+            File(updateDir(ctx).apply { mkdirs() }, "result.json").writeText(j.toString())
+        } catch (_: Exception) {}
+    }
+
     fun updateDir(ctx: Context) = File(ctx.cacheDir, "update")
 
     fun pending(ctx: Context): Pair<File, String>? = try {
@@ -38,11 +50,13 @@ object Updater {
         val (apk, tag) = pending(ctx) ?: return false
         File(updateDir(ctx), "ready.json").delete()
         if (!sameSigner(ctx, apk)) {
+            report(ctx, tag, "signer", "nowa wersja ma inny podpis – Android jej nie zainstaluje na obecną aplikację; odinstaluj aplikację i zainstaluj ręcznie plik z wydania $tag (jednorazowo)")
             notify(ctx, "Aktualizacja $tag ma inny podpis",
                 "Android nie zainstaluje jej na obecną aplikację. Odinstaluj aplikację i zainstaluj ręcznie plik z wydania $tag (jednorazowo).", null)
             return false
         }
         if (!ctx.packageManager.canRequestPackageInstalls()) {
+            report(ctx, tag, "permission", "aplikacja nie ma zgody na instalowanie aktualizacji – na telefonie dotknij powiadomienia „Pozwól aplikacji instalować aktualizacje” (albo Ustawienia → Aplikacje → I am THE SWARM → Instalowanie nieznanych aplikacji) i zaktualizuj ponownie")
             val i = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.packageName))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             notify(ctx, "Pozwól aplikacji instalować aktualizacje",
@@ -58,13 +72,14 @@ object Updater {
             val id = pi.createSession(params)
             pi.openSession(id).use { s ->
                 s.openWrite("app.apk", 0, apk.length()).use { out -> apk.inputStream().use { it.copyTo(out) }; s.fsync(out) }
-                ctx.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).edit().putBoolean("restartAfterUpdate", true).apply()
-                val cb = PendingIntent.getBroadcast(ctx, 32, Intent(ctx, UpdateReceiver::class.java),
+                ctx.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).edit().putBoolean("restartAfterUpdate", true).putString("updateTag", tag).apply()
+                val cb = PendingIntent.getBroadcast(ctx, 32, Intent(ctx, UpdateReceiver::class.java).putExtra("tag", tag),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
                 s.commit(cb.intentSender)
             }
             true
         } catch (e: Exception) {
+            report(ctx, tag, "error", "instalator Androida: " + (e.message ?: e.toString()))
             notify(ctx, "Aktualizacja nieudana", e.message ?: e.toString(), null)
             false
         }
@@ -95,6 +110,7 @@ object Updater {
 /** Wynik instalacji z PackageInstaller. */
 class UpdateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val tag = intent.getStringExtra("tag") ?: ""
         when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
@@ -102,15 +118,20 @@ class UpdateReceiver : BroadcastReceiver() {
                     intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) else intent.getParcelableExtra(Intent.EXTRA_INTENT)
                 if (confirm != null) {
                     confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    Updater.pendingConfirm = confirm // okno pojawi się też po otwarciu aplikacji
+                    Updater.report(context, tag, "confirm", "Android prosi o potwierdzenie instalacji – na telefonie dotknij powiadomienia „Aktualizacja gotowa” albo otwórz aplikację I am THE SWARM")
                     Updater.notify(context, "Aktualizacja gotowa", "Dotknij, aby zainstalować nową wersję I am THE SWARM.",
                         PendingIntent.getActivity(context, 33, confirm, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                    try { context.startActivity(confirm) } catch (_: Exception) {} // gdy aplikacja jest na ekranie – od razu
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> {} // aplikacja uruchomi się ponownie (MY_PACKAGE_REPLACED)
             else -> {
                 context.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).edit().remove("restartAfterUpdate").apply()
-                Updater.notify(context, "Aktualizacja nieudana",
-                    intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "nieznany błąd", null)
+                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "nieznany błąd"
+                Updater.report(context, tag, if (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, 0) == PackageInstaller.STATUS_FAILURE_ABORTED) "aborted" else "error",
+                    "instalacja na telefonie nieudana: $msg")
+                Updater.notify(context, "Aktualizacja nieudana", msg, null)
             }
         }
     }
