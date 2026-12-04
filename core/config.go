@@ -68,7 +68,10 @@ type Tool struct {
 	MinRAMMB   int         `json:"minRamMb"`
 	TimeoutMin int         `json:"timeoutMin"`
 	Resumable  bool        `json:"resumable"`
-	Purpose    string      `json:"purpose"` // image | music | video | speech | transcription | other
+	Purpose    string      `json:"purpose"`         // image | music | video | speech | transcription | other
+	Stdin      string      `json:"stdin,omitempty"` // tekst podawany programowi na wejście (np. Piper)
+	Needs      string      `json:"needs,omitempty"` // program z katalogu instalatora (Narzędzia → Programy)
+	Note       string      `json:"note,omitempty"`  // opis dla użytkownika
 }
 
 type Config struct {
@@ -108,6 +111,8 @@ func defaultDataDir() string {
 		}
 	case isAndroid():
 		return filepath.Join(home, ".iamtheswarm")
+	case runtime.GOOS == "darwin":
+		return filepath.Join(home, "Library", "Application Support", "IamTheSwarm")
 	}
 	return filepath.Join(home, ".local", "share", "iamtheswarm")
 }

@@ -456,7 +456,7 @@ func streamChat(ctx context.Context, baseURL, key string, body map[string]any, o
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
 		e, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return "", fmt.Errorf("silnik zwrócił %d: %s", resp.StatusCode, string(e))
+		return "", engineError(resp.StatusCode, string(e))
 	}
 	finish := "stop"
 	buf := make([]byte, 0, 64*1024)
@@ -543,4 +543,21 @@ func useBundledLlama() {
 func fileExists(p string) bool {
 	st, err := os.Stat(p)
 	return err == nil && !st.IsDir()
+}
+
+// engineError – czytelny komunikat zamiast surowej odpowiedzi llama-server.
+func engineError(code int, body string) error {
+	low := strings.ToLower(body)
+	switch {
+	case strings.Contains(low, "image input is not supported") || strings.Contains(low, "mmproj"):
+		return fmt.Errorf("ten model nie rozumie obrazów (brak pliku mmproj). Wybierz w czacie „🧠 rój dobiera model(e)” albo pobierz model multimodalny razem z plikiem mmproj: Modele → Modele multimodalne")
+	case strings.Contains(low, "exceeds the available context") || strings.Contains(low, "context size"):
+		return fmt.Errorf("rozmowa jest za długa dla tego modelu (kontekst). Wyczyść rozmowę albo zwiększ „Kontekst (tokeny)” w ustawieniach urządzenia")
+	case strings.Contains(low, "audio input is not supported"):
+		return fmt.Errorf("ten model nie rozumie dźwięku – wybierz model audio z plikiem mmproj (Modele → Modele multimodalne → audio)")
+	}
+	if len(body) > 400 {
+		body = body[:400] + "…"
+	}
+	return fmt.Errorf("silnik zwrócił %d: %s", code, body)
 }

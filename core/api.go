@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-//go:embed web/index.html
+//go:embed web/index.html web/help.js
 var webFS embed.FS
 
 type App struct {
@@ -38,6 +38,8 @@ type App struct {
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", a.handleIndex)
+	mux.HandleFunc("/help.js", a.handleHelpJS)
+	mux.HandleFunc("/api/qr.svg", a.need(lvlViewer, a.handleQR))
 	mux.HandleFunc("/api/hello", a.handleHello)
 
 	// kreator pierwszego uruchomienia (tylko z tego urządzenia)
@@ -108,6 +110,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/local/status", a.localOnly(a.handleLocalStatus))
 	mux.HandleFunc("/internal/merge", a.auth(a.leaderOnly(a.handleMerge)))
 	mux.HandleFunc("/internal/file-adopt", a.auth(a.leaderOnly(a.handleFileAdopt)))
+	mux.HandleFunc("/internal/event", a.auth(a.leaderOnly(a.handleInternalEvent)))
 	mux.HandleFunc("/internal/model-source", a.auth(a.leaderOnly(func(w http.ResponseWriter, r *http.Request) {
 		var q struct{ Name, URL string }
 		readJSON(r, &q)
@@ -193,12 +196,37 @@ func (a *App) handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Write(b)
 }
 
+func (a *App) handleHelpJS(w http.ResponseWriter, r *http.Request) {
+	b, _ := webFS.ReadFile("web/help.js")
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(b)
+}
+
+// handleQR – kod QR dowolnego adresu https (np. pobranie aplikacji dla nowego urządzenia).
+func (a *App) handleQR(w http.ResponseWriter, r *http.Request) {
+	t := r.URL.Query().Get("text")
+	if len(t) > 600 || !strings.HasPrefix(t, "https://") {
+		httpErr(w, 400, "kod QR tylko dla adresów https:// (do 600 znaków)")
+		return
+	}
+	q, err := qrEncode(t)
+	if err != nil {
+		httpErr(w, 500, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "max-age=3600")
+	w.Write([]byte(q.SVG(6)))
+}
+
 func (a *App) handleHello(w http.ResponseWriter, r *http.Request) {
 	cfg := a.cfg.Snapshot()
 	out := map[string]any{
 		"app": "I am THE SWARM", "version": appVersion, "setupDone": cfg.SetupDone, "name": cfg.Name,
 		"clusterName": cfg.ClusterName, "platform": platformName(), "arch": runtime.GOARCH,
 		"local": isLocalRequest(r), "self": a.self.ID, "http": selfHTTP(),
+		"build": appBuild, "buildTime": appBuildTime, "go": runtime.Version(), "kind": installKind(), "llama": llamaTag,
 	}
 	localFree := true
 	a.cl.View(func(s *State) { localFree = s.Settings.LocalAccess != "login" })
@@ -484,6 +512,14 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 	}
 	if sub == "manage" {
 		a.handleManage(w, r)
+		return
+	}
+	if sub == "install" {
+		a.byMethod(lvlViewer, lvlAdmin, a.handleInstall)(w, r)
+		return
+	}
+	if sub == "toolset" {
+		a.handleToolset(w, r)
 		return
 	}
 	if strings.HasPrefix(sub, "tools/") {
@@ -1025,6 +1061,21 @@ func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		raw, _ = json.Marshal(body)
 		if note != "" {
 			w.Header().Set("X-Swarm-Route", note)
+		}
+	}
+	if hasImages(body) {
+		// obraz w rozmowie: tylko model z projektorem obrazu (mmproj)
+		if vis, known := a.visionSupport(model); !vis {
+			if !a.anyVisionModel() {
+				httpErr(w, 400, "Żaden model w roju nie rozumie obrazów. Pobierz model multimodalny razem z plikiem mmproj: Modele → Modele multimodalne (np. Gemma 3, Qwen2.5-VL, SmolVLM).")
+				return
+			}
+			if known {
+				w.Header().Set("X-Swarm-Route", "wybrany model nie rozumie obrazów – użyto modelu multimodalnego")
+			}
+			model = "swarm-vision"
+			body["model"] = model
+			raw, _ = json.Marshal(body)
 		}
 	}
 	var job Job

@@ -242,3 +242,37 @@ func (a *App) handleMulti(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Write(b)
 }
+
+// visionSupport – czy model rozumie obrazy (vis) i czy w ogóle jest konkretnym modelem (known).
+// Modele wirtualne („auto”, „swarm-…”) nie są „known” – rój sam dobierze model multimodalny.
+func (a *App) visionSupport(model string) (vis, known bool) {
+	if model == "" || model == "auto" || strings.HasPrefix(model, "swarm-") || strings.HasPrefix(model, "auto:") {
+		return model == "swarm-vision" && a.anyVisionModel(), false
+	}
+	for _, rep := range a.cl.Reports() {
+		for _, m := range rep.Models {
+			if m.Name == model {
+				known = true
+				if m.Vision || m.Source != "local" {
+					return true, true
+				}
+			}
+		}
+	}
+	return false, known
+}
+
+// anyVisionModel – czy któreś działające urządzenie ma model z projektorem obrazu.
+func (a *App) anyVisionModel() bool {
+	for _, rep := range a.cl.Reports() {
+		if time.Since(rep.ReceivedAt) > time.Minute {
+			continue
+		}
+		for _, m := range rep.Models {
+			if m.Vision {
+				return true
+			}
+		}
+	}
+	return false
+}

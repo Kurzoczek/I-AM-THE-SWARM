@@ -112,6 +112,7 @@ pre{background:rgba(0,0,0,.4);padding:10px;border-radius:8px;overflow:auto;max-h
 <main id="main"></main>
 <div id="modalRoot"></div>
 
+<script src="/help.js"></script>
 <script>
 "use strict";
 // ================= podstawy =================
@@ -211,8 +212,9 @@ const ROLE_PL={admin:"administrator",operator:"operator",user:"użytkownik",view
 const LVL={viewer:1,user:2,operator:3,admin:4};
 const can = l => S && S.me && (LVL[S.me.role]||0) >= LVL[l];
 
-const TABS = [["pulpit","Pulpit"],["czat","Czat"],["zadania","Zadania"],["pliki","Pliki"],["modele","Modele"],["uslugi","Usługi"],["urzadzenia","Urządzenia"],["siec","Sieć"],["api","API"],["zdarzenia","Zdarzenia"],["ustawienia","Ustawienia"]];
-const TAB_LVL={czat:"user",uslugi:"operator",api:"admin"};
+const TABS = [["pulpit","Pulpit"],["czat","Czat"],["zadania","Zadania"],["pliki","Pliki"],["modele","Modele"],["narzedzia","Narzędzia"],["uslugi","Usługi"],["urzadzenia","Urządzenia"],["siec","Sieć"],["api","API"],["zdarzenia","Zdarzenia"],["ustawienia","Ustawienia"],["pomoc","Pomoc"],["samouczki","Samouczki"],["informacje","Informacje"]];
+const TAB_LVL={czat:"user",narzedzia:"operator",uslugi:"operator",api:"admin"};
+function goTab(t,anchor){ TAB=t; store.set("tab",TAB); buildNav(); render(true); if(anchor) setTimeout(()=>{ const el=document.getElementById(anchor); if(el){ el.scrollIntoView({behavior:"smooth",block:"start"}); if(el.tagName==="DETAILS") el.open=true; } },60); }
 function buildNav(){
   const tabs=TABS.filter(([k])=>!TAB_LVL[k]||!S||can(TAB_LVL[k]));
   if(S && !tabs.some(([k])=>k===TAB)) TAB="pulpit";
@@ -265,10 +267,11 @@ let lastTab=null;
 function render(force){
   if(!S) return;
   $("#hdrSub").textContent = `${S.state.settings.clusterName||"Rój"} · to urządzenie: ${nodeName(S.self)}${S.info.role==="leader"?" (koordynator)":""}`;
-  const keep = ["czat","urzadzenia","ustawienia","modele","zadania","pliki","uslugi","api","siec"];
+  const keep = ["czat","urzadzenia","ustawienia","modele","zadania","pliki","uslugi","api","siec","narzedzia","pomoc","samouczki","informacje"];
   if(!force && lastTab===TAB && keep.includes(TAB)){ partialUpdate(); return; }
   lastTab=TAB;
-  const f = {pulpit:vPulpit,czat:vCzat,zadania:vZadania,pliki:vPliki,modele:vModele,uslugi:vUslugi,urzadzenia:vUrzadzenia,siec:vSiec,api:vApi,zdarzenia:vZdarzenia,ustawienia:vUstawienia}[TAB]||vPulpit;
+  const f = {pulpit:vPulpit,czat:vCzat,zadania:vZadania,pliki:vPliki,modele:vModele,narzedzia:vNarzedzia,uslugi:vUslugi,urzadzenia:vUrzadzenia,siec:vSiec,api:vApi,zdarzenia:vZdarzenia,ustawienia:vUstawienia,
+    pomoc:()=>vHelp("pomoc"),samouczki:()=>vHelp("samouczki"),informacje:()=>vHelp("informacje")}[TAB]||vPulpit;
   f();
 }
 function partialUpdate(){
@@ -458,7 +461,7 @@ function drawChatModes(){
     return `<button class="${m.id===cur?"b":"b2"}" style="padding:5px 11px" title="${esc(m.hint)}${ok?"":" – brak narzędzia w roju"}" onclick="store.set('chatMode','${m.id}');drawChatModes()">${m.icon} ${esc(m.name)}${ok?"":" ⚠"}</button>`; }).join("");
   const m=CHAT_MODES.find(x=>x.id===cur)||CHAT_MODES[0];
   const needTool=["image","video","music"].includes(m.id), ok=!needTool||tools.some(t=>t.purpose===m.id);
-  $("#chatModeHint").innerHTML=esc(m.hint)+(ok?"":` · <span style="color:var(--warn)">żadne urządzenie nie ma narzędzia do tego trybu – dodaj je w Urządzenia → narzędzia</span>`);
+  $("#chatModeHint").innerHTML=esc(m.hint)+(ok?"":` · <span style="color:var(--warn)">żadne urządzenie nie ma narzędzia do tego trybu – dodaj je w zakładce <a href="#" onclick="goTab('narzedzia');return false">Narzędzia</a></span>`);
   const ta=$("#chatIn"); if(ta) ta.placeholder={image:"Opisz obraz do stworzenia albo zmianę w załączonym obrazie…",video:"Opisz film do stworzenia…",music:"Opisz utwór (styl, nastrój) albo wpisz tekst piosenki…",text:"Co napisać, poprawić albo przetłumaczyć?"}[m.id]||"Napisz wiadomość… (Enter – wyślij, Shift+Enter – nowa linia)";
 }
 function addChatFiles(files){
@@ -519,7 +522,7 @@ function drawChat(){
        ${j.error?`<div class="small" style="color:var(--err)">${esc(j.error)}</div>`:""}
        ${(j.files||[]).map(fileButtons).join("")}</div>`;
     }
-    const files=(m.files||[]).map(f=>`<div class="small" style="margin-top:5px"><a href="/api/files/${encodeURIComponent(f.id)}/view?key=${encodeURIComponent(KEY)}" target="_blank" rel="noopener" title="Otwórz załącznik">📎 ${esc(f.name)} · ${fmtB(f.size)}</a></div>`).join("");
+    const files=(m.files||[]).map(f=>`<div class="small" style="margin-top:5px"><a href="/api/files/${encodeURIComponent(f.id)}/view?key=${encodeURIComponent(KEY)}" target="_blank" rel="noopener" title="Otwórz załącznik">📎 ${esc(f.name)} · ${fmtB(f.size)}</a>${f.missing?' <span class="muted">(niedostępny)</span>':''}</div>`).join("");
     const multi=(m.multi||[]).length?`<details style="margin-top:8px"><summary class="small">Odpowiedzi poszczególnych modeli (${m.multi.length})</summary>${m.multi.map(x=>`<div style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px"><div class="small"><b>${esc(x.model)}</b>${x.node?" · "+esc(x.node):""} · ${(x.seconds||0).toFixed(1)} s</div><div style="white-space:pre-wrap">${x.error?`<span style="color:var(--err)">${esc(x.error)}</span>`:esc(x.text)}</div></div>`).join("")}</details>`:"";
     return `<div class="msg ${m.role}">${esc(m.content)}${files}${multi}${m.meta?`<div class="meta">${esc(m.meta)}</div>`:""}</div>`;
   }).join("") || `<div class="muted" style="padding:20px">Rozmowa trafia do roju: koordynator wybiera urządzenie, które najlepiej da radę. Jeśli urządzenie zniknie w trakcie, odpowiedź będzie dokończona na innym.</div>`;
@@ -533,10 +536,15 @@ async function uploadChatFile(item,signal){
   item.uploaded={id:data.id,name:data.name,size:data.size,kind:item.kind,mime:item.file.type||""};
   return item.uploaded;
 }
+const ATT_CACHE=new Map(); // id → Blob (załączniki tej sesji – bez ponownego pobierania przy każdej wiadomości)
 async function chatFileBlob(id,signal){
+  if(ATT_CACHE.has(id)) return ATT_CACHE.get(id);
   const r=await fetch(`/api/files/${encodeURIComponent(id)}/view?key=${encodeURIComponent(KEY)}`,{signal});
-  if(!r.ok) throw new Error(`Nie można odczytać załącznika (HTTP ${r.status})`);
-  return r.blob();
+  if(!r.ok){
+    const e=new Error(r.status===404?"plik nie istnieje już w roju (usunięty albo rozmowa pochodzi z innego roju)":r.status===503?"żadne urządzenie z kopią pliku nie jest teraz dostępne":`HTTP ${r.status}`);
+    e.status=r.status; throw e;
+  }
+  const b=await r.blob(); if(b.size<=16*1024*1024) ATT_CACHE.set(id,b); return b;
 }
 function base64Of(buffer){
   const bytes=new Uint8Array(buffer); let binary="";
@@ -545,12 +553,20 @@ function base64Of(buffer){
 }
 async function chatRequestMessages(signal){
   const out=[];
-  for(const m of CHAT){
+  let lastUser=-1; CHAT.forEach((m,i)=>{ if(m.role==="user") lastUser=i; });
+  for(const [i,m] of CHAT.entries()){
     if(m.toolJob||!["user","assistant"].includes(m.role)||m.err)continue;
     let text=m.content||""; const images=[];
     for(const f of m.files||[]){
-      const blob=await chatFileBlob(f.id,signal);
       if(f.kind==="media"){ text+=`\n\n[Załącznik: ${f.name} – plik audio/wideo, ${fmtB(f.size)}]`; continue; }
+      let blob;
+      try{ blob=await chatFileBlob(f.id,signal); }
+      catch(e){
+        if(e.name==="AbortError") throw e;
+        // starsze wiadomości: brakujący załącznik nie blokuje rozmowy
+        if(i!==lastUser){ f.missing=true; text+=`\n\n[Załącznik „${f.name}” jest już niedostępny]`; continue; }
+        throw new Error(`Nie można odczytać załącznika „${f.name}”: ${e.message}`);
+      }
       if(f.kind==="image"){
         images.push({type:"image_url",image_url:{url:`data:${f.mime||blob.type||"image/png"};base64,${base64Of(await blob.arrayBuffer())}`}});
       }else{
@@ -576,6 +592,8 @@ async function sendChat(){
     CHAT_FILES=[]; input.value=""; drawChatAttachments();
     CHAT.push(userMessage);
     const mode=store.get("chatMode","chat");
+    if(!["image","video","music"].includes(mode) && attachments.some(a=>a.kind==="image") && /przer[oó]b|edytuj|zmie[nń]|popraw|retusz|usu[nń] z|dorysuj|przemaluj|w stylu/i.test(txt))
+      toast("Model językowy opisze i przeanalizuje obraz, ale go nie przerobi. Do zmiany obrazu wybierz tryb „🖼 Obraz” (potrzebne narzędzie: zakładka Narzędzia).",9000);
     if(["image","video","music"].includes(mode)){
       // tryby twórcze: zadanie dla narzędzia roju o tym przeznaczeniu
       const params={prompt:txt};
@@ -639,7 +657,7 @@ async function sendChat(){
 // ---------- okno narzędzia (ACE-Step itp.) ----------
 function toolDialog(fromChat){
   const tools=allTools();
-  if(!tools.length){ toast("Żadne urządzenie nie ma skonfigurowanych narzędzi – dodaj je w zakładce Urządzenia."); return; }
+  if(!tools.length){ toast("Żadne urządzenie nie ma narzędzi – dodaj je w zakładce Narzędzia."); goTab("narzedzia"); return; }
   modal(`<h3>Uruchom narzędzie w roju</h3>
    <label>Narzędzie</label><select id="tdTool">${tools.map(t=>`<option value="${esc(t.name)}">${esc(t.title||t.name)} (${t.nodes.map(nodeName).join(", ")})</option>`).join("")}</select>
    <div id="tdParams"></div>
@@ -1134,29 +1152,226 @@ function securityCard(st){
    <p class="muted small">Szyfrowanie wymaga wersji 0.5.0 lub nowszej na wszystkich urządzeniach – starsze nie połączą się z rojem, dopóki nie zostaną zaktualizowane.</p></div>`;
 }
 async function saveSecurity(){ if(await saveSettings(st=>{ st.transport=$("#sec_tls").checked?"tls":"plain"; st.transportRpc=$("#sec_rpc").checked?"tls":"plain"; st.localAccess=$("#sec_local").checked?"":"login"; })) toast("Zapisano"); }
+// pliki aplikacji dla każdego systemu i architektury (nazwy jak w wydaniach na GitHubie)
+const DL_TARGETS=[
+  ["android-arm64","📱 Android – telefon/tablet (większość, 64-bit)",n=>n==="IamTheSwarm-android-arm64.apk"],
+  ["android-armv7","📱 Android – starszy telefon 32-bit",n=>n==="IamTheSwarm-android-armv7.apk"],
+  ["android-x86_64","📱 Android – Chromebook / emulator (x86_64)",n=>n==="IamTheSwarm-android-x86_64.apk"],
+  ["android-universal","📱 Android – nie wiem (uniwersalny, większy)",n=>n==="IamTheSwarm-android-universal.apk"],
+  ["windows-x64","🖥️ Windows 10/11 – zwykły komputer (x64)",n=>n==="IamTheSwarm-windows-x64.zip"],
+  ["windows-arm64","🖥️ Windows 11 na ARM (Snapdragon)",n=>n==="IamTheSwarm-windows-arm64.zip"],
+  ["windows-x86","🖥️ Windows 32-bit",n=>n==="IamTheSwarm-windows-x86.zip"],
+  ["deb-amd64","🐧 Debian/Ubuntu/Mint – PC (amd64)",n=>/^iamtheswarm_.*_amd64\.deb$/.test(n)],
+  ["deb-arm64","🐧 Debian/Ubuntu/Raspberry Pi OS 64-bit (arm64)",n=>/^iamtheswarm_.*_arm64\.deb$/.test(n)],
+  ["deb-armhf","🐧 Raspberry Pi OS 32-bit (armhf)",n=>/^iamtheswarm_.*_armhf\.deb$/.test(n)],
+  ["deb-i386","🐧 Debian/Ubuntu 32-bit (i386)",n=>/^iamtheswarm_.*_i386\.deb$/.test(n)],
+  ["deb-riscv64","🐧 Debian/Ubuntu RISC-V (riscv64)",n=>/^iamtheswarm_.*_riscv64\.deb$/.test(n)],
+  ["rpm-x86_64","🐧 Fedora/openSUSE – PC (x86_64)",n=>/^iamtheswarm-.*\.x86_64\.rpm$/.test(n)],
+  ["rpm-aarch64","🐧 Fedora/openSUSE – ARM (aarch64)",n=>/^iamtheswarm-.*\.aarch64\.rpm$/.test(n)],
+  ["tgz-amd64","🐧 Inny Linux (Arch, Alpine…) – x64",n=>n==="IamTheSwarm-linux-amd64.tar.gz"],
+  ["tgz-arm64","🐧 Inny Linux – ARM 64-bit",n=>n==="IamTheSwarm-linux-arm64.tar.gz"],
+  ["mac-arm64","🍎 macOS – Apple Silicon (M1–M4)",n=>n==="IamTheSwarm-macos-arm64.zip"],
+  ["mac-x64","🍎 macOS – Intel",n=>n==="IamTheSwarm-macos-x64.zip"],
+  ["freebsd-amd64","😈 FreeBSD – sam rdzeń (x64)",n=>n==="swarm-freebsd-amd64"],
+];
+const RELEASES_URL="https://github.com/Kurzoczek/I-AM-THE-SWARM/releases";
+function dlAsset(target){
+  const u=(S&&S.state.update)||{}, ch=(S&&S.state.settings.updateChannel)||"beta";
+  const rel=(ch==="stable"?u.stable:u.beta)||u.beta||u.stable; const t=DL_TARGETS.find(x=>x[0]===target);
+  if(rel&&t){ const a=Object.values(rel.assets||{}).find(x=>t[2](x.name)); if(a) return {url:a.url,name:a.name,size:a.size,tag:rel.tag}; }
+  return {url:RELEASES_URL+(rel?"/tag/"+rel.tag:""),name:"",tag:rel?rel.tag:""};
+}
+function drawDlQR(){
+  const sel=$("#dlSys"); if(!sel) return; store.set("dlSys",sel.value);
+  const a=dlAsset(sel.value);
+  $("#dlQR").src="/api/qr.svg?text="+encodeURIComponent(a.url)+"&key="+encodeURIComponent(KEY);
+  $("#dlInfo").innerHTML=a.name?`<a href="${esc(a.url)}" style="color:var(--acc2)">${esc(a.name)}</a> · ${fmtB(a.size||0)} · ${esc(a.tag)}`:`Brak tego pliku w wydaniu${a.tag?" "+esc(a.tag):""} – kod prowadzi do <a href="${esc(a.url)}" style="color:var(--acc2)">strony wydań</a>`;
+}
 async function addDevice(){
   let ji; try{ ji=await api("/api/join-info"); }catch(e){ toast(e.message); return; }
+  const def=store.get("dlSys","android-arm64");
   modal(`<h3>Dodaj urządzenie do roju</h3>
-  <div class="row" style="align-items:flex-start">
-   <div style="flex:0 0 auto;text-align:center"><img src="/api/join-qr.svg?key=${encodeURIComponent(KEY)}&t=${Date.now()}" alt="Kod QR roju" style="width:240px;height:240px;border-radius:10px;background:#fff;padding:6px"><div class="small muted">kod QR roju „${esc(ji.clusterName)}”</div></div>
-   <div style="flex:1;min-width:240px"><ol class="small" style="padding-left:18px;margin-top:0">
-    <li>Zainstaluj i uruchom aplikację na nowym urządzeniu (APK / EXE / .deb z wydań na GitHubie).</li>
-    <li><b>Telefon:</b> zeskanuj ten kod aparatem – otworzy się aplikacja i sama dołączy do roju. Możesz też w kreatorze nacisnąć „Skanuj kod QR”.</li>
-    <li><b>Komputer:</b> w kreatorze wklej kod dołączenia (poniżej) albo kliknij go jako link na tym komputerze.</li>
+  <div class="row" style="align-items:flex-start;flex-wrap:wrap;gap:14px">
+   <div style="flex:0 0 auto;text-align:center"><div class="small" style="margin-bottom:4px"><b>1. Pobierz aplikację</b></div>
+    <img id="dlQR" alt="Kod QR pobrania aplikacji" style="width:200px;height:200px;border-radius:10px;background:#fff;padding:6px">
+    <select id="dlSys" style="display:block;margin:6px auto 0;max-width:260px" onchange="drawDlQR()">${DL_TARGETS.map(t=>`<option value="${t[0]}" ${t[0]===def?"selected":""}>${esc(t[1])}</option>`).join("")}</select>
+    <div id="dlInfo" class="small muted" style="max-width:260px;margin-top:4px"></div></div>
+   <div style="flex:0 0 auto;text-align:center"><div class="small" style="margin-bottom:4px"><b>2. Dołącz do roju</b></div>
+    <img src="/api/join-qr.svg?key=${encodeURIComponent(KEY)}&t=${Date.now()}" alt="Kod QR roju" style="width:200px;height:200px;border-radius:10px;background:#fff;padding:6px"><div class="small muted">kod QR roju „${esc(ji.clusterName)}”</div></div>
+   <div style="flex:1;min-width:220px"><ol class="small" style="padding-left:18px;margin-top:0">
+    <li>Wybierz system nowego urządzenia i zeskanuj <b>pierwszy kod</b> jego aparatem (albo otwórz link na tym urządzeniu) – pobierze się właściwa aplikacja.</li>
+    <li>Zainstaluj i uruchom aplikację (instrukcje: <a href="#" onclick="closeModal();goHelp('start');return false">Pomoc → Pierwsze kroki</a>).</li>
+    <li><b>Telefon:</b> w kreatorze naciśnij „Skanuj kod QR” i zeskanuj <b>drugi kod</b> – albo zeskanuj go zwykłym aparatem.</li>
+    <li><b>Komputer:</b> w kreatorze wklej kod dołączenia (poniżej) albo kliknij go jako link.</li>
     <li>Rolę (koordynator czy element) aplikacja wybierze sama.</li></ol></div></div>
   <label>Kod dołączenia</label><pre id="jk" style="max-height:90px">${esc(ji.code)}</pre>
   <div class="row"><button class="b2" onclick="navigator.clipboard&&navigator.clipboard.writeText($('#jk').textContent).then(()=>toast('Skopiowano kod'))">Kopiuj kod</button><button class="b2" onclick="closeModal()">Zamknij</button></div>
-  <p class="muted small">Kod zawiera klucz roju – kto go ma, może dołączyć urządzenie i sterować rojem. Nie pokazuj go poza domem.</p>`);
+  <p class="muted small">Drugi kod zawiera klucz roju – kto go ma, może dołączyć urządzenie i sterować rojem. Nie pokazuj go poza domem. Pierwszy kod to tylko adres pliku na GitHubie.</p>`);
+  drawDlQR();
 }
-
+const PURPOSE_PL={image:"🖼 obrazy",video:"🎬 wideo",music:"🎵 muzyka",speech:"🗣 mowa",transcription:"📝 transkrypcja",other:"🔧 inne"};
 const TOOL_PRESETS = {
-  "ACE-Step (muzyka)": {name:"ace-step",title:"ACE-Step – muzyka",purpose:"music",command:"python",args:["generate_small_ace_android.py","--prompt","{prompt}","--lyrics","{lyrics}","--duration","{duration}","--output","{out}"],workDir:"",outputGlob:"*.wav;*.mp3;*.flac",params:[{name:"prompt",label:"Opis stylu / tagi",type:"textarea",default:""},{name:"lyrics",label:"Tekst piosenki",type:"textarea",default:"[instrumental]"},{name:"duration",label:"Długość (s)",type:"number",default:"60"}],minRamMb:3000,timeoutMin:240,resumable:true},
-  "stable-diffusion.cpp (obrazy)": {name:"sd",title:"Obrazy (stable-diffusion.cpp)",purpose:"image",command:"sd",args:["-m","{model}","-p","{prompt}","-W","{width}","-H","{height}","--steps","{steps}","-t","{threads}","-o","{out}/obraz.png"],workDir:"",outputGlob:"*.png",params:[{name:"prompt",label:"Opis obrazu",type:"textarea",default:""},{name:"model",label:"Ścieżka modelu",type:"text",default:"sd-model.gguf"},{name:"width",label:"Szerokość",type:"number",default:"512"},{name:"height",label:"Wysokość",type:"number",default:"512"},{name:"steps",label:"Kroki",type:"number",default:"20"}],minRamMb:2500,timeoutMin:60},
-  "Wideo (własny skrypt)": {name:"wideo",title:"Wideo",purpose:"video",command:"python",args:["generuj_wideo.py","--prompt","{prompt}","--seconds","{duration}","--out","{out}"],workDir:"",outputGlob:"*.mp4;*.webm",params:[{name:"prompt",label:"Opis filmu",type:"textarea",default:""},{name:"duration",label:"Długość (s)",type:"number",default:"5"}],minRamMb:6000,timeoutMin:360},
-  "Whisper.cpp (transkrypcja)": {name:"whisper",title:"Transkrypcja audio",purpose:"transcription",command:"whisper-cli",args:["-m","{model}","-f","{audio}","-t","{threads}","-l","{lang}","-otxt","-osrt","-of","{out}/transkrypcja"],workDir:"",outputGlob:"*.txt;*.srt",params:[{name:"audio",label:"Plik audio (wav 16 kHz)",type:"file",default:""},{name:"model",label:"Ścieżka modelu whisper",type:"text",default:"ggml-base.bin"},{name:"lang",label:"Język",type:"text",default:"pl"}],minRamMb:500,timeoutMin:120},
-  "Piper (mowa)": {name:"piper",title:"Synteza mowy",purpose:"speech",command:"piper",args:["--model","{voice_model}","--output_file","{out}/mowa.wav","--text","{text}"],workDir:"",outputGlob:"*.wav",params:[{name:"text",label:"Tekst",type:"textarea",default:""},{name:"voice_model",label:"Model głosu (.onnx)",type:"text",default:"pl_PL-gosia-medium.onnx"}],minRamMb:300,timeoutMin:20},
-  "FFmpeg (konwersja)": {name:"ffmpeg",title:"Konwersja audio/wideo",purpose:"other",command:"ffmpeg",args:["-y","-i","{plik}","-threads","{threads}","{out}/wynik.{format}"],workDir:"",outputGlob:"wynik.*",params:[{name:"plik",label:"Plik wejściowy",type:"file",default:""},{name:"format",label:"Format wyjściowy",type:"select",default:"mp3",options:"mp3|flac|wav|ogg|m4a|mp4|webm"}],minRamMb:200,timeoutMin:120}
+  "Obrazy (stable-diffusion.cpp)": {name:"obrazy",title:"Obrazy (stable-diffusion.cpp)",purpose:"image",needs:"sd",command:"sd-cli",
+    note:"Tworzy obraz z opisu; gdy dołączysz obraz (np. w czacie w trybie 🖼 Obraz), przerabia go według opisu (img2img). Model: plik .gguf lub .safetensors Stable Diffusion / SDXL z zakładki Modele.",
+    args:["-m","{model}","-p","{prompt}","[-n {negative}]","-W","{width}","-H","{height}","--steps","{steps}","--cfg-scale","{cfg}","-s","{seed}","-t","{threads}","[-i {image} --strength {strength}]","-o","{out}/obraz.png"],
+    workDir:"",outputGlob:"*.png",params:[{name:"prompt",label:"Opis obrazu (najlepiej po angielsku)",type:"textarea",default:""},{name:"negative",label:"Czego unikać (opcjonalnie)",type:"textarea",default:""},{name:"model",label:"Model",type:"model",default:""},{name:"image",label:"Obraz do przeróbki (opcjonalnie)",type:"file",default:""},{name:"strength",label:"Siła przeróbki 0–1 (im więcej, tym mniej z oryginału)",type:"number",default:"0.6"},{name:"width",label:"Szerokość",type:"select",default:"512",options:"512|640|768|1024"},{name:"height",label:"Wysokość",type:"select",default:"512",options:"512|640|768|1024"},{name:"steps",label:"Kroki (więcej = dokładniej, wolniej)",type:"number",default:"20"},{name:"cfg",label:"Trzymanie się opisu (CFG)",type:"number",default:"7"},{name:"seed",label:"Ziarno (-1 = losowe)",type:"number",default:"-1"}],minRamMb:2500,timeoutMin:90},
+  "Transkrypcja (whisper.cpp)": {name:"whisper",title:"Transkrypcja audio",purpose:"transcription",needs:"whisper",command:"whisper-cli",
+    note:"Zamienia nagranie na tekst i napisy .srt. Model whisper pobierzesz w sekcji Programy (whisper.cpp → modele).",
+    args:["-m","{model_path}","-f","{audio}","-t","{threads}","-l","{lang}","-otxt","-osrt","-of","{out}/transkrypcja"],workDir:"",outputGlob:"*.txt;*.srt",
+    params:[{name:"audio",label:"Plik audio (wav, mp3, flac, ogg)",type:"file",default:""},{name:"model_path",label:"Plik modelu whisper",type:"text",default:"{models}/whisper/ggml-base.bin"},{name:"lang",label:"Język (pl, en, auto…)",type:"text",default:"pl"}],minRamMb:500,timeoutMin:120},
+  "Czytanie tekstu (Piper)": {name:"piper",title:"Synteza mowy",purpose:"speech",needs:"piper",command:"piper",
+    note:"Czyta tekst na głos i zapisuje plik .wav. Polski głos pobierzesz w sekcji Programy (Piper → głosy).",
+    args:["--model","{voice_model}","--output_file","{out}/mowa.wav"],stdin:"{text}",workDir:"",outputGlob:"*.wav",
+    params:[{name:"text",label:"Tekst do przeczytania",type:"textarea",default:""},{name:"voice_model",label:"Głos (.onnx)",type:"select",default:"{models}/piper/pl_PL-gosia-medium.onnx",options:"{models}/piper/pl_PL-gosia-medium.onnx|{models}/piper/pl_PL-darkman-medium.onnx"}],minRamMb:300,timeoutMin:20},
+  "Konwersja audio/wideo (FFmpeg)": {name:"ffmpeg",title:"Konwersja audio/wideo",purpose:"other",needs:"ffmpeg",command:"ffmpeg",
+    note:"Zamienia format pliku (np. wideo → mp3, wav → flac).",
+    args:["-y","-i","{plik}","-threads","{threads}","{out}/wynik.{format}"],workDir:"",outputGlob:"wynik.*",
+    params:[{name:"plik",label:"Plik wejściowy",type:"file",default:""},{name:"format",label:"Format wyjściowy",type:"select",default:"mp3",options:"mp3|flac|wav|ogg|m4a|mp4|webm|mkv"}],minRamMb:200,timeoutMin:120},
+  "Muzyka (ACE-Step – skrypt Python)": {name:"ace-step",title:"ACE-Step – muzyka",purpose:"music",needs:"python",command:"python3",
+    note:"Wymaga zainstalowanego ACE-Step i skryptu generującego (np. generate_small_ace_android.py) w folderze roboczym – zobacz Samouczki → Muzyka.",
+    args:["generate_small_ace_android.py","--prompt","{prompt}","--lyrics","{lyrics}","--duration","{duration}","--output","{out}"],workDir:"",outputGlob:"*.wav;*.mp3;*.flac",
+    params:[{name:"prompt",label:"Opis stylu / tagi",type:"textarea",default:""},{name:"lyrics",label:"Tekst piosenki",type:"textarea",default:"[instrumental]"},{name:"duration",label:"Długość (s)",type:"number",default:"60"}],minRamMb:3000,timeoutMin:240,resumable:true},
+  "Wideo (własny skrypt)": {name:"wideo",title:"Wideo",purpose:"video",needs:"python",command:"python3",
+    note:"Szablon dla własnego skryptu generującego film (np. Wan, LTX-Video w Pythonie). Skrypt dostaje opis i folder wyników {out}.",
+    args:["generuj_wideo.py","--prompt","{prompt}","--seconds","{duration}","[--image {image}]","--out","{out}"],workDir:"",outputGlob:"*.mp4;*.webm",
+    params:[{name:"prompt",label:"Opis filmu",type:"textarea",default:""},{name:"image",label:"Obraz startowy (opcjonalnie)",type:"file",default:""},{name:"duration",label:"Długość (s)",type:"number",default:"5"}],minRamMb:6000,timeoutMin:360},
+  "Pusty szablon": {name:"moje-narzedzie",title:"Moje narzędzie",purpose:"other",command:"",note:"",args:[],workDir:"",outputGlob:"*",params:[{name:"prompt",label:"Opis",type:"textarea",default:""}],minRamMb:0,timeoutMin:60}
 };
+
+// ================= Narzędzia =================
+let TOOLSETS={}; // id urządzenia → {tools,os,…} | {error}
+async function loadToolsets(){
+  const ns=nodes().filter(n=>alive(n.id));
+  await Promise.all(ns.map(async n=>{ try{ TOOLSETS[n.id]=await api(`/api/node/${n.id}/local/toolset`); }catch(e){ TOOLSETS[n.id]={error:e.message,tools:[]}; } }));
+}
+function vNarzedzia(){
+  const sel=store.get("toolNode",S.self);
+  $("#main").innerHTML=bannerHTML()+`
+  <div class="card"><div class="row"><h3 style="flex:3;margin:0">Narzędzia w roju</h3>
+    <div style="flex:0 0 auto"><button class="b2" onclick="toolDialog(false)">▶ Uruchom narzędzie</button> <button class="b2" onclick="goHelp('narzedzia')">❓ Pomoc</button></div></div>
+   <p class="muted small">Narzędzia to programy uruchamiane przez rój: obrazy, muzyka, wideo, mowa, transkrypcja, konwersje. Każde urządzenie ma własną listę – rój zleca zadanie temu, które ma narzędzie o potrzebnym przeznaczeniu i dość pamięci. Tryby czatu 🖼 Obraz, 🎬 Wideo i 🎵 Muzyka korzystają właśnie z nich.</p>
+   <div style="overflow:auto"><table id="toolT"><tr><td class="muted">Wczytywanie narzędzi z urządzeń…</td></tr></table></div></div>
+  <div class="grid" style="margin-top:14px;grid-template-columns:repeat(auto-fill,minmax(360px,1fr))">
+   <div class="card"><h3>Dodaj narzędzie</h3>
+    <label>Urządzenie</label><select id="tnNode">${nodes().map(n=>`<option value="${n.id}" ${n.id===sel?"selected":""}>${esc(n.name)} – ${platIcon(n.platform)}</option>`).join("")}</select>
+    <label>Szablon</label><select id="tnPre">${Object.keys(TOOL_PRESETS).map(k=>`<option>${esc(k)}</option>`).join("")}</select>
+    <div id="tnNote" class="small muted" style="margin-top:6px"></div>
+    <div class="row" style="margin-top:10px"><button class="b" id="tnAdd">+ Dodaj i dostosuj</button></div></div>
+   <div class="card" id="progBox"><h3>Programy dla narzędzi i usług</h3><div class="muted small">Wczytywanie…</div></div>
+  </div>`;
+  const note=()=>{ const t=TOOL_PRESETS[$("#tnPre").value]; $("#tnNote").innerHTML=esc(t.note||"")+(t.needs?` <br>Potrzebny program: <b>${esc(instName(t.needs))}</b> – zainstalujesz go obok, w sekcji „Programy”.`:""); };
+  $("#tnPre").onchange=note; note();
+  $("#tnNode").onchange=e=>{ store.set("toolNode",e.target.value); drawPrograms(); };
+  $("#tnAdd").onclick=async()=>{ const nid=$("#tnNode").value; if(!TOOLSETS[nid]) await loadToolsets(); const t=JSON.parse(JSON.stringify(TOOL_PRESETS[$("#tnPre").value]));
+    const ts=TOOLSETS[nid]||{}; if(ts.os==="windows"&&t.command==="python3") t.command="python";
+    toolEditor(nid,null,t); };
+  drawPrograms();
+  loadToolsets().then(updToolsTable);
+}
+const INST_NAMES={llama:"llama.cpp",sd:"stable-diffusion.cpp",whisper:"whisper.cpp",piper:"Piper",ffmpeg:"FFmpeg",podman:"Podman",docker:"Docker",cloudflared:"cloudflared",python:"Python 3",git:"Git"};
+const instName=id=>INST_NAMES[id]||id;
+function updToolsTable(){
+  const t=$("#toolT"); if(!t) return;
+  const rows=[];
+  for(const n of nodes()){ const ts=TOOLSETS[n.id]; if(!ts) continue;
+    if(ts.error){ rows.push(`<tr><td colspan="5" class="small" style="color:var(--warn)">${esc(n.name)}: ${esc(ts.error)}</td></tr>`); continue; }
+    ts.tools.forEach((x,i)=>rows.push(`<tr><td><b>${esc(x.title||x.name)}</b><div class="small muted">${esc(x.name)}${x.note?" · "+esc(x.note.slice(0,120)):""}</div></td>
+     <td>${PURPOSE_PL[x.purpose]||esc(x.purpose||"—")}</td><td>${esc(n.name)}</td>
+     <td class="small">${x.found?`<span style="color:var(--ok)">✓</span> <span class="muted">${esc(x.found)}</span>`:`<span style="color:var(--warn)">✗ nie znaleziono „${esc(x.command)}”</span>${x.needs?` – <a href="#" onclick="installProg('${n.id}','${esc(x.needs)}');return false">zainstaluj ${esc(instName(x.needs))}</a>`:""}`}</td>
+     <td style="white-space:nowrap"><button class="b2" onclick="toolEditor('${n.id}',${i})">Edytuj</button><button class="b2" onclick="toolCopy('${n.id}',${i})">Kopiuj na…</button><button class="b2 danger" onclick="toolDel('${n.id}',${i})">✕</button></td></tr>`));
+  }
+  const off=nodes().filter(n=>!alive(n.id));
+  t.innerHTML=`<tr><th>Narzędzie</th><th>Do czego</th><th>Urządzenie</th><th>Program</th><th></th></tr>`+(rows.join("")||`<tr><td colspan="5" class="muted">Żadne urządzenie nie ma jeszcze narzędzi – dodaj pierwsze z szablonu poniżej.</td></tr>`)+
+    (off.length?`<tr><td colspan="5" class="small muted">Niedostępne teraz (ich narzędzia nie są widoczne): ${off.map(n=>esc(n.name)).join(", ")}</td></tr>`:"");
+}
+async function saveToolset(nid,tools){
+  await api(`/api/node/${nid}/local/toolset`,{method:"PUT",json:{tools}});
+  TOOLSETS[nid]=await api(`/api/node/${nid}/local/toolset`); updToolsTable();
+}
+async function toolDel(nid,i){
+  const ts=TOOLSETS[nid]; const x=ts.tools[i]; if(!confirm(`Usunąć narzędzie „${x.title||x.name}” z urządzenia ${nodeName(nid)}?`)) return;
+  try{ await saveToolset(nid,ts.tools.filter((_,k)=>k!==i).map(stripFound)); toast("Usunięto"); }catch(e){ toast(e.message); }
+}
+const stripFound=t=>{ const o={...t}; delete o.found; return o; };
+function toolCopy(nid,i){
+  const x=stripFound(TOOLSETS[nid].tools[i]);
+  modal(`<h3>Kopiuj „${esc(x.title||x.name)}”</h3><p class="small muted">Definicja narzędzia trafi na wybrane urządzenia. Program (${esc(x.command)}) musi być tam zainstalowany – sprawdzisz to w tabeli.</p>
+   ${nodes().filter(n=>n.id!==nid&&alive(n.id)).map(n=>`<label class="check"><input type="checkbox" class="tcN" value="${n.id}"> ${esc(n.name)} – ${platIcon(n.platform)}</label>`).join("")||'<div class="muted">Brak innych dostępnych urządzeń.</div>'}
+   <div class="row" style="margin-top:10px"><button class="b" id="tcGo">Kopiuj</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
+  $("#tcGo").onclick=async()=>{ for(const c of document.querySelectorAll(".tcN:checked")){ const ts=TOOLSETS[c.value]; if(!ts||ts.error) continue;
+      const list=ts.tools.map(stripFound).filter(t=>t.name!==x.name).concat([x]); try{ await saveToolset(c.value,list); }catch(e){ toast(nodeName(c.value)+": "+e.message); } }
+    closeModal(); toast("Skopiowano"); };
+}
+// edytor narzędzia – formularz zamiast JSON (JSON dostępny dla zaawansowanych)
+function toolEditor(nid,idx,preset){
+  const ts=TOOLSETS[nid]||{tools:[]};
+  const t=preset||stripFound(ts.tools[idx]);
+  const typeOpt=v=>["text","textarea","number","select","file","model"].map(o=>`<option ${o===v?"selected":""} value="${o}">${{text:"tekst",textarea:"długi tekst",number:"liczba",select:"lista wyboru",file:"plik",model:"model z roju"}[o]}</option>`).join("");
+  const prow=p=>`<tr><td><input class="pN" value="${esc(p.name)}" placeholder="nazwa"></td><td><input class="pL" value="${esc(p.label||"")}" placeholder="etykieta"></td><td><select class="pT">${typeOpt(p.type||"text")}</select></td><td><input class="pD" value="${esc(p.default||"")}"></td><td><input class="pO" value="${esc(p.options||"")}" placeholder="a|b|c"></td><td><button class="b2" onclick="this.closest('tr').remove()">✕</button></td></tr>`;
+  modal(`<h3>${idx===null||idx===undefined?"Nowe narzędzie":"Edycja narzędzia"} – ${esc(nodeName(nid))}</h3>
+   ${t.note?`<p class="small muted">${esc(t.note)}</p>`:""}
+   <div class="row"><div><label>Nazwa (bez spacji)</label><input id="teName" value="${esc(t.name)}"></div><div><label>Tytuł</label><input id="teTitle" value="${esc(t.title||"")}"></div>
+    <div><label>Do czego</label><select id="tePur">${Object.entries(PURPOSE_PL).map(([k,v])=>`<option value="${k}" ${k===t.purpose?"selected":""}>${v}</option>`).join("")}</select></div></div>
+   <div class="row"><div style="flex:2"><label>Program (polecenie lub pełna ścieżka)</label><input id="teCmd" value="${esc(t.command||"")}" list="teBins"><datalist id="teBins">${["sd-cli","sd","whisper-cli","piper","ffmpeg","python3","python","llama-server"].map(b=>`<option>${b}</option>`).join("")}</datalist></div>
+    <div><label>Folder roboczy</label><input id="teWd" value="${esc(t.workDir||"")}" placeholder="opcjonalnie"></div></div>
+   <label>Argumenty – jeden w linii. Zmienne: {nazwa_parametru}, {out}, {threads}, {models}, {tools}, {job}, {rpc}. Linia w [nawiasach] jest opcjonalna, np. <code>[-i {image}]</code></label>
+   <textarea id="teArgs" style="min-height:120px;font-family:ui-monospace,Consolas,monospace;font-size:12px">${esc((t.args||[]).join("\n"))}</textarea>
+   <label>Tekst na wejście programu (stdin, opcjonalnie)</label><input id="teStdin" value="${esc(t.stdin||"")}" placeholder="np. {text}">
+   <h3 style="margin-top:12px">Parametry (pola w oknie uruchamiania)</h3>
+   <div style="overflow:auto"><table id="teP"><tr><th>Nazwa</th><th>Etykieta</th><th>Typ</th><th>Domyślnie</th><th>Opcje</th><th></th></tr>${(t.params||[]).map(prow).join("")}</table></div>
+   <button class="b2" id="teAddP" style="margin-top:6px">+ Parametr</button>
+   <div class="row"><div><label>Pliki wyników</label><input id="teGlob" value="${esc(t.outputGlob||"*")}"></div><div><label>Min. RAM (MB)</label><input id="teRam" type="number" value="${t.minRamMb||0}"></div><div><label>Limit czasu (min)</label><input id="teTo" type="number" value="${t.timeoutMin||60}"></div></div>
+   <label class="check"><input type="checkbox" id="teRes" ${t.resumable?"checked":""}> Można wznowić po przerwie (program obsługuje SWARM_RESUME)</label>
+   <details style="margin-top:8px"><summary class="small">Zaawansowane: definicja JSON</summary><textarea id="teJson" style="min-height:160px;font-family:ui-monospace,Consolas,monospace;font-size:12px"></textarea><button class="b2" id="teFromJson">Wczytaj z JSON</button></details>
+   <div class="row" style="margin-top:12px"><button class="b" id="teSave">Zapisz na urządzeniu</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
+  const collect=()=>{ const o={...t,name:$("#teName").value.trim(),title:$("#teTitle").value.trim(),purpose:$("#tePur").value,command:$("#teCmd").value.trim(),workDir:$("#teWd").value.trim(),
+      args:$("#teArgs").value.split("\n").map(x=>x.trim()).filter(Boolean),stdin:$("#teStdin").value,outputGlob:$("#teGlob").value.trim(),minRamMb:+$("#teRam").value||0,timeoutMin:+$("#teTo").value||0,resumable:$("#teRes").checked,
+      params:[...document.querySelectorAll("#teP tr")].slice(1).map(r=>({name:r.querySelector(".pN").value.trim(),label:r.querySelector(".pL").value,type:r.querySelector(".pT").value,default:r.querySelector(".pD").value,options:r.querySelector(".pO").value})).filter(p=>p.name)};
+    if(!o.stdin) delete o.stdin; return o; };
+  const sync=()=>{ $("#teJson").value=JSON.stringify(collect(),null,2); };
+  document.querySelector(".modal details").ontoggle=sync;
+  $("#teAddP").onclick=()=>{ $("#teP").insertAdjacentHTML("beforeend",prow({name:"",label:"",type:"text",default:""})); };
+  $("#teFromJson").onclick=()=>{ let o; try{ o=JSON.parse($("#teJson").value); }catch(e){ toast("Błąd JSON: "+e.message); return; } closeModal(); toolEditor(nid,idx,o); };
+  $("#teSave").onclick=async()=>{
+    const o=collect(); if(!/^[\w.-]+$/.test(o.name)){ toast("Nazwa: tylko litery, cyfry, - _ ."); return; }
+    if(!o.command){ toast("Podaj program"); return; }
+    if(!TOOLSETS[nid]) await loadToolsets();
+    const list=(TOOLSETS[nid].tools||[]).map(stripFound);
+    if(idx===null||idx===undefined){ if(list.some(x=>x.name===o.name)){ toast("Na tym urządzeniu jest już narzędzie o tej nazwie"); return; } list.push(o); } else list[idx]=o;
+    try{ await saveToolset(nid,list); closeModal(); toast("Zapisano narzędzie"); }catch(e){ toast(e.message); }
+  };
+}
+// ---------- programy (instalator) ----------
+let PROG_POLL=null;
+async function drawPrograms(){
+  const box=$("#progBox"); if(!box) return;
+  const nid=($("#tnNode")&&$("#tnNode").value)||store.get("toolNode",S.self);
+  let d; try{ d=await api(`/api/node/${nid}/local/install`); }catch(e){ box.innerHTML=`<h3>Programy dla narzędzi i usług</h3><div class="small" style="color:var(--err)">${esc(nodeName(nid))}: ${esc(e.message)}</div>`; return; }
+  const canInst=can("admin");
+  const methodPL={pobranie:"pobierz z GitHuba",system:"menedżer pakietów systemu",winget:"winget",brew:"Homebrew"};
+  box.innerHTML=`<h3>Programy dla narzędzi i usług – ${esc(nodeName(nid))}</h3>
+   <p class="small muted">${d.android?"Android nie pozwala uruchamiać pobranych programów – na telefonie działają tylko silnik czatu wbudowany w aplikację i narzędzia na innych urządzeniach roju.":`Programy pobrane przez rój trafiają do folderu <code>${esc(d.dir)}</code> i nie wymagają uprawnień administratora. ${d.os==="linux"&&!d.rootHelper?"Instalacja z menedżera pakietów działa po zainstalowaniu aplikacji z paczki .deb/.rpm – inaczej użyj polecenia podanego przy programie.":""}`}</p>
+   ${d.packages.map(p=>{ const j=p.job; const busy=j&&j.status==="trwa";
+     return `<div class="ev" style="display:block"><div><b>${esc(p.name)}</b> ${p.installed?`<span class="pill st-done">zainstalowany</span>`:`<span class="pill st-queued">brak</span>`}</div>
+      <div class="small muted">${esc(p.desc)}<br>Do: ${esc(p.for)}${p.size?" · "+esc(p.size):""}</div>
+      ${p.installed?`<div class="small muted">${esc(p.installed)}</div>`:""}
+      ${busy?`<div class="bar"><i style="width:${(j.progress||0).toFixed(0)}%"></i></div><div class="small">${esc(j.step||"")}</div>`:""}
+      ${j&&j.status==="błąd"?`<div class="small" style="color:var(--err)">${esc(j.error)}</div>`:""}
+      ${j&&j.status==="gotowe"&&!busy?`<div class="small" style="color:var(--ok)">✓ ${esc(j.step)}</div>`:""}
+      <div style="margin-top:5px;display:flex;flex-wrap:wrap;gap:5px">${canInst&&!busy?(p.methods||[]).map(m=>`<button class="b2" onclick="installProg('${nid}','${p.id}','${m}')">${p.installed?"↻ Zainstaluj ponownie":"⬇ Zainstaluj"} (${methodPL[m]||m})</button>`).join(""):""}</div>
+      ${!(p.methods||[]).length&&!p.installed&&p.manual?`<div class="small" style="margin-top:4px">Ręcznie: <code>${esc(p.manual)}</code></div>`:""}
+      ${(p.extras||[]).length?`<div style="margin-top:6px">${p.extras.map(e=>{ const ej=e.job; const eb=ej&&ej.status==="trwa"; return `<div class="small">• ${esc(e.name)} (${esc(e.size)}) ${e.have?'<span style="color:var(--ok)">✓ pobrany</span>':eb?`– ${(ej.progress||0).toFixed(0)}%`:canInst&&!d.android?`<a href="#" onclick="installProg('${nid}','${e.id}');return false">pobierz</a>`:""}${ej&&ej.status==="błąd"?` <span style="color:var(--err)">${esc(ej.error)}</span>`:""}</div>`; }).join("")}</div>`:""}
+     </div>`; }).join("")}`;
+  const busy=d.packages.some(p=>(p.job&&p.job.status==="trwa")||(p.extras||[]).some(e=>e.job&&e.job.status==="trwa"));
+  clearTimeout(PROG_POLL); if(busy&&TAB==="narzedzia") PROG_POLL=setTimeout(drawPrograms,2000);
+}
+async function installProg(nid,id,method){
+  if(!can("admin")){ toast("Instalacja programów wymaga roli administratora"); return; }
+  try{ await api(`/api/node/${nid}/local/install`,{json:{id,method:method||""}}); toast("Instalacja rozpoczęta na "+nodeName(nid)); }catch(e){ toast(e.message,9000); }
+  if(TAB!=="narzedzia"){ TAB="narzedzia"; store.set("tab",TAB); buildNav(); render(true); }
+  if($("#tnNode")){ $("#tnNode").value=nid; store.set("toolNode",nid); }
+  drawPrograms(); setTimeout(()=>loadToolsets().then(updToolsTable),3000);
+}
 
 async function editDevice(id){
   DEV_OPEN=id;
@@ -1213,18 +1428,15 @@ async function editDevice(id){
       <div style="margin-top:8px" class="row"><button class="b2" id="e_bench">Uruchom test (~5 s)</button><button class="b2" id="e_unload">Zwolnij model z RAM</button></div>
     </div>
    </div>
-   <h3 style="margin-top:14px">Narzędzia na tym urządzeniu (np. ACE-Step)</h3>
-   <p class="muted small">Polecenie i argumenty. W argumentach możesz użyć: <code>{nazwa_parametru}</code>, <code>{out}</code> – folder wyników zadania, <code>{threads}</code> – przydzielone wątki, <code>{job}</code>, <code>{rpc}</code> – urządzenia z puli mocy (dla silników ggml z obsługą RPC). Pole <code>purpose</code> (image, music, video, speech, transcription, other) mówi API, do czego służy narzędzie. Program dostaje też zmienne środowiskowe SWARM_OUT, SWARM_THREADS, SWARM_RAM_MB, SWARM_RESUME (true = ponowne uruchomienie w tym samym folderze – skrypt może wznowić pracę). Postęp: wypisuj „NN%” na wyjściu.</p>
-   <div class="row" style="margin-bottom:6px">${Object.keys(TOOL_PRESETS).map(k=>`<button class="b2" data-preset="${esc(k)}">+ ${esc(k)}</button>`).join("")}</div>
-   <textarea id="e_tools" style="min-height:220px;font-family:ui-monospace,Consolas,monospace;font-size:12px">${esc(JSON.stringify(c.tools||[],null,2))}</textarea>
+   <h3 style="margin-top:14px">Narzędzia na tym urządzeniu</h3>
+   <p class="small">${(c.tools||[]).length?(c.tools||[]).map(t=>`<span class="badge">${esc(t.title||t.name)}</span>`).join(" "):'<span class="muted">brak</span>'} · <a href="#" onclick="store.set('toolNode','${id}');goTab('narzedzia');return false">Zarządzaj w zakładce Narzędzia →</a></p>
    <div class="row" style="margin-top:12px"><button class="b" id="e_save">Zapisz ustawienia urządzenia</button>
    ${id!==S.self?`<button class="b2 danger" id="e_forget">Usuń urządzenie z roju</button>`:""}</div></div>`;
-  box.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{ let t=[]; try{ t=JSON.parse($("#e_tools").value||"[]"); }catch(e){ toast("Popraw JSON narzędzi"); return; } t.push(JSON.parse(JSON.stringify(TOOL_PRESETS[b.dataset.preset]))); $("#e_tools").value=JSON.stringify(t,null,2); toast("Dodano szablon – dostosuj polecenie i argumenty do swojego skryptu"); });
   $("#e_bench").onclick=async()=>{ $("#e_bench").disabled=true; $("#benchBox").textContent="Test w toku…"; try{ const b=await api(`/api/node/${id}/local/bench`,{json:{}}); $("#benchBox").innerHTML=`${b.gflops.toFixed(1)} GFLOPS · pamięć ${b.memGBs.toFixed(1)} GB/s · wynik ${Math.round(b.score)}<br>${esc(b.recText)}`; }catch(e){ $("#benchBox").textContent=e.message; } $("#e_bench").disabled=false; };
   $("#e_unload").onclick=async()=>{ try{ await api(`/api/node/${id}/local/unload`,{json:{}}); toast("Zwolniono"); }catch(e){ toast(e.message); } };
   if($("#e_forget")) $("#e_forget").onclick=async()=>{ if(!confirm("Usunąć urządzenie z roju? Wróci, jeśli zostanie uruchomione z tym samym kluczem.")) return; try{ await api("/api/nodes/"+id,{method:"DELETE"}); DEV_OPEN=null; $("#devEdit").innerHTML=""; refresh(); }catch(e){ toast(e.message); } };
   $("#e_save").onclick=async()=>{
-    let tools; try{ tools=JSON.parse($("#e_tools").value||"[]"); }catch(e){ toast("Błąd w JSON narzędzi: "+e.message); return; }
+    const tools=c.tools||[];
     const ext=$("#e_ext").value.split("\n").map(l=>l.split("=")).filter(p=>p.length>=2&&p[1].trim()).map(p=>({name:p[0].trim(),url:p.slice(1).join("=").trim()}));
     const nc={ name:$("#e_name").value.trim(), dirs:{models:$("#e_dm").value,outputs:$("#e_do").value,downloads:$("#e_dd").value,cache:$("#e_dc").value},
       limits:{mode:$("#e_mode").value,maxRamPercent:+$("#e_ram").value,maxThreads:+$("#e_thr").value,slots:+$("#e_slots").value,minBattery:+$("#e_bat").value,requireCharging:$("#e_chg").checked,maxTempC:+$("#e_temp").value,role:$("#e_role").value},
@@ -1319,27 +1531,73 @@ function poolText(){
 
 // ================= Usługi (w stylu homedroid) =================
 const SVC_CATALOG = {
-  "Jellyfin (multimedia)": {name:"Jellyfin",kind:"docker",image:"jellyfin/jellyfin",ports:["8096:8096"],volumes:["{data}/config:/config","{data}/cache:/cache","{outputs}:/media/wyniki","{downloads}:/media/pobrane"],webPort:8096,note:"Serwer filmów i muzyki"},
-  "qBittorrent": {name:"qBittorrent",kind:"docker",image:"lscr.io/linuxserver/qbittorrent",ports:["8081:8081","6881:6881","6881:6881/udp"],env:["WEBUI_PORT=8081"],volumes:["{data}/config:/config","{downloads}:/downloads"],webPort:8081,note:"Pobieranie torrentów"},
-  "Home Assistant": {name:"Home Assistant",kind:"docker",image:"ghcr.io/home-assistant/home-assistant:stable",hostNet:true,volumes:["{data}/config:/config"],webPort:8123,note:"Inteligentny dom (sieć hosta – najlepiej Linux)"},
-  "AdGuard Home": {name:"AdGuard Home",kind:"docker",image:"adguard/adguardhome",ports:["3000:3000","5353:53/udp","5353:53/tcp","8082:80"],volumes:["{data}/work:/opt/adguardhome/work","{data}/conf:/opt/adguardhome/conf"],webPort:3000,note:"Blokowanie reklam w sieci (DNS na porcie 5353)"},
-  "Syncthing": {name:"Syncthing",kind:"docker",image:"syncthing/syncthing",ports:["8384:8384","22000:22000"],volumes:["{data}:/var/syncthing","{outputs}:/var/syncthing/wyniki"],webPort:8384,note:"Synchronizacja folderów"},
-  "Vaultwarden (hasła)": {name:"Vaultwarden",kind:"docker",image:"vaultwarden/server",ports:["8083:80"],volumes:["{data}:/data"],webPort:8083,note:"Menedżer haseł"},
-  "Immich (zdjęcia)": {name:"Immich",kind:"docker",image:"ghcr.io/immich-app/immich-server:release",ports:["2283:2283"],volumes:["{data}/upload:/usr/src/app/upload"],env:["DB_HOSTNAME=immich-db"],webPort:2283,note:"Wymaga bazy PostgreSQL i Redis – zalecana instalacja docker compose; ten wpis to punkt wyjścia"},
-  "Tunel Cloudflare": {name:"Tunel Cloudflare",kind:"native",command:"cloudflared",args:["tunnel","--no-autoupdate","run","--token","WKLEJ_TOKEN"],note:"Dostęp z internetu bez przekierowania portów"},
-  "Własny program": {name:"Mój program",kind:"native",command:"moj-program",args:[],webPort:0,note:""}
+  "Jellyfin (multimedia)": {name:"Jellyfin",kind:"docker",image:"jellyfin/jellyfin",ports:["8096:8096"],volumes:["{data}/config:/config","{data}/cache:/cache","{outputs}:/media/wyniki","{downloads}:/media/pobrane"],webPort:8096,note:"Serwer filmów i muzyki",
+    desc:"Twoja domowa „Netflix”: filmy, seriale, muzyka i zdjęcia z dysków roju, odtwarzane w przeglądarce, na telewizorze (aplikacja Jellyfin) i telefonie. Wyniki zadań roju i pobrane pliki są od razu widoczne jako biblioteki.",
+    tut:["Zainstaluj Podmana albo Dockera na komputerze, który ma pracować jako serwer (przycisk „Zainstaluj potrzebne programy”).","Dodaj usługę – rój wybierze urządzenie z kontenerami (możesz ją przypiąć w „Edytuj”).","Gdy stan zmieni się na „działa”, kliknij „Otwórz” i przejdź kreator Jellyfin (konto administratora, język polski).","Dodaj biblioteki: /media/wyniki (wyniki roju) i /media/pobrane; własne foldery dopisz w „Edytuj” → volumes, np. \"/home/ja/Filmy:/media/filmy\".","Na telewizorze i telefonie zainstaluj aplikację Jellyfin i wpisz adres z przycisku „Otwórz”."]},
+  "qBittorrent": {name:"qBittorrent",kind:"docker",image:"lscr.io/linuxserver/qbittorrent",ports:["8081:8081","6881:6881","6881:6881/udp"],env:["WEBUI_PORT=8081"],volumes:["{data}/config:/config","{downloads}:/downloads"],webPort:8081,note:"Pobieranie torrentów",
+    desc:"Klient torrent z panelem w przeglądarce. Pobrane pliki trafiają do folderu „Pobrane” urządzenia, więc widzi je też Jellyfin.",
+    tut:["Zainstaluj Podmana albo Dockera.","Dodaj usługę i poczekaj na stan „działa”.","Hasło pierwszego logowania (użytkownik admin) znajdziesz w dzienniku urządzenia: Urządzenia → Zarządzaj → 📜 Dziennik (szukaj „temporary password”).","Po zalogowaniu zmień hasło: Narzędzia → Opcje → Interfejs WWW."]},
+  "Home Assistant": {name:"Home Assistant",kind:"docker",image:"ghcr.io/home-assistant/home-assistant:stable",hostNet:true,volumes:["{data}/config:/config"],webPort:8123,note:"Inteligentny dom (sieć hosta – najlepiej Linux)",
+    desc:"Centrum inteligentnego domu: oświetlenie, gniazdka, czujniki, automatyzacje. Używa sieci hosta, żeby wykrywać urządzenia w domu – działa najlepiej na Linuksie.",
+    tut:["Zainstaluj Podmana albo Dockera na komputerze z Linuksem, który jest stale włączony.","Dodaj usługę i przypnij ją do tego komputera (Edytuj → Przypnij), żeby nie wędrowała między urządzeniami.","Otwórz panel (port 8123) i utwórz konto.","Dodaj integracje: Ustawienia → Urządzenia i usługi → Dodaj integrację."]},
+  "AdGuard Home": {name:"AdGuard Home",kind:"docker",image:"adguard/adguardhome",ports:["3000:3000","5353:53/udp","5353:53/tcp","8082:80"],volumes:["{data}/work:/opt/adguardhome/work","{data}/conf:/opt/adguardhome/conf"],webPort:3000,note:"Blokowanie reklam w sieci (DNS na porcie 5353)",
+    desc:"Filtr reklam i śledzenia dla całej sieci domowej (serwer DNS). Port 53 jest zwykle zajęty, więc usługa odpowiada na porcie 5353 – do użycia w routerze ustaw przekierowanie albo zmień port w „Edytuj”.",
+    tut:["Zainstaluj Podmana albo Dockera i dodaj usługę.","Otwórz kreator (port 3000), ustaw konto administratora.","W routerze ustaw serwer DNS na adres tego urządzenia (jeśli router pozwala podać port – 5353).","Przypnij usługę do jednego urządzenia – adres DNS nie powinien się zmieniać."]},
+  "Syncthing": {name:"Syncthing",kind:"docker",image:"syncthing/syncthing",ports:["8384:8384","22000:22000"],volumes:["{data}:/var/syncthing","{outputs}:/var/syncthing/wyniki"],webPort:8384,note:"Synchronizacja folderów",
+    desc:"Synchronizuje foldery między komputerami i telefonami bez chmury. Wyniki zadań roju są udostępnione jako folder „wyniki”.",
+    tut:["Zainstaluj Podmana albo Dockera i dodaj usługę.","Otwórz panel (port 8384) i ustaw hasło (Akcje → Ustawienia → GUI).","Na telefonie zainstaluj Syncthing, dodaj to urządzenie po identyfikatorze (Akcje → Pokaż ID) i udostępnij folder."]},
+  "Vaultwarden (hasła)": {name:"Vaultwarden",kind:"docker",image:"vaultwarden/server",ports:["8083:80"],volumes:["{data}:/data"],webPort:8083,note:"Menedżer haseł",
+    desc:"Własny serwer haseł zgodny z aplikacjami Bitwarden (telefon, przeglądarka). Hasła zostają w domu.",
+    tut:["Zainstaluj Podmana albo Dockera, dodaj usługę i PRZYPNIJ ją do jednego urządzenia (dane haseł nie powinny wędrować).","Aplikacje Bitwarden wymagają HTTPS – najprościej przez usługę „Tunel Cloudflare” albo odwrotne proxy.","Utwórz konto w panelu, potem w aplikacji Bitwarden wybierz „Serwer własny” i podaj adres."]},
+  "Immich (zdjęcia)": {name:"Immich",kind:"docker",image:"ghcr.io/immich-app/immich-server:release",ports:["2283:2283"],volumes:["{data}/upload:/usr/src/app/upload"],env:["DB_HOSTNAME=immich-db"],webPort:2283,note:"Wymaga bazy PostgreSQL i Redis – zalecana instalacja docker compose; ten wpis to punkt wyjścia",
+    desc:"Kopia zapasowa zdjęć z telefonów z rozpoznawaniem twarzy i wyszukiwaniem (jak Zdjęcia Google). Potrzebuje też bazy PostgreSQL i Redis – pełna instalacja przez docker compose według instrukcji Immich.",
+    tut:["Zainstaluj Dockera (z obsługą compose) na komputerze z dużym dyskiem.","Postępuj według instrukcji https://immich.app/docs/install/docker-compose – uruchomi bazę i serwer.","Ten wpis w roju możesz potem zostawić wyłączony albo zmienić na „native” uruchamiający docker compose up."]},
+  "Tunel Cloudflare": {name:"Tunel Cloudflare",kind:"native",command:"cloudflared",args:["tunnel","--no-autoupdate","run","--token","WKLEJ_TOKEN"],needs:["cloudflared"],note:"Dostęp z internetu bez przekierowania portów",
+    desc:"Udostępnia wybrane usługi roju w internecie pod Twoją domeną, przez szyfrowany tunel Cloudflare – bez otwierania portów na routerze.",
+    tut:["Zainstaluj cloudflared (przycisk „Zainstaluj potrzebne programy”) – rój pobierze go sam.","W panelu Cloudflare: Zero Trust → Networks → Tunnels → Create tunnel, skopiuj token.","W usłudze kliknij „Edytuj” i zamień WKLEJ_TOKEN na swój token.","W Cloudflare dodaj „Public hostname”, np. panel.twojadomena.pl → http://localhost:7700."]},
+  "Własny program": {name:"Mój program",kind:"native",command:"moj-program",args:[],webPort:0,note:"",
+    desc:"Dowolny program uruchamiany przez rój na jednym z urządzeń. Gdy urządzenie zniknie, rój uruchomi go na innym, które ma ten program.",
+    tut:["Zainstaluj program na urządzeniach, które mogą go uruchamiać.","Dodaj usługę i w „Edytuj” wpisz polecenie (command), argumenty (args) i port panelu (webPort)."]}
 };
+const svcNeeds=sp=>{ const c=Object.values(SVC_CATALOG).find(x=>x.name===sp.name&&x.kind===sp.kind)||{}; return sp.needs||c.needs||(sp.kind==="docker"?["podman","docker"]:[]); };
+const svcInfo=sp=>{ const c=Object.values(SVC_CATALOG).find(x=>x.name===sp.name)||{}; return {desc:sp.desc||c.desc||"",tut:sp.tut||c.tut||[]}; };
 function vUslugi(){
   $("#main").innerHTML = bannerHTML()+`
-  <div class="card"><div class="row"><h3 style="flex:3;margin:0">Usługi roju</h3><div style="flex:0 0 auto"><select id="svcCat" style="width:auto">${Object.keys(SVC_CATALOG).map(k=>`<option>${esc(k)}</option>`).join("")}</select> <button class="b" id="svcAdd">+ Dodaj</button></div></div>
-   <p class="muted small">Usługi działają na urządzeniu wybranym przez rój (kontenery: Docker/Podman na PC; natywne: program zainstalowany na urządzeniu). Gdy urządzenie zniknie, usługa uruchomi się na innym – z danymi zapisanymi na nowym urządzeniu.</p>
+  <div class="card"><div class="row"><h3 style="flex:3;margin:0">Usługi roju</h3><div style="flex:0 0 auto"><select id="svcCat" style="width:auto">${Object.keys(SVC_CATALOG).map(k=>`<option>${esc(k)}</option>`).join("")}</select> <button class="b" id="svcAdd">+ Dodaj</button> <button class="b2" onclick="goHelp('uslugi')">❓ Pomoc</button></div></div>
+   <div id="svcCatInfo" class="small" style="margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:10px"></div>
+   <p class="muted small">Usługi działają na urządzeniu wybranym przez rój (kontenery: Podman/Docker na komputerze; natywne: program zainstalowany na urządzeniu). Gdy urządzenie zniknie, usługa uruchomi się na innym – z danymi zapisanymi na nowym urządzeniu. Telefony z Androidem nie uruchamiają usług.</p>
    <div style="overflow:auto"><table id="svcT"></table></div><div id="svcEdit"></div></div>
   <div class="grid" style="margin-top:14px">
    <div class="card" id="webBox"></div>
    <div class="card" id="routBox"></div>
   </div>`;
-  $("#svcAdd").onclick=async()=>{ const t=JSON.parse(JSON.stringify(SVC_CATALOG[$("#svcCat").value])); t.id=newId(); t.enabled=true; await saveSettings(st=>{ st.services=(st.services||[]).concat([t]); }); toast("Dodano usługę – rój wybierze urządzenie"); };
+  const info=()=>{ const t=SVC_CATALOG[$("#svcCat").value]; const nd=svcNeeds(t);
+    $("#svcCatInfo").innerHTML=`<b>${esc(t.name)}</b> – ${esc(t.desc||t.note||"")}${nd.length?`<br><span class="muted">Potrzebne: ${nd.map(instName).join(" lub ")} · ${svcCapable(t).length?`może działać na: ${svcCapable(t).map(nodeName).map(esc).join(", ")}`:`<span style="color:var(--warn)">żadne urządzenie nie ma go teraz</span> – <a href="#" onclick="svcInstallDialog(${esc(JSON.stringify(nd))});return false">zainstaluj</a>`}</span>`:""}
+     ${(t.tut||[]).length?`<details style="margin-top:6px"><summary>Samouczek krok po kroku</summary><ol style="padding-left:18px">${t.tut.map(x=>`<li>${esc(x)}</li>`).join("")}</ol></details>`:""}`; };
+  $("#svcCat").onchange=info; info();
+  $("#svcAdd").onclick=async()=>{ const t=JSON.parse(JSON.stringify(SVC_CATALOG[$("#svcCat").value])); delete t.desc; delete t.tut;
+    if((S.state.settings.services||[]).some(x=>x.name===t.name) && !confirm(`Usługa „${t.name}” już jest na liście. Dodać drugą?`)) return;
+    t.id=newId(); t.enabled=true; await saveSettings(st=>{ st.services=(st.services||[]).concat([t]); }); toast("Dodano usługę – rój wybierze urządzenie"); };
   updSvcList(); drawWeb(); drawRoutines();
+}
+// urządzenia, na których usługa mogłaby działać
+function svcCapable(sp){ return nodes().filter(n=>{ const r=rep(n.id); if(!r||!alive(n.id)) return false;
+  if(sp.kind==="docker") return (r.caps||[]).includes("kontenery");
+  return sp.id?(r.nativeOk||[]).includes(sp.id):(r.caps||[]).includes(sp.command); }).map(n=>n.id); }
+function svcInstallDialog(ids){
+  const pcs=nodes().filter(n=>alive(n.id)&&n.platform!=="android");
+  modal(`<h3>Zainstaluj potrzebne programy</h3>
+   <p class="small muted">Wybierz komputer, na którym usługa ma działać. Rój zainstaluje program sam (pobranie z GitHuba, menedżer pakietów Linuksa, winget na Windows lub Homebrew na macOS). Postęp zobaczysz w zakładce Narzędzia → Programy.</p>
+   <label>Urządzenie</label><select id="siN">${pcs.map(n=>`<option value="${n.id}">${esc(n.name)} – ${platIcon(n.platform)}</option>`).join("")||"<option value=''>brak dostępnych komputerów</option>"}</select>
+   <div class="row" style="margin-top:10px">${ids.map(id=>`<button class="b" onclick="closeModal();installProg($('#siN')?$('#siN').value:'',${esc(JSON.stringify(id))})">⬇ ${esc(instName(id))}</button>`).join("")}<button class="b2" onclick="closeModal()">Anuluj</button></div>
+   ${ids.includes("podman")?`<p class="small muted">Podman działa bez uprawnień administratora – zalecany. Na Windows wymaga WSL2 (po instalacji: „podman machine init”, „podman machine start”).</p>`:""}`);
+}
+function svcHelp(id){
+  const sp=S.state.settings.services.find(s=>s.id===id); const inf=svcInfo(sp);
+  modal(`<h3>${esc(sp.name)}</h3><p>${esc(inf.desc||sp.note||"")}</p>
+   ${inf.tut.length?`<h3>Samouczek</h3><ol style="padding-left:18px">${inf.tut.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>`:""}
+   <p class="small muted">${sp.kind==="docker"?`Kontener: <code>${esc(sp.image)}</code>`:`Program: <code>${esc(sp.command)}</code>`}${sp.webPort?` · panel na porcie ${sp.webPort}`:""}</p>
+   <div class="row"><button class="b2" onclick="closeModal()">Zamknij</button></div>`);
 }
 function newId(){ const a=new Uint8Array(6); (crypto.getRandomValues?crypto.getRandomValues(a):a); return [...a].map(x=>x.toString(16).padStart(2,"0")).join(""); }
 async function saveSettings(fn){ const st=JSON.parse(JSON.stringify(S.state.settings)); fn(st); try{ await api("/api/settings",{method:"PUT",json:st}); await refresh(); return true; }catch(e){ toast(e.message); return false; } }
@@ -1350,10 +1608,10 @@ function updSvcList(){
     const nid=(S.state.svcAssign||{})[sp.id]; const r=nid&&rep(nid); const stt=r&&r.services&&r.services[sp.id];
     const url=stt&&stt.url;
     return `<tr><td><b>${esc(sp.name)}</b><div class="small muted">${sp.kind==="docker"?"kontener "+esc(sp.image):"program "+esc(sp.command)}${sp.note?" · "+esc(sp.note):""}</div></td>
-    <td>${nid?esc(nodeName(nid)):(sp.enabled?'<span class="muted">czeka na urządzenie</span>':"—")}${sp.node?`<div class="small muted">przypięta</div>`:""}</td>
+    <td>${nid?esc(nodeName(nid)):(sp.enabled?(svcCapable(sp).length?'<span class="muted">czeka na urządzenie</span>':`<span style="color:var(--warn)">brak urządzenia z ${esc(svcNeeds(sp).map(instName).join("/")||sp.command)}</span>${svcNeeds(sp).length?`<div><a href="#" class="small" onclick='svcInstallDialog(${esc(JSON.stringify(svcNeeds(sp)))});return false'>zainstaluj potrzebne programy</a></div>`:""}`):"—")}${sp.node?`<div class="small muted">przypięta</div>`:""}</td>
     <td>${!sp.enabled?'<span class="pill st-cancelled">wyłączona</span>':stt?`<span class="pill ${stt.status==="działa"?"st-done":stt.status==="błąd"?"st-failed":"st-running"}">${esc(stt.status)}</span>${stt.error?`<div class="small" style="color:var(--err)">${esc(stt.error)}</div>`:""}`:'<span class="pill st-queued">—</span>'}</td>
     <td style="white-space:nowrap">${url?`<a class="b2" style="text-decoration:none;color:var(--text);padding:5px 10px;border:1px solid var(--line);border-radius:8px" target="_blank" href="${esc(url)}">Otwórz</a>`:""}
-      <button class="b2" onclick="svcToggle('${sp.id}')">${sp.enabled?"Wyłącz":"Włącz"}</button><button class="b2" onclick="svcEdit('${sp.id}')">Edytuj</button><button class="b2 danger" onclick="svcDel('${sp.id}')">✕</button></td></tr>`;}).join("")||`<tr><td colspan="4" class="muted">Brak usług – dodaj z katalogu powyżej.</td></tr>`);
+      <button class="b2" onclick="svcToggle('${sp.id}')">${sp.enabled?"Wyłącz":"Włącz"}</button><button class="b2" onclick="svcHelp('${sp.id}')" title="Opis i samouczek">?</button><button class="b2" onclick="svcEdit('${sp.id}')">Edytuj</button><button class="b2 danger" onclick="svcDel('${sp.id}')">✕</button></td></tr>`;}).join("")||`<tr><td colspan="4" class="muted">Brak usług – dodaj z katalogu powyżej.</td></tr>`);
 }
 async function svcToggle(id){ await saveSettings(st=>{ const x=st.services.find(s=>s.id===id); x.enabled=!x.enabled; }); }
 async function svcDel(id){ if(!confirm("Usunąć usługę? (kontener zostanie zatrzymany, dane zostają na dysku)")) return; await saveSettings(st=>{ st.services=st.services.filter(s=>s.id!==id); }); }
@@ -1466,7 +1724,7 @@ function vApi(){
    <h3 style="margin-top:12px">Inne rodzaje zadań</h3>
    <div class="kv small"><span>Obrazy</span><span><code>POST /v1/images/generations</code></span><span>Muzyka</span><span><code>POST /v1/music/generations</code> → <code>GET …/{id}</code></span><span>Wideo</span><span><code>POST /v1/videos</code> → <code>GET /v1/videos/{id}/content</code></span>
    <span>Mowa (TTS)</span><span><code>POST /v1/audio/speech</code></span><span>Transkrypcja</span><span><code>POST /v1/audio/transcriptions</code></span><span>Dowolne</span><span><code>POST /v1/swarm/tasks</code> {purpose|tool, params}</span><span>Co rój potrafi</span><span><code>GET /v1/swarm/capabilities</code></span></div>
-   <p class="small muted">Obrazy, muzyka, wideo i mowa działają przez narzędzia z polem <code>purpose</code> (Urządzenia → Ustawienia → Narzędzia).</p></div>
+   <p class="small muted">Obrazy, muzyka, wideo i mowa działają przez narzędzia z polem <code>purpose</code> (zakładka Narzędzia).</p></div>
   <div class="card"><h3>Klucze aplikacji</h3><p class="muted small">Każda aplikacja może mieć własny klucz – łatwo go odwołać.</p>
    ${keys.map((k,i)=>`<div class="ev"><div style="flex:1"><b>${esc(k.name)}</b><div class="small muted"><code>${esc(k.key)}</code> · ${fmtT(k.created)}</div>
      <label class="check small" style="margin:4px 0"><input type="checkbox" onchange="apiKeyPol(${i},'strict',this.checked)" ${k.strict?"checked":""}> tylko pełny model</label>

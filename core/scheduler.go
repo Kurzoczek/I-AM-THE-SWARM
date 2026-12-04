@@ -269,14 +269,24 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 			loaded bool
 		}
 		seen := map[string]mc{}
-		matching := func(name string) bool { return hasPurpose(modelPurposes(name, st.Settings.ModelPurposes), purpose) }
+		matchingName := func(name string) bool { return hasPurpose(modelPurposes(name, st.Settings.ModelPurposes), purpose) }
+		// obrazy: lokalny model musi mieć projektor (mmproj) – sama nazwa „vision” nie wystarczy
+		matchingModel := func(m ModelInfo) bool {
+			if purpose == "vision" && m.Source == "local" {
+				return m.Vision
+			}
+			return matchingName(m.Name)
+		}
 		anyMatch := false
 		for _, c := range cands {
 			for _, m := range c.r.Models {
-				if matching(m.Name) {
+				if matchingModel(m) {
 					anyMatch = true
 				}
 			}
+		}
+		if purpose == "vision" && !anyMatch {
+			return pickResult{}, "żaden model w roju nie rozumie obrazów – pobierz model multimodalny razem z plikiem mmproj (Modele → Modele multimodalne)"
 		}
 		for _, c := range cands {
 			for _, m := range c.r.Models {
@@ -284,7 +294,7 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 				if !fits {
 					continue
 				}
-				if anyMatch && !matching(m.Name) {
+				if anyMatch && !matchingModel(m) {
 					continue
 				}
 				if hasPurpose(modelPurposes(m.Name, st.Settings.ModelPurposes), "embedding") && purpose != "embedding" {

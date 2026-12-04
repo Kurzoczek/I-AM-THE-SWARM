@@ -33,7 +33,9 @@ func main() {
 	}
 	log.SetFlags(log.Ltime)
 	if *sysUpdate {
-		os.Exit(runSystemUpdate())
+		u := runSystemUpdate()
+		i := runSystemInstall() // prośba o instalację programu (Narzędzia → Programy)
+		os.Exit(maxInt(u, i))
 	}
 	useBundledLlama()
 
@@ -41,6 +43,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("Błąd konfiguracji: %v", err)
 	}
+	addToolPaths(cfg.Snapshot()) // programy zainstalowane przez rój (Narzędzia → Programy)
 	cfg.Update(func(c *Config) {
 		if *port > 0 {
 			c.HTTPPort = *port

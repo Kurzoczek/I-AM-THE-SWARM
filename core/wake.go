@@ -416,6 +416,10 @@ func (a *App) handleGate(w http.ResponseWriter, r *http.Request) {
 
 // desktopAsk – Linux z pulpitem: powiadomienie z przyciskami (libnotify ≥ 0.8).
 func desktopAsk(cluster string, stop <-chan struct{}) {
+	if runtime.GOOS == "darwin" {
+		macAsk(cluster, stop)
+		return
+	}
 	if runtime.GOOS != "linux" || isAndroid() {
 		return
 	}
@@ -458,5 +462,37 @@ func desktopAsk(cluster string, stop <-chan struct{}) {
 			continue
 		}
 		return // powiadomienie zamknięte bez wyboru
+	}
+}
+
+// macAsk – macOS: okno systemowe z pytaniem (osascript), znika po zgodzie z panelu koordynatora.
+func macAsk(cluster string, stop <-chan struct{}) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case <-stop:
+		case <-ctx.Done():
+		}
+		cancel()
+	}()
+	msg := "Ten Mac wrócił do sieci roju „" + strings.ReplaceAll(cluster, "\"", "'") + "”. Dołączyć? (zgodę można też dać w panelu koordynatora)"
+	script := `display dialog "` + msg + `" with title "I am THE SWARM" buttons {"Nie teraz", "Dołącz"} default button "Dołącz" giving up after 600`
+	out, err := exec.CommandContext(ctx, "osascript", "-e", script).Output()
+	if err != nil {
+		return
+	}
+	act := ""
+	switch {
+	case strings.Contains(string(out), "Dołącz"):
+		act = "join"
+	case strings.Contains(string(out), "Nie teraz"):
+		act = "decline"
+	}
+	if act != "" {
+		select {
+		case gate.local <- act:
+		default:
+		}
 	}
 }

@@ -555,7 +555,8 @@ func (a *Agent) runTool(ctx context.Context, j *Job) {
 	a.mu.Unlock()
 
 	pool := a.poolEndpoints()
-	vals := map[string]string{"out": outDir, "threads": fmt.Sprint(threads), "job": j.ID, "rpc": strings.Join(pool, ",")}
+	vals := map[string]string{"out": outDir, "threads": fmt.Sprint(threads), "job": j.ID, "rpc": strings.Join(pool, ","),
+		"models": cfg.Dirs.Models, "tools": toolsRoot(cfg)}
 	for k, v := range j.Params { // także parametry spoza definicji (np. z API)
 		if _, ok := vals[k]; !ok {
 			vals[k] = v
@@ -585,15 +586,14 @@ func (a *Agent) runTool(ctx context.Context, j *Job) {
 		vals[p.Name] = v
 	}
 	subst := func(s string) string {
-		for k, v := range vals {
-			s = strings.ReplaceAll(s, "{"+k+"}", v)
+		for pass := 0; pass < 2; pass++ { // drugi przebieg: {models} itp. wewnątrz wartości parametrów
+			for k, v := range vals {
+				s = strings.ReplaceAll(s, "{"+k+"}", v)
+			}
 		}
 		return s
 	}
-	var args []string
-	for _, x := range tool.Args {
-		args = append(args, subst(x))
-	}
+	args := toolArgs(tool.Args, vals, subst)
 	timeout := time.Duration(maxInt(1, tool.TimeoutMin)) * time.Minute
 	if tool.TimeoutMin == 0 {
 		timeout = 6 * time.Hour
@@ -607,6 +607,9 @@ func (a *Agent) runTool(ctx context.Context, j *Job) {
 	cmd.Env = append(os.Environ(),
 		"SWARM_OUT="+outDir, "SWARM_THREADS="+fmt.Sprint(threads), "SWARM_RAM_MB="+fmt.Sprint(ram>>20),
 		"SWARM_JOB="+j.ID, "SWARM_RPC="+strings.Join(pool, ","), fmt.Sprintf("SWARM_RESUME=%v", resume), "OMP_NUM_THREADS="+fmt.Sprint(threads))
+	if tool.Stdin != "" {
+		cmd.Stdin = strings.NewReader(subst(tool.Stdin))
+	}
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw
 	hideWindow(cmd)
@@ -875,4 +878,31 @@ func (a *Agent) poolEndpoints() []string {
 		}
 	}
 	return out
+}
+
+var rePlaceholder = regexp.MustCompile(`\{([A-Za-z0-9_]+)\}`)
+
+// toolArgs – argumenty narzędzia. Fragment w nawiasach kwadratowych, np. „[-i {image}]”,
+// jest opcjonalny: trafia do polecenia tylko wtedy, gdy wszystkie jego parametry mają wartość.
+func toolArgs(tmpl []string, vals map[string]string, subst func(string) string) []string {
+	var args []string
+	for _, x := range tmpl {
+		if len(x) > 2 && strings.HasPrefix(x, "[") && strings.HasSuffix(x, "]") {
+			inner := x[1 : len(x)-1]
+			ok := true
+			for _, m := range rePlaceholder.FindAllStringSubmatch(inner, -1) {
+				if strings.TrimSpace(vals[m[1]]) == "" {
+					ok = false
+				}
+			}
+			if ok {
+				for _, part := range strings.Fields(inner) {
+					args = append(args, subst(part))
+				}
+			}
+			continue
+		}
+		args = append(args, subst(x))
+	}
+	return args
 }

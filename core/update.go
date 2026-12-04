@@ -36,6 +36,7 @@ import (
 var (
 	appBuild     = ""
 	appBuildTime = ""
+	llamaTag     = "" // wersja wbudowanego llama.cpp (ustawiana przy budowaniu)
 )
 
 const updateRepo = "Kurzoczek/I-AM-THE-SWARM"
@@ -408,21 +409,67 @@ func coreAssetName() string {
 	return n
 }
 
+// pkgArch – nazwa architektury w paczkach Linuksa.
+func pkgArch(kind string) string {
+	deb := map[string]string{"amd64": "amd64", "arm64": "arm64", "arm": "armhf", "386": "i386", "riscv64": "riscv64"}
+	rpm := map[string]string{"amd64": "x86_64", "arm64": "aarch64", "arm": "armv7hl", "386": "i686", "riscv64": "riscv64"}
+	if kind == "rpm" {
+		return rpm[runtime.GOARCH]
+	}
+	return deb[runtime.GOARCH]
+}
+
+// linuxPkgFormat – czym zainstalowano aplikację: deb albo rpm.
+func linuxPkgFormat() string {
+	if fileExists("/var/lib/dpkg/info/iamtheswarm.list") {
+		return "deb"
+	}
+	if _, err := exec.LookPath("rpm"); err == nil {
+		if exec.Command("rpm", "-q", "iamtheswarm").Run() == nil {
+			return "rpm"
+		}
+	}
+	return "deb"
+}
+
+// linuxPkgAsset – paczka .deb/.rpm wydania dla tego komputera.
+func linuxPkgAsset(assets map[string]RelAsset) (RelAsset, bool) {
+	f := linuxPkgFormat()
+	for n, a := range assets {
+		if f == "deb" && strings.HasPrefix(n, "iamtheswarm_") && strings.HasSuffix(n, "_"+pkgArch("deb")+".deb") {
+			return a, true
+		}
+		if f == "rpm" && strings.HasPrefix(n, "iamtheswarm-") && strings.HasSuffix(n, "."+pkgArch("rpm")+".rpm") {
+			return a, true
+		}
+	}
+	return RelAsset{}, false
+}
+
+// androidAPK – APK dla architektury telefonu (z zapasowym uniwersalnym).
+func androidAPK() []string {
+	abi := map[string]string{"arm64": "arm64", "arm": "armv7", "amd64": "x86_64", "386": "x86"}[runtime.GOARCH]
+	return []string{"IamTheSwarm-android-" + abi + ".apk", "IamTheSwarm-android-universal.apk"}
+}
+
+func windowsZip() string {
+	return "IamTheSwarm-windows-" + map[string]string{"amd64": "x64", "arm64": "arm64", "386": "x86"}[runtime.GOARCH] + ".zip"
+}
+
 func (u *updater) packageAsset(rel *Release) (RelAsset, bool) {
 	switch u.kind {
 	case "android":
-		a, ok := rel.Assets["IamTheSwarm-android-arm64.apk"]
-		return a, ok
-	case "windows":
-		a, ok := rel.Assets["IamTheSwarm-windows-x64.zip"]
-		return a, ok
-	case "deb":
-		for n, a := range rel.Assets {
-			if strings.HasPrefix(n, "iamtheswarm_") && strings.HasSuffix(n, "_"+runtime.GOARCH+".deb") {
+		for _, n := range androidAPK() {
+			if a, ok := rel.Assets[n]; ok {
 				return a, true
 			}
 		}
 		return RelAsset{}, false
+	case "windows":
+		a, ok := rel.Assets[windowsZip()]
+		return a, ok
+	case "deb":
+		return linuxPkgAsset(rel.Assets)
 	}
 	a, ok := rel.Assets[coreAssetName()]
 	return a, ok
@@ -701,14 +748,13 @@ func runSystemUpdate() int {
 	}
 	json.NewDecoder(resp.Body).Decode(&rel)
 	resp.Body.Close()
-	var asset RelAsset
+	all := map[string]RelAsset{}
 	for _, x := range rel.Assets {
-		if strings.HasPrefix(x.Name, "iamtheswarm_") && strings.HasSuffix(x.Name, "_"+runtime.GOARCH+".deb") {
-			asset = RelAsset{Name: x.Name, URL: x.URL, Digest: x.Digest, Size: x.Size}
-		}
+		all[x.Name] = RelAsset{Name: x.Name, URL: x.URL, Digest: x.Digest, Size: x.Size}
 	}
-	if asset.URL == "" {
-		status("error w wydaniu " + tag + " nie ma paczki dla " + runtime.GOARCH)
+	asset, ok := linuxPkgAsset(all)
+	if !ok {
+		status("error w wydaniu " + tag + " nie ma paczki " + linuxPkgFormat() + " dla " + runtime.GOARCH)
 		return 1
 	}
 	dst := filepath.Join("/var/lib/iamtheswarm", filepath.Base(asset.Name))
@@ -716,14 +762,18 @@ func runSystemUpdate() int {
 		status("error " + err.Error())
 		return 1
 	}
-	out, err := exec.Command("dpkg", "-i", dst).CombinedOutput()
+	inst := exec.Command("dpkg", "-i", dst)
+	if strings.HasSuffix(dst, ".rpm") {
+		inst = exec.Command("rpm", "-U", "--replacepkgs", "--oldpackage", dst)
+	}
+	out, err := inst.CombinedOutput()
 	os.Remove(dst)
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
 		if len(msg) > 300 {
 			msg = msg[len(msg)-300:]
 		}
-		status("error dpkg: " + msg)
+		status("error instalacja paczki: " + msg)
 		return 1
 	}
 	status("ok " + tag)

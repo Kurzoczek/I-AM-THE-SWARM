@@ -6,6 +6,7 @@ Dymki: ważne zdarzenia (nowe urządzenie, prośba o dołączenie, aktualizacja,
 Menu: panel, aktualizacje, odłączenie od roju, zatrzymanie.
 """
 import json
+import os
 import subprocess
 import sys
 import urllib.parse
@@ -26,6 +27,8 @@ except ImportError:
 
 PANEL = "http://127.0.0.1:7700"
 ICON = "/usr/share/icons/hicolor/256x256/apps/iamtheswarm.png"
+if not os.path.exists(ICON):  # instalacja z archiwum tar.gz: ikona obok skryptu
+    ICON = os.path.join(os.path.dirname(os.path.realpath(__file__)), "iamtheswarm.png")
 
 
 class Tray:

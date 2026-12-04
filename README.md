@@ -1,13 +1,27 @@
 # I am THE SWARM
 
-Klaster obliczeniowy z Twoich urządzeń: komputerów z Windows i Linuksem oraz telefonów z Androidem, później także z macOS. Wszystko działa po Wi‑Fi. Każde urządzenie jest jednocześnie **agentem** (liczy zadania) i **koordynatorem** (gdy trzeba, przejmuje dowodzenie). Panel jest po polsku.
+Klaster obliczeniowy z Twoich urządzeń: komputerów z Windows i Linuksem , macOS oraz telefonów z Androidem. Wszystko działa po Wi‑Fi. Każde urządzenie jest jednocześnie **agentem** (liczy zadania) i **koordynatorem** (gdy trzeba, przejmuje dowodzenie). Panel jest po polsku.
 
-| System | Aplikacja | Co jest w środku |
+| System | Plik | Co jest w środku |
 |---|---|---|
-| Android 10+ (arm64) | **APK** | rdzeń roju + wbudowany llama.cpp; okno z panelem, praca w tle, autostart |
-| Windows 10/11 x64 | **EXE** (`IamTheSwarm.exe`) | okno z panelem (WebView2), ikona w zasobniku, autostart, wbudowany llama.cpp |
-| Linux (Debian/Ubuntu) | **.deb** (amd64, arm64) | usługa użytkownika systemd, skrót w menu; silnik z pakietu `llama.cpp` |
-| macOS (Apple Silicon) | plik wykonywalny | wersja testowa, niesprawdzona |
+| Android 10+ | **APK**: `arm64` (większość telefonów), `armv7` (starsze 32-bit), `x86_64` (Chromebooki, emulatory), `universal` | rdzeń roju + wbudowany llama.cpp; panel, praca w tle, powiadomienia, autostart |
+| Windows 10/11 | **ZIP z EXE**: `x64`, `arm64`, `x86` | okno z panelem (WebView2), ikona w zasobniku, autostart, wbudowany llama.cpp (x64, ARM64) |
+| Debian / Ubuntu / Raspberry Pi OS | **.deb**: `amd64`, `arm64`, `armhf`, `i386`, `riscv64` | usługa użytkownika systemd, ikona w zasobniku, skrót w menu, wbudowany llama.cpp (amd64, arm64) |
+| Fedora / openSUSE | **.rpm**: `x86_64`, `aarch64` | jak .deb |
+| Inny Linux | **.tar.gz** + `install.sh` (`amd64`, `arm64`) | instalacja w katalogu domowym, bez sudo |
+| macOS 11+ | **.app w ZIP**: `arm64` (Apple Silicon), `x64` (Intel) | agent launchd, panel w przeglądarce, wbudowany llama.cpp; aplikacja bez podpisu Apple |
+| FreeBSD | sam rdzeń `swarm-freebsd-*` | dla zaawansowanych |
+
+Pełna pomoc i samouczki są w samej aplikacji: zakładki **Pomoc**, **Samouczki** i **Informacje** w panelu.
+
+## Nowości w 0.7
+
+- **Zakładka Narzędzia:** wszystkie narzędzia roju w jednym miejscu, edytor formularzowy zamiast JSON, szablony (obrazy i przeróbka obrazów – stable-diffusion.cpp, transkrypcja – whisper.cpp, czytanie tekstu – Piper, konwersja – FFmpeg, muzyka, wideo), kopiowanie narzędzi między urządzeniami, opcjonalne argumenty `[-i {image}]`, tekst na wejście programu.
+- **Instalator programów:** rój sam instaluje programy potrzebne narzędziom i usługom – z wydań na GitHubie (bez uprawnień administratora, z kontrolą SHA-256), z menedżera pakietów Linuksa (apt/dnf/zypper/pacman przez usługę systemową), winget (Windows) albo Homebrew (macOS); także modele whisper i polskie głosy Piper.
+- **Usługi:** opisy, samouczki krok po kroku, informacja, które urządzenie może uruchomić usługę, i instalacja potrzebnych programów (Podman, Docker, cloudflared) jednym kliknięciem.
+- **Pomoc, Samouczki, Informacje:** opis każdej części aplikacji dopasowany do systemu, samouczki z przyciskami prowadzącymi w odpowiednie miejsce, wersje urządzeń i strona autora.
+- **Dodawanie urządzenia:** drugi kod QR z adresem pobrania aplikacji dla wybranego systemu i architektury.
+- **Czat:** brakujący załącznik ze starszej wiadomości nie blokuje rozmowy; obraz trafia tylko do modelu z plikiem mmproj, a gdy takiego nie ma – czytelny komunikat.
 
 ## Nowości w 0.3
 

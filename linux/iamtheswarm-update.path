@@ -1,8 +1,9 @@
 [Unit]
-Description=I am THE SWARM – prośba o aktualizację z panelu roju
+Description=I am THE SWARM – prośba o aktualizację lub instalację programu z panelu roju
 
 [Path]
 PathChanged=/var/lib/iamtheswarm/update-request
+PathChanged=/var/lib/iamtheswarm/install-request
 Unit=iamtheswarm-update.service
 
 [Install]
