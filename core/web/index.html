@@ -269,7 +269,8 @@ const alive = id => { const r=rep(id); if(!r) return false; return (new Date(S.n
 const nodeName = id => (S && S.state.nodes[id] && S.state.nodes[id].name) || (id? id.slice(0,6):"—");
 const jobs = () => S ? Object.values(S.state.jobs||{}).sort((a,b)=>new Date(b.created)-new Date(a.created)) : [];
 const allModels = () => { const m=new Map(); for(const n of nodes()){ const r=rep(n.id); if(r&&alive(n.id)) for(const x of (r.models||[])) if(!m.has(x.name)||x.loaded) m.set(x.name,x); } return [...m.values()].sort((a,b)=>a.name.localeCompare(b.name)); };
-const allTools = () => { const m=new Map(); for(const n of nodes()){ const r=rep(n.id); if(r) for(const t of (r.tools||[])){ if(!m.has(t.name)) m.set(t.name,{...t,nodes:[]}); m.get(t.name).nodes.push(n.id); } } return [...m.values()]; };
+const allTools = () => { const m=new Map(); for(const n of nodes()){ const r=rep(n.id); if(r) for(const t of (r.tools||[])){ if(!m.has(t.name)) m.set(t.name,{...t,nodes:[],ready:[]}); const x=m.get(t.name); x.nodes.push(n.id); if(t.missing) x.missing=t.missing; else x.ready.push(n.id); } } return [...m.values()]; };
+const PURPOSE_ICON={image:"🖼",video:"🎬",music:"🎵",speech:"🗣",transcription:"📝"};
 const statusPL = {running:"liczy",queued:"w kolejce",paused:"czeka",done:"gotowe",failed:"błąd",cancelled:"anulowane"};
 const platIcon = p => ({android:"📱 Android",windows:"🖥️ Windows",linux:"🐧 Linux",darwin:"🍎 macOS"}[p]||p);
 
@@ -405,7 +406,7 @@ function vCzat(){
   <div class="row" style="margin-bottom:8px">
     <div style="flex:2"><label>Model</label><select id="chatModel"></select></div>
     <div style="flex:2"><label>Pliki z narzędzi zapisuj na</label><select id="chatSave"></select></div>
-    <div style="flex:1;align-self:flex-end;display:flex;gap:6px"><button class="b2" id="toolBtn">🎵 Narzędzie</button><button class="b2" id="clearBtn">Wyczyść</button></div>
+    <div style="flex:1;align-self:flex-end;display:flex;gap:6px"><button class="b2" id="toolBtn">🔧 Narzędzie</button><button class="b2" id="clearBtn">Wyczyść</button></div>
   </div>
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatStrict" ${store.get("chatStrict",false)?"checked":""}> Tylko pełny model (nie schodź do mniejszego, czekaj na mocniejsze urządzenia)</label>
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatMulti" ${store.get("chatMulti",false)?"checked":""}> Zapytaj kilka modeli naraz i połącz odpowiedzi <a href="#" onclick="multiDialog();return false" class="small">(wybierz modele: <span id="multiList">${esc((store.get("multiModels",["swarm-chat","swarm-code"])).join(", "))}</span>)</a></label>
@@ -489,11 +490,13 @@ function drawChatModes(){
   const box=$("#chatModes"); if(!box) return;
   const cur=store.get("chatMode","chat");
   const tools=allTools();
-  box.innerHTML=CHAT_MODES.map(m=>{ const needTool=["image","video","music"].includes(m.id); const ok=!needTool||tools.some(t=>t.purpose===m.id);
+  box.innerHTML=CHAT_MODES.map(m=>{ const needTool=["image","video","music"].includes(m.id); const ok=!needTool||tools.some(t=>t.purpose===m.id&&t.ready.length);
     return `<button class="${m.id===cur?"b":"b2"}" style="padding:5px 11px" title="${esc(m.hint)}${ok?"":" – brak narzędzia w roju"}" onclick="store.set('chatMode','${m.id}');drawChatModes()">${m.icon} ${esc(m.name)}${ok?"":" ⚠"}</button>`; }).join("");
   const m=CHAT_MODES.find(x=>x.id===cur)||CHAT_MODES[0];
   const needTool=["image","video","music"].includes(m.id), ok=!needTool||tools.some(t=>t.purpose===m.id);
-  $("#chatModeHint").innerHTML=esc(m.hint)+(ok?"":` · <span style="color:var(--warn)">żadne urządzenie nie ma narzędzia do tego trybu – dodaj je w zakładce <a href="#" onclick="goTab('narzedzia');return false">Narzędzia</a></span>`);
+  const miss=ok&&needTool&&!tools.some(t=>t.purpose===m.id&&t.ready.length)?tools.find(t=>t.purpose===m.id&&t.missing):null;
+  $("#chatModeHint").innerHTML=esc(m.hint)+(ok?"":` · <span style="color:var(--warn)">żadne urządzenie nie ma narzędzia do tego trybu – dodaj je w zakładce <a href="#" onclick="goTab('narzedzia');return false">Narzędzia</a></span>`)
+    +(miss?` · <span style="color:var(--warn)">narzędzie „${esc(miss.title||miss.name)}” jest dodane, ale brakuje programu – zainstaluj ${esc(miss.missing)} w <a href="#" onclick="goTab('narzedzia');return false">Narzędzia → Programy</a></span>`:"");
   const ta=$("#chatIn"); if(ta) ta.placeholder={image:"Opisz obraz do stworzenia albo zmianę w załączonym obrazie…",video:"Opisz film do stworzenia…",music:"Opisz utwór (styl, nastrój) albo wpisz tekst piosenki…",text:"Co napisać, poprawić albo przetłumaczyć?"}[m.id]||"Napisz wiadomość… (Enter – wyślij, Shift+Enter – nowa linia)";
 }
 function addChatFiles(files){
@@ -548,7 +551,8 @@ function drawChat(){
     if(m.toolJob){
       const j=S&&S.state.jobs[m.toolJob];
       if(!j) return `<div class="msg assistant">Zadanie narzędzia (usunięte z listy)</div>`;
-      return `<div class="msg assistant"><b>🎵 ${esc(j.title)}</b> <span class="pill st-${j.status}">${statusPL[j.status]||j.status}</span>
+      const tp=allTools().find(t=>t.name===j.tool);
+      return `<div class="msg assistant"><b>${PURPOSE_ICON[tp&&tp.purpose]||"🔧"} ${esc(j.title)}</b> <span class="pill st-${j.status}">${statusPL[j.status]||j.status}</span>
        ${j.status==="running"?`<div class="bar"><i style="width:${(j.progress||0).toFixed(0)}%"></i></div><div class="small muted">${esc(nodeName(j.node))} · ${(j.progress||0).toFixed(0)}%</div>`:""}
        ${j.note?`<div class="small muted">${esc(j.note)}</div>`:""}
        ${j.error?`<div class="small" style="color:var(--err)">${esc(j.error)}</div>`:""}
@@ -697,11 +701,12 @@ function toolDialog(fromChat){
   const tools=allTools();
   if(!tools.length){ toast("Żadne urządzenie nie ma narzędzi – dodaj je w zakładce Narzędzia."); goTab("narzedzia"); return; }
   modal(`<h3>Uruchom narzędzie w roju</h3>
-   <label>Narzędzie</label><select id="tdTool">${tools.map(t=>`<option value="${esc(t.name)}">${esc(t.title||t.name)} (${t.nodes.map(nodeName).join(", ")})</option>`).join("")}</select>
-   <div id="tdParams"></div>
+   <label>Narzędzie</label><select id="tdTool">${tools.map(t=>`<option value="${esc(t.name)}">${t.ready.length?"":"⚠ "}${esc(t.title||t.name)} (${(t.ready.length?t.ready:t.nodes).map(nodeName).join(", ")})</option>`).join("")}</select>
+   <div id="tdMiss"></div><div id="tdParams"></div>
    <label>Wyniki zapisz na</label><select id="tdSave">${saveOptions(store.get("chatSave",""))}</select>
    <div class="row" style="margin-top:14px"><button class="b" id="tdGo">Uruchom</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
   const draw=()=>{ const t=tools.find(x=>x.name===$("#tdTool").value);
+    $("#tdMiss").innerHTML=t.ready.length?"":`<div class="small" style="color:var(--warn);margin-top:6px">Na ${t.nodes.map(nodeName).join(", ")} brakuje programu tego narzędzia – zainstaluj ${esc(t.missing||"go")}: <a href="#" onclick="event.preventDefault();closeModal();goTab('narzedzia')">Narzędzia → Programy</a>. Zadanie poczeka, aż program będzie.</div>`;
     $("#tdParams").innerHTML=(t.params||[]).map(p=>{
       const id="tp_"+p.name;
       if(p.type==="textarea") return `<label>${esc(p.label||p.name)}</label><textarea id="${id}">${esc(p.default)}</textarea>`;

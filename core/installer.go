@@ -314,6 +314,41 @@ func (p *instPkg) manualHint() string {
 	return ""
 }
 
+// toolCommand – program narzędzia: polecenie z definicji, a gdy go nie ma – ten sam program pod inną
+// nazwą z katalogu instalatora (np. stable-diffusion.cpp: „sd-cli” w nowszych wydaniach, „sd” w starszych).
+// Polecenia z {zmiennymi} albo pełną ścieżką do skryptu sprawdza dopiero uruchomienie.
+func toolCommand(t Tool) (string, bool) {
+	c := strings.TrimSpace(t.Command)
+	if c == "" || strings.Contains(c, "{") {
+		return c, true
+	}
+	if p, err := exec.LookPath(c); err == nil {
+		return p, true
+	}
+	if filepath.IsAbs(c) {
+		return c, false
+	}
+	for _, p := range instCatalog {
+		if p.ID != t.Needs && !containsStr(p.Bins, c) {
+			continue
+		}
+		if b := findBin(p.Bins); b != "" {
+			return b, true
+		}
+	}
+	return c, false
+}
+
+// missingName – co zainstalować, gdy brakuje programu narzędzia.
+func missingName(t Tool) string {
+	for _, p := range instCatalog {
+		if p.ID == t.Needs || containsStr(p.Bins, t.Command) {
+			return "„" + p.Name + "”"
+		}
+	}
+	return "program „" + t.Command + "”"
+}
+
 func findBin(names []string) string {
 	for _, n := range names {
 		if p, err := exec.LookPath(n); err == nil {
@@ -947,10 +982,8 @@ func (a *App) handleToolset(w http.ResponseWriter, r *http.Request) {
 		out := []tstat{}
 		for _, t := range cfg.Tools {
 			found := ""
-			if t.Command != "" {
-				if p, err := exec.LookPath(t.Command); err == nil {
-					found = p
-				}
+			if p, ok := toolCommand(t); ok && t.Command != "" {
+				found = p
 			}
 			out = append(out, tstat{Tool: t, Found: found})
 		}

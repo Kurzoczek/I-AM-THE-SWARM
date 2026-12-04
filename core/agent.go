@@ -27,6 +27,7 @@ type ToolInfo struct {
 	Params   []ToolParam `json:"params"`
 	MinRAMMB int         `json:"minRamMb"`
 	Purpose  string      `json:"purpose"`
+	Missing  string      `json:"missing,omitempty"` // brak programu na urządzeniu (nazwa programu)
 }
 
 type Report struct {
@@ -282,7 +283,11 @@ func (a *Agent) buildReport() *Report {
 	r.Models = a.be.Models()
 	r.LoadedModel = a.be.Loaded()
 	for _, t := range cfg.Tools {
-		r.Tools = append(r.Tools, ToolInfo{Name: t.Name, Title: t.Title, Params: t.Params, MinRAMMB: t.MinRAMMB, Purpose: t.Purpose})
+		ti := ToolInfo{Name: t.Name, Title: t.Title, Params: t.Params, MinRAMMB: t.MinRAMMB, Purpose: t.Purpose}
+		if _, ok := toolCommand(t); !ok {
+			ti.Missing = missingName(t)
+		}
+		r.Tools = append(r.Tools, ti)
 	}
 	if a.be.RPCRunning() {
 		host := strings.Split(selfHTTP(), ":")[0]
@@ -607,7 +612,13 @@ func (a *Agent) runTool(ctx context.Context, j *Job) {
 	}
 	tctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(tctx, subst(tool.Command), args...)
+	bin, ok := toolCommand(*tool)
+	if !ok {
+		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Retry: true,
+			Error: "na urządzeniu " + cfg.Name + " brakuje programu „" + tool.Command + "” – zainstaluj " + missingName(*tool) + " (Narzędzia → Programy)"})
+		return
+	}
+	cmd := exec.CommandContext(tctx, subst(bin), args...)
 	if tool.WorkDir != "" {
 		cmd.Dir = subst(tool.WorkDir)
 	}

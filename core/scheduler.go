@@ -193,8 +193,13 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 	}
 	if j.Kind == "tool" {
 		best, bs := "", -1.0
+		missing := ""
 		for _, c := range cands {
 			for _, t := range c.r.Tools {
+				if t.Name == j.Tool && t.Missing != "" {
+					missing = t.Missing
+					continue
+				}
 				if t.Name == j.Tool && (t.MinRAMMB == 0 || c.r.RAMBudget>>20 >= uint64(t.MinRAMMB)) {
 					if sc := nodeScore(c.r, false, busyCount(st, c.id)); sc > bs {
 						best, bs = c.id, sc
@@ -206,6 +211,9 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 			return pickResult{node: best}, ""
 		}
 		if !degradeOK {
+			if missing != "" {
+				return pickResult{}, "brakuje programu " + missing + " na urządzeniach z tym narzędziem – zainstaluj go w Narzędzia → Programy; zadanie poczeka"
+			}
 			return pickResult{}, "czekam na urządzenie z narzędziem „" + j.Tool + "”, potem zastępstwo"
 		}
 		// zastępstwo: inne narzędzie o tym samym przeznaczeniu (najpierw „najmocniejsze”)
@@ -223,12 +231,15 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 		alt, altNode, altRAM := "", "", -1
 		for _, c := range cands {
 			for _, t := range c.r.Tools {
-				if t.Purpose == purpose && t.Name != j.Tool && (t.MinRAMMB == 0 || c.r.RAMBudget>>20 >= uint64(t.MinRAMMB)) && t.MinRAMMB > altRAM {
+				if t.Purpose == purpose && t.Name != j.Tool && t.Missing == "" && (t.MinRAMMB == 0 || c.r.RAMBudget>>20 >= uint64(t.MinRAMMB)) && t.MinRAMMB > altRAM {
 					alt, altNode, altRAM = t.Name, c.id, t.MinRAMMB
 				}
 			}
 		}
 		if alt == "" {
+			if missing != "" {
+				return pickResult{}, "brakuje programu " + missing + " na urządzeniach z tym narzędziem – zainstaluj go w Narzędzia → Programy; zadanie poczeka"
+			}
 			return pickResult{}, "brak urządzenia z narzędziem do: " + purposeName(purpose)
 		}
 		return pickResult{node: altNode, tool: alt, note: "zastępstwo: " + alt + " zamiast " + j.Tool}, ""
