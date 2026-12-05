@@ -16,7 +16,9 @@ jobs:
   lora:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Pobranie kodu
+        shell: bash
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
       - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++-aarch64-linux-gnu
       - run: mkdir -p dist && bash scripts/build-lora-tool.sh dist amd64 && bash scripts/build-lora-tool.sh dist arm64
       - uses: actions/upload-artifact@v4
@@ -26,7 +28,9 @@ jobs:
   lora-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Pobranie kodu
+        shell: bash
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
       - shell: bash
         run: git clone --depth 1 --branch "$LLAMA_TAG" https://github.com/ggml-org/llama.cpp.git llama-lora-src
       - shell: pwsh
@@ -59,7 +63,9 @@ jobs:
   lora-android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Pobranie kodu
+        shell: bash
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
       - uses: android-actions/setup-android@v3
       - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
       - run: mkdir -p dist && bash scripts/build-lora-tool-android.sh dist
