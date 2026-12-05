@@ -183,9 +183,10 @@ type multiAnswer struct {
 // handleMulti – POST /v1/swarm/multi {models:[...], messages:[...], combine:"model"|""}
 func (a *App) handleMulti(w http.ResponseWriter, r *http.Request) {
 	var q struct {
-		Models   []string `json:"models"`
-		Messages []any    `json:"messages"`
-		Combine  string   `json:"combine"`
+		Models   []string       `json:"models"`
+		Messages []any          `json:"messages"`
+		Combine  string         `json:"combine"`
+		Swarm    map[string]any `json:"swarm"`
 	}
 	if err := readJSON(r, &q); err != nil || len(q.Messages) == 0 {
 		httpErr(w, 400, "podaj models i messages")
@@ -205,7 +206,12 @@ func (a *App) handleMulti(w http.ResponseWriter, r *http.Request) {
 		go func(i int, m string) {
 			defer wg.Done()
 			t0 := time.Now()
-			res, err := a.swarmChat(ctx, map[string]any{"model": m, "messages": q.Messages}, nil)
+			body := map[string]any{"model": m, "messages": q.Messages}
+			if q.Swarm != nil {
+				body["swarm"] = q.Swarm
+			}
+			addChatResponseLanguage(body, a.deviceLang())
+			res, err := a.swarmChat(ctx, body, nil)
 			out[i] = multiAnswer{Asked: m, Model: m, Sec: time.Since(t0).Seconds()}
 			if err != nil {
 				out[i].Error = err.Error()
@@ -227,10 +233,15 @@ func (a *App) handleMulti(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if ok >= 2 {
-			res, err := a.swarmChat(ctx, map[string]any{"model": q.Combine, "messages": []any{
+			body := map[string]any{"model": q.Combine, "messages": []any{
 				map[string]any{"role": "system", "content": "Compare the answers of several models to the same question. Write one best answer: combine the accurate parts, fix mistakes, point out where the models disagreed. Answer in the language of the question."},
 				map[string]any{"role": "user", "content": sb.String()},
-			}}, nil)
+			}}
+			if q.Swarm != nil {
+				body["swarm"] = q.Swarm
+			}
+			addChatResponseLanguage(body, a.deviceLang())
+			res, err := a.swarmChat(ctx, body, nil)
 			if err == nil {
 				resp["combined"] = map[string]any{"model": res.Model, "text": res.Text}
 			} else {

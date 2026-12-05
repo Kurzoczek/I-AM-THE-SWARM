@@ -291,7 +291,7 @@ const ROLE_PL={admin:"administrator",operator:"operator",user:"użytkownik",view
 const LVL={viewer:1,user:2,operator:3,admin:4};
 const can = l => S && S.me && (LVL[S.me.role]||0) >= LVL[l];
 
-const TABS = [["pulpit","Pulpit"],["czat","Czat"],["zadania","Zadania"],["pliki","Pliki"],["modele","Modele"],["narzedzia","Narzędzia"],["uslugi","Usługi"],["urzadzenia","Urządzenia"],["siec","Sieć"],["api","API"],["zdarzenia","Zdarzenia"],["ustawienia","Ustawienia"],["pomoc","Pomoc"],["samouczki","Samouczki"],["informacje","Informacje"]];
+const TABS = [["pulpit","Pulpit"],["czat","Czat"],["zadania","Zadania"],["pliki","Pliki"],["modele","Modele"],["pamiec","Pamięć i uczenie"],["narzedzia","Narzędzia"],["uslugi","Usługi"],["urzadzenia","Urządzenia"],["siec","Sieć"],["api","API"],["zdarzenia","Zdarzenia"],["ustawienia","Ustawienia"],["pomoc","Pomoc"],["samouczki","Samouczki"],["informacje","Informacje"]];
 const FORCE_WARN="⚠ Tryb „Wymuś”: rój bierze dokładnie ustawioną liczbę wątków (także więcej niż rdzeni; 0 – wszystkie rdzenie) i pełny limit RAM – również pamięć, której używają inne programy – i nie zmniejsza pracy przy obciążeniu, oszczędzaniu baterii ani chłodzeniu. Urządzenie może zwalniać, a w skrajnych przypadkach system operacyjny może siłowo zamknąć procesy (aplikację roju, silnik modeli albo inne programy). Gdy system siłowo zamknie proces roju, urządzenie samo przechodzi na lżejsze ustawienia (wątki −1, RAM −1 GB na krok) – aż do wartości trybu automatycznego. Ustawione progi baterii i temperatury nadal działają.";
 const TAB_LVL={czat:"user",narzedzia:"operator",uslugi:"operator",api:"admin"};
 function goTab(t,anchor){ TAB=t; store.set("tab",TAB); if(location.pathname!==tabURL(t)) history.pushState(null,"",tabURL(t)); buildNav(); render(true); if(anchor) setTimeout(()=>{ sectionize(); const el=document.getElementById(anchor); if(el){ if(el.classList.contains("closed")) sxGo(anchor); el.scrollIntoView({behavior:"smooth",block:"start"}); if(el.tagName==="DETAILS") el.open=true; } },120); }
@@ -439,7 +439,7 @@ function render(force){
   const keep = ["czat","urzadzenia","ustawienia","modele","zadania","pliki","uslugi","api","siec","narzedzia","pomoc","samouczki","informacje","zdarzenia"];
   if(!force && lastTab===TAB && keep.includes(TAB)){ partialUpdate(); return; }
   lastTab=TAB;
-  const f = {pulpit:vPulpit,czat:vCzat,zadania:vZadania,pliki:vPliki,modele:vModele,narzedzia:vNarzedzia,uslugi:vUslugi,urzadzenia:vUrzadzenia,siec:vSiec,api:vApi,zdarzenia:vZdarzenia,ustawienia:vUstawienia,
+  const f = {pulpit:vPulpit,czat:vCzat,zadania:vZadania,pliki:vPliki,modele:vModele,pamiec:vPamiec,narzedzia:vNarzedzia,uslugi:vUslugi,urzadzenia:vUrzadzenia,siec:vSiec,api:vApi,zdarzenia:vZdarzenia,ustawienia:vUstawienia,
     pomoc:()=>vHelp("pomoc"),samouczki:()=>vHelp("samouczki"),informacje:()=>vHelp("informacje")}[TAB]||vPulpit;
   f();
   sectionize();
@@ -530,6 +530,7 @@ function vPulpit(){
   const shares=modelShares();
   const js=jobs();
   $("#main").innerHTML = bannerHTML() + `
+  <div class="card" style="margin-bottom:14px"><label class="check"><input type="checkbox" id="p_keepScreen" ${(S&&S.config&&S.config.keepScreenOn)?"checked":""}> Pracuj przy wyłączonym ekranie</label></div>
   <div class="stats">
    <div class="card stat"><div class="v">${on.length} / ${ns.length}</div><div class="l">urządzeń dostępnych</div></div>
    <div class="card stat"><div class="v">${fmtB(bud)}</div><div class="l">RAM dla klastra (z ${fmtB(ram)}${lim>bud*1.03?` · ustawiono ${fmtB(lim)}, reszta zajęta przez inne programy`:""})</div></div>
@@ -540,6 +541,7 @@ function vPulpit(){
   </div>
   <div class="grid">${ns.map(n=>nodeCard(n,shares)).join("")}</div>
   <div class="card" style="margin-top:14px"><h3>Ostatnie zdarzenia</h3><div class="evscroll" style="max-height:260px">${eventsHTML(30)}</div></div>`;
+  setTimeout(async()=>{ const box=$("#p_keepScreen"); if(!box)return; box.onchange=async()=>{ try{const d=await api("/api/local/config");d.config.keepScreenOn=box.checked;await api("/api/local/config",{method:"PUT",json:d.config});toast("Zapisano ustawienie");}catch(e){box.checked=!box.checked;toast(e.message);} };},0);
 }
 
 // ---------- Zdarzenia ----------
@@ -570,6 +572,7 @@ async function eventsClear(){
 // ---------- Sieć ----------
 function vSiec(){
   setTimeout(drawNetTools,0);
+  setTimeout(bindWebSearchNetwork,0);
   const ns=nodes();
   const cell = (a,b)=>{ if(a===b) return `<td class="muted">—</td>`; const r=rep(a); const v=r&&r.rtt?r.rtt[b]:undefined; if(v===undefined) return `<td class="muted">brak</td>`;
     const c = v<15?"var(--ok)":v<60?"var(--warn)":"var(--err)"; return `<td style="color:${c}">${v.toFixed(0)} ms</td>`; };
@@ -579,7 +582,60 @@ function vSiec(){
   ${ns.map(a=>`<tr><td><b>${esc(a.name)}</b></td>${ns.map(b=>cell(a.id,b.id)).join("")}</tr>`).join("")}</table></div></div>
   <div class="card" style="margin-top:14px"><h3>Sygnał Wi‑Fi</h3><table><tr><th>Urządzenie</th><th>Sygnał</th><th>Łącze</th><th>Adres</th></tr>
   ${ns.map(n=>{const r=rep(n.id),m=r?r.metrics:{}; return `<tr><td>${esc(n.name)}</td><td>${m.wifiSignal>=0?m.wifiSignal+"%":"—"}</td><td>${m.wifiLinkMbps?m.wifiLinkMbps+" Mb/s":"—"}</td><td class="muted">${esc(n.http)}</td></tr>`}).join("")}</table></div>
+  <div class="card" style="margin-top:14px"><h3>Wyszukiwanie w internecie</h3>
+   <div class="row"><input id="webQueryNetwork" placeholder="Szukaj w internecie…" style="flex:4"><button class="b" id="webGoNetwork" style="flex:0 0 auto">Szukaj</button></div>
+   <div id="webResultsNetwork" class="small" style="margin-top:10px"></div></div>
   <div class="card" style="margin-top:14px" id="netTools"></div>`;
+}
+
+function bindWebSearchNetwork(){
+  const go=$("#webGoNetwork"), input=$("#webQueryNetwork");
+  if(!go||go.dataset.bound)return;
+  go.dataset.bound="1";
+  go.onclick=()=>runWebSearchUI("Network",input.value);
+  input.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();runWebSearchUI("Network",input.value);}};
+}
+async function runWebSearchUI(prefix,query){
+  const box=$("#webResults"+prefix); if(!box)return;
+  query=(query||"").trim(); if(!query){toast("Podaj frazę wyszukiwania");return;}
+  box.textContent="Wyszukiwanie…";
+  try{
+    const d=await api("/api/local/web-search?q="+encodeURIComponent(query));
+    store.set("webSearchHistory",((store.get("webSearchHistory",[])).concat([{q:query,t:Date.now(),provider:d.provider}])).slice(-30));
+    box.innerHTML=d.results&&d.results.length?d.results.map(x=>`<div style="border-top:1px solid var(--line);padding:8px 0"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(x.title||x.url)}</b></a><div class="small muted">${esc(x.snippet||"")}</div><div class="small muted">${esc(x.source||d.provider)}</div></div>`).join(""):`<span class="muted">Brak wyników</span>`;
+  }catch(e){box.innerHTML=`<span style="color:var(--err)">${esc(e.message)}</span>`;}
+}
+
+// ---------- Pamięć i uczenie ----------
+function vPamiec(){
+  const c=S.config||{};
+  $("#main").innerHTML=bannerHTML()+`<div class="grid">
+    <div class="card"><h3>Pamięć roju (RAG)</h3>
+      <label class="check"><input type="checkbox" id="rag_on" ${c.ragEnabled?"checked":""}> Włącz pamięć roju</label>
+      <label class="check"><input type="checkbox" id="rag_private" ${c.ragPrivate?"checked":""}> Ta rozmowa jest prywatna</label>
+      <div class="row" style="margin-top:10px"><button class="b" id="rag_save">Zapisz</button><button class="b2 danger" id="rag_clear">Usuń całą pamięć</button></div>
+      <div id="rag_entries" class="small muted" style="margin-top:10px">Wczytywanie wpisów…</div>
+    </div>
+    <div class="card"><h3>Douczanie LoRA</h3>
+      <label class="check"><input type="checkbox" id="lora_on" ${c.loraEnabled?"checked":""}> Włącz douczanie LoRA</label>
+      <label>Model podstawowy</label><input id="lora_model" value="${esc(c.loraModel||"")}">
+      <label>Ścieżka trenera LoRA (opcjonalnie)</label><input id="lora_trainer" value="${esc(c.loraTrainer||"")}">
+      <div class="row" style="margin-top:10px"><button class="b" id="lora_prepare">Przygotuj zadanie treningowe</button></div>
+      <div id="lora_status" class="small muted"></div>
+    </div>
+    <div class="card"><h3>Wyszukiwanie w internecie</h3>
+      <label class="check"><input type="checkbox" id="web_on" ${c.webSearchEnabled?"checked":""}> Włącz wyszukiwanie w internecie</label>
+      <label>Źródło</label><select id="web_provider"><option value="duckduckgo" ${(!c.webSearchProvider||c.webSearchProvider==="duckduckgo")?"selected":""}>DuckDuckGo</option><option value="searxng" ${c.webSearchProvider==="searxng"?"selected":""}>SearXNG</option><option value="brave" ${c.webSearchProvider==="brave"?"selected":""}>Brave Search</option></select>
+      <label>Adres SearXNG (opcjonalnie)</label><input id="web_searx" value="${esc(c.searxUrl||"")}" placeholder="https://searxng.example/search">
+      <div class="small muted">Brave wymaga zmiennej środowiskowej BRAVE_SEARCH_API_KEY na urządzeniu. Klucz nie jest zapisywany w panelu ani konfiguracji.</div>
+      <div class="row" style="margin-top:10px"><button class="b" id="web_save">Zapisz</button></div>
+    </div>
+  </div>`;
+  api("/api/local/rag").then(d=>{$("#rag_entries").textContent=(d.entries||[]).length+" wpisów zapisanych lokalnie";}).catch(()=>{$("#rag_entries").textContent="Pamięć niedostępna";});
+  $("#rag_save").onclick=async()=>{ try{ await api("/api/local/config",{method:"PUT",json:Object.assign({},c,{ragEnabled:$("#rag_on").checked,ragPrivate:$("#rag_private").checked})}); toast("Zapisano ustawienia pamięci"); }catch(e){toast(e.message);} };
+  $("#rag_clear").onclick=async()=>{ if(!confirm("Usunąć wszystkie wpisy pamięci roju?"))return; try{await api("/api/local/rag",{method:"DELETE"});$("#rag_entries").textContent="Brak wpisów";}catch(e){toast(e.message);} };
+  $("#lora_prepare").onclick=async()=>{ try{const d=await api("/api/local/lora",{json:{model:$("#lora_model").value.trim(),trainer:$("#lora_trainer").value.trim()}});$("#lora_status").textContent=d.status+" · "+d.model;}catch(e){$("#lora_status").textContent=e.message;} };
+  $("#web_save").onclick=async()=>{ try{await api("/api/local/config",{method:"PUT",json:Object.assign({},c,{webSearchEnabled:$("#web_on").checked,webSearchProvider:$("#web_provider").value,searxUrl:$("#web_searx").value.trim()})});toast("Zapisano ustawienia wyszukiwania");}catch(e){toast(e.message);} };
 }
 
 // ---------- Czat ----------
@@ -626,6 +682,7 @@ function vCzat(){
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatStrict" ${store.get("chatStrict",false)?"checked":""}> Tylko pełny model (nie schodź do mniejszego, czekaj na mocniejsze urządzenia)</label>
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatThink" ${store.get("chatThink",true)?"checked":""}> Pokazuj przebieg pracy i myślenie modelu (wczytywanie, urządzenia, rozumowanie)</label>
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatMulti" ${store.get("chatMulti",false)?"checked":""}> Zapytaj kilka modeli naraz i połącz odpowiedzi <a href="#" onclick="multiDialog();return false" class="small">(wybierz modele: <span id="multiList">${esc((store.get("multiModels",["swarm-chat","swarm-code"])).join(", "))}</span>)</a></label>
+  <label class="check" style="margin-top:0"><input type="checkbox" id="chatWeb" ${store.get("chatWeb",false)?"checked":""}> Wyszukaj w internecie i dołącz źródła do odpowiedzi</label>
   <div id="chatlog"></div>
   <div id="chatModes" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"></div>
   <div id="chatModeHint" class="small muted" style="margin-top:4px"></div>
@@ -642,6 +699,7 @@ function vCzat(){
   $("#chatStrict").onchange = e=>store.set("chatStrict", e.target.checked);
   $("#chatThink").onchange = e=>{ store.set("chatThink", e.target.checked); drawChat(); };
   $("#chatMulti").onchange = e=>store.set("chatMulti", e.target.checked);
+  $("#chatWeb").onchange = e=>store.set("chatWeb", e.target.checked);
   $("#sendBtn").onclick = sendChat;
   $("#chatAttachBtn").onclick=()=>$("#chatFileInput").click();
   $("#chatFileInput").onchange=e=>{ addChatFiles(e.target.files); e.target.value=""; };
@@ -809,7 +867,8 @@ function chatMsgHTML(m){
     const files=(m.files||[]).map(f=>`<div class="small" style="margin-top:5px"><a href="/api/files/${encodeURIComponent(f.id)}/view?key=${encodeURIComponent(KEY)}" target="_blank" rel="noopener" title="Otwórz załącznik">📎 ${esc(f.name)} · ${fmtB(f.size)}</a>${f.missing?' <span class="muted">(niedostępny)</span>':''}</div>`).join("");
     const multi=(m.multi||[]).length?`<details data-k="multi-${CHAT.indexOf(m)}" style="margin-top:8px"><summary class="small">Odpowiedzi poszczególnych modeli (${m.multi.length})</summary>${m.multi.map(x=>`<div style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px"><div class="small"><b>${esc(x.model)}</b>${x.node?" · "+esc(x.node):""} · ${(x.seconds||0).toFixed(1)} s</div><div style="white-space:pre-wrap">${x.error?`<span style="color:var(--err)">${esc(x.error)}</span>`:`<span data-notr>${esc(x.text)}</span>`}</div></div>`).join("")}</details>`:"";
     const [content,th]=m.role==="assistant"?splitThink(m):[m.content,""];
-    return `<div class="msg ${m.role}">${thinkHTML(m,th)}<span data-notr>${esc(content)}</span>${files}${multi}${m.meta?`<div class="meta">${esc(m.meta)}</div>`:""}</div>`;
+    const web=(m.web&&m.web.results||[]).length?`<details style="margin-top:8px"><summary class="small">Źródła z internetu (${m.web.results.length})</summary>${m.web.results.map(x=>`<div style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title||x.url)}</a>${x.snippet?`<div class="small muted">${esc(x.snippet)}</div>`:""}<div class="small muted">${esc(x.source||m.web.provider||"")}</div></div>`).join("")}</details>`:"";
+    return `<div class="msg ${m.role}">${thinkHTML(m,th)}<span data-notr>${esc(content)}</span>${files}${multi}${web}${m.meta?`<div class="meta">${esc(m.meta)}</div>`:""}</div>`;
 }
 async function uploadChatFile(item,signal){
   if(item.uploaded)return item.uploaded;
@@ -963,12 +1022,20 @@ async function sendChat(){
     } else if(store.get("chatMulti",false) && ["chat","text"].includes(mode)){
       // to samo pytanie do kilku modeli (różne urządzenia), potem jedna połączona odpowiedź
       const msgs=await chatRequestMessages(chatAbort.signal);
+      let webSearch=null;
+      if(store.get("chatWeb",false)){
+        webSearch=await api("/api/local/web-search?q="+encodeURIComponent(txt)).catch(()=>null);
+        if(webSearch&&webSearch.results&&webSearch.results.length){
+          msgs.unshift({role:"system",content:"Internet search results:\n"+webSearch.results.map((x,i)=>`${i+1}. ${x.title}\n${x.url}\n${x.snippet||""}`).join("\n\n")+"\nUse only relevant, cited sources."});
+        }
+      }
       const models=store.get("multiModels",["swarm-chat","swarm-code"]);
       ans={role:"assistant",content:"",meta:`pytam ${models.length} modele naraz…`}; CHAT.push(ans); drawChat();
       const t0=Date.now();
-      const res=await fetch("/v1/swarm/multi",{method:"POST",signal:chatAbort.signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY},body:JSON.stringify({models,messages:msgs,combine:store.get("multiCombine","swarm-chat")})});
+      const res=await fetch("/v1/swarm/multi",{method:"POST",signal:chatAbort.signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY},body:JSON.stringify({models,messages:msgs,combine:store.get("multiCombine","swarm-chat"),swarm:{lang:I18N.lang}})});
       const d=await res.json(); if(!res.ok) throw new Error(d.error&&d.error.message||("HTTP "+res.status));
       ans.content=d.combined?d.combined.text:(d.answers.find(x=>!x.error)||{}).text||"";
+      ans.web=webSearch;
       ans.multi=d.answers; ans.meta=`${d.combined?"połączone przez "+d.combined.model+" · ":""}${d.answers.length} modele · ${((Date.now()-t0)/1000).toFixed(1)} s`;
     } else {
     const hasImage=CHAT.some(m=>m.role==="user"&&!m.compressed&&(m.files||[]).some(f=>f.kind==="image"));
@@ -985,9 +1052,23 @@ async function sendChat(){
     }
     for(let attempt=0;;attempt++){
       const msgs=await chatRequestMessages(chatAbort.signal);
+      if(S&&S.config&&S.config.ragEnabled&&userMessage){
+        const rag=await api("/api/local/rag/search?q="+encodeURIComponent(userMessage.content||txt)).catch(()=>null);
+        if(rag&&rag.entries&&rag.entries.length){
+          const sp="Relevant information from the user's local swarm memory:\n"+rag.entries.map(x=>x.text).join("\n\n");
+          msgs.unshift({role:"system",content:sp});
+        }
+      }
+      if(store.get("chatWeb",false)){
+        const webSearch=await api("/api/local/web-search?q="+encodeURIComponent(txt)).catch(()=>null);
+        if(webSearch&&webSearch.results&&webSearch.results.length){
+          ans.web=webSearch;
+          msgs.unshift({role:"system",content:"Internet search results:\n"+webSearch.results.map((x,i)=>`${i+1}. ${x.title}\n${x.url}\n${x.snippet||""}`).join("\n\n")+"\nUse only relevant, cited sources."});
+        }
+      }
       if(mode==="text"){ const sp=`You are an editor and writer. You write, correct, shorten, translate and summarise texts. Keep the user's language (if unclear: ${LANG_NAME()}), take care of correctness and style. Return the finished text without unnecessary comments.`;
         if(msgs[0]&&msgs[0].role==="system") msgs[0].content=sp+"\n\n"+msgs[0].content; else msgs.unshift({role:"system",content:sp}); }
-      const payload={model,messages:msgs,stream:true,swarm:{strict:!!($("#chatStrict")&&$("#chatStrict").checked)}};
+      const payload={model,messages:msgs,stream:true,swarm:{strict:!!($("#chatStrict")&&$("#chatStrict").checked),lang:I18N.lang}};
       const body=JSON.stringify(payload);
       if(new TextEncoder().encode(body).length>30*1024*1024) throw new Error("Załączniki w tej rozmowie przekraczają limit 30 MB. Wyczyść rozmowę i spróbuj ponownie.");
       try{
@@ -1087,10 +1168,12 @@ async function saveFileTo(fid){
 
 // ---------- Zadania ----------
 function vZadania(){
-  $("#main").innerHTML = bannerHTML()+`<div class="card"><div class="row"><h3 style="flex:3;margin:0">Zadania w roju</h3>
+  $("#main").innerHTML = bannerHTML()+`<div class="card" style="margin-bottom:14px"><h3>Wyszukiwanie w internecie</h3><div class="row"><input id="webQueryTasks" placeholder="Szukaj w internecie…" style="flex:4"><button class="b" id="webGoTasks" style="flex:0 0 auto">Szukaj</button></div><div id="webResultsTasks" class="small" style="margin-top:10px"></div></div>
+  <div class="card"><div class="row"><h3 style="flex:3;margin:0">Zadania w roju</h3>
    <div style="flex:0 0 auto"><button class="b" onclick="toolDialog(false)">+ Nowe zadanie narzędzia</button></div></div>
    <div style="overflow:auto;margin-top:10px"><table id="jobsT"></table></div></div>`;
   updJobsTable();
+  setTimeout(()=>{const go=$("#webGoTasks"),input=$("#webQueryTasks");if(go){go.onclick=()=>runWebSearchUI("Tasks",input.value);input.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();runWebSearchUI("Tasks",input.value);}};}},0);
 }
 function updJobsTable(){
   const t=$("#jobsT"); if(!t) return;
@@ -1995,6 +2078,9 @@ async function editDevice(id){
       <div class="row"><div><label>Zadań naraz</label><input id="e_slots" type="number" min="1" value="${L.slots}"></div><div><label>Maks. temperatura (°C)</label><input id="e_temp" type="number" value="${L.maxTempC}"></div></div>
       <div class="row"><div><label>Min. bateria bez ładowarki (%)</label><input id="e_bat" type="number" value="${L.minBattery}"></div></div>
       <label class="check"><input type="checkbox" id="e_chg" ${L.requireCharging?"checked":""}> Pracuj tylko podczas ładowania</label>
+      <label class="check"><input type="checkbox" id="e_keepScreen" ${c.keepScreenOn?"checked":""}> Pracuj przy wyłączonym ekranie</label>
+      <label class="check"><input type="checkbox" id="e_rag" ${c.ragEnabled?"checked":""}> Włącz pamięć roju (RAG)</label>
+      <label class="check"><input type="checkbox" id="e_ragPrivate" ${c.ragPrivate?"checked":""}> Ta rozmowa jest prywatna</label>
       <label>Rola w roju</label><select id="e_role">${roleOptions(L.role||(L.allowCoordinator===false?"agent":"auto"))}</select>
       <label>Po starcie lub połączeniu z Wi‑Fi</label><select id="e_aj">${[["ask","zapytaj o zgodę (tutaj albo w panelu koordynatora)"],["auto","dołącz do roju bez pytania"],["off","nie uruchamiaj się samo"]].map(([v,t])=>`<option value="${v}" ${(c.autoJoin||"ask")===v?"selected":""}>${t}</option>`).join("")}</select>
       ${(S.state.settings.wakeAutoApprove||[]).includes(id)?`<div class="small muted">Koordynator zawsze zezwala temu urządzeniu · <a href="#" onclick="wakeDo('${id}','forget');return false">pytaj znowu</a></div>`:""}
@@ -2029,7 +2115,7 @@ async function editDevice(id){
     if($("#e_mode").value==="force" && L.mode!=="force" && !confirm(FORCE_WARN+"\n\nWłączyć tryb „Wymuś” na urządzeniu "+(c.name||"")+"?")) return;
     const tools=c.tools||[];
     const ext=$("#e_ext").value.split("\n").map(l=>l.split("=")).filter(p=>p.length>=2&&p[1].trim()).map(p=>({name:p[0].trim(),url:p.slice(1).join("=").trim()}));
-    const nc={ name:$("#e_name").value.trim(), lang:$("#e_lang").value, dirs:{models:$("#e_dm").value,outputs:$("#e_do").value,downloads:$("#e_dd").value,cache:$("#e_dc").value},
+    const nc={ name:$("#e_name").value.trim(), lang:$("#e_lang").value, keepScreenOn:$("#e_keepScreen").checked, ragEnabled:$("#e_rag").checked, ragPrivate:$("#e_ragPrivate").checked, webSearchEnabled:c.webSearchEnabled,webSearchProvider:c.webSearchProvider,searxUrl:c.searxUrl, dirs:{models:$("#e_dm").value,outputs:$("#e_do").value,downloads:$("#e_dd").value,cache:$("#e_dc").value},
       limits:{mode:$("#e_mode").value,maxRamPercent:+$("#e_ram").value,maxThreads:+$("#e_thr").value,noSwap:!$("#e_swap").checked,slots:+$("#e_slots").value,minBattery:+$("#e_bat").value,requireCharging:$("#e_chg").checked,maxTempC:+$("#e_temp").value,role:$("#e_role").value},
       llama:{serverPath:$("#e_ls").value.trim(),ctxSize:+$("#e_ctx").value,extraArgs:$("#e_xa").value,keepLoaded:$("#e_keep").checked,rpcPath:$("#e_rp").value.trim(),shareRam:$("#e_share").checked,shareRamMb:+$("#e_rmb").value,rpcPort:+$("#e_rport").value,rpcArgs:$("#e_rargs").value},
       externals:ext, tools, autoJoin:$("#e_aj").value };

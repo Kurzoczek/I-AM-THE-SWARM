@@ -100,7 +100,7 @@ class SwarmService : Service() {
         // rój startuje (ręcznie, „Dołącz” albo zgoda koordynatora) – koniec pytania o zgodę
         WakeJobService.stopWake(this)
         AutoJoin.cancelNotification(this)
-        val n = buildNotification("Rój działa · panel: http://${lanIp()}:$PORT")
+        val n = buildNotification(getString(R.string.swarm_running, lanIp(), PORT))
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -138,7 +138,7 @@ class SwarmService : Service() {
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, "Zatrzymaj", stop).build())
+            .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, getString(R.string.stop), stop).build())
             .build()
     }
 
@@ -198,6 +198,11 @@ class SwarmService : Service() {
                     env["SWARM_STATUS_FILE"] = File(filesDir, "status.json").absolutePath
                     env["SWARM_DEFAULT_BASE"] = defaultBase(this)
                     env["SWARM_SHELL"] = "android"
+                    env["SWARM_LANG"] = resources.configuration.locales[0]?.language
+                        ?.lowercase()
+                        ?.replace(Regex("^(ua)$"), "uk")
+                        ?.let { if (it in listOf("pl", "en", "zh", "hi", "es", "fr", "uk")) it else "en" }
+                        ?: "en"
                     env["SWARM_UPDATE_DIR"] = Updater.updateDir(this).apply { mkdirs() }.absolutePath
                     // serwery DNS sieci – rdzeń (Go) na Androidzie nie ma /etc/resolv.conf
                     try {

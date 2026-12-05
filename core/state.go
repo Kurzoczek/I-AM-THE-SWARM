@@ -138,13 +138,17 @@ type State struct {
 	Update       UpdateInfo            `json:"update"`
 	UpdateRun    UpdateRun             `json:"updateRun"`
 	Sessions     map[string]*Session   `json:"sessions"` // skrót tokenu → sesja
+	RAG          map[string]*RAGEntry  `json:"rag,omitempty"`
+	RAGDeleted   map[string]time.Time  `json:"ragDeleted,omitempty"` // skrót tokenu → sesja
 }
 
 func newState(name string) *State {
 	s := &State{
-		Nodes: map[string]*NodeInfo{},
-		Jobs:  map[string]*Job{},
-		Files: map[string]*FileEntry{},
+		Nodes:      map[string]*NodeInfo{},
+		Jobs:       map[string]*Job{},
+		Files:      map[string]*FileEntry{},
+		RAG:        map[string]*RAGEntry{},
+		RAGDeleted: map[string]time.Time{},
 		Settings: Settings{
 			ClusterName:       name,
 			DefaultModel:      "auto",

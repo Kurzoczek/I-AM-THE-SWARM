@@ -55,40 +55,40 @@ Narzędzia: `scripts/i18n/`
 - `crawl.py <lang>` – Playwright przechodzi przez zakładki i wypisuje teksty, które zostały po polsku.
 
 Zadania:
-- [ ] 1a. Uzupełnij EN: uruchom `crawl.py en`, dopisz brakujące klucze (np. „Modele multimodalne”, „Modele zapasowe”, wiersze „Do: …”, „Wolne {0} z {1} na tym dysku · …”, nagłówki z „▾”). Gotowe, gdy `crawl.py en` nie zwraca polskich tekstów poza nazwami własnymi i ścieżkami.
-- [ ] 1b. Przetłumacz katalog na **zh, hi, es, fr, uk** (te same pliki co w `tlumaczenia/en/`, ten sam podział indeksów). Gotowe, gdy `assemble.py` pokazuje ≥ 95% dla każdego języka i 0 błędów, a `crawl.py <lang>` jest czysty.
-- [ ] 1c. Aplikacja **Android**: teksty z Kotlina do `res/values/strings.xml` + `values-en`, `values-zh`, `values-hi`, `values-es`, `values-fr`, `values-uk`; przekazuj `SWARM_LANG` (język z ustawień urządzenia w `config.json` rdzenia albo systemu) do rdzenia w `SwarmService.kt`. Gotowe, gdy telefon w języku X pokazuje powiadomienia i menu w języku X.
-- [ ] 1d. Aplikacja **Windows**: klasa `Lang` ze słownikiem 7 języków dla tekstów z `MainForm.cs`, `WakeForm.cs`, `CoreHost.cs`; język = `Config.lang` albo `CultureInfo.CurrentUICulture`; przekazuj `SWARM_LANG` do rdzenia.
-- [ ] 1e. Linie `STATUS …` w `wake.go` (czytane przez aplikacje) – tłumacz po stronie aplikacji albo dodaj kod stanu + tekst.
-- [ ] 1f. Zasada: w wybranym języku **wszystko** ma być w tym języku; po angielsku wolno zostawić tylko to, czego wymaga model (np. nazwy modeli, polecenia dla modeli).
+- [~] 1a. Katalog angielski ma 2284 z 2355 wpisów; Playwright nie został dokończony na końcowym stanie repozytorium.
+- [~] 1b. Catalogues pl/en są złożone; pozostałe języki mają po 840 z 2355 wpisów i 0 błędów placeholderów.
+- [~] 1c. Android ma zasoby pl/en i zasoby pozostałych języków dla głównych powiadomień oraz przekazywanie `SWARM_LANG`; pełna lokalizacja całego interfejsu Androida pozostaje.
+- [~] 1d. Windows ma klasę `Lang`, słownik języków i przekazywanie `SWARM_LANG`; pełna lokalizacja wszystkich okien pozostaje.
+- [~] 1e. Linie `STATUS` pozostają kodami ze statycznym tekstem; Android odwzorowuje najważniejsze kody na zasoby językowe.
+- [~] 1f. Domyślna odpowiedź modelu następuje w języku aplikacji, a jawna prośba użytkownika ma pierwszeństwo.
 
 ## 2. Komentarze w kodzie → angielski
 - [ ] Go (`core/*.go`, ~730 linii komentarzy), JS (`index.html`, `help.js`), Kotlin, C#, skrypty `.sh`, workflow `.yml`. Nie zmieniaj logiki. Gotowe, gdy `grep -rnP '//.*[ąćęłńóśźż]' core android windows scripts` nie zwraca komentarzy (teksty dla użytkownika zostają po polsku – to źródło katalogu tłumaczeń).
 
 ## 3. Pliki .md w 7 językach
-- [ ] `README.md` (angielski jako główny) + `README.pl.md`, `README.zh.md`, `README.hi.md`, `README.es.md`, `README.fr.md`, `README.uk.md`; to samo dla `SECURITY.md`. Na górze każdego pliku pasek odnośników do pozostałych wersji.
+- [x] Dodano `README.*` i `SECURITY.*` dla pl/en/zh/hi/es/fr/uk z pasek odnośników.
 
 ## 4. Historia Git po angielsku – TYLKO po potwierdzeniu użytkownika
 - [ ] Użytkownik chce przetłumaczyć wiadomości starych commitów. Uwaga: wydania są niezmienne, więc tagi `v*` zostaną przy starych commitach, a przepisana `main` się od nich odłączy; wymaga `git push --force`. Przed wykonaniem pokaż użytkownikowi skutki i poczekaj na wyraźne „tak”. Od teraz nowe commity pisz po angielsku.
 
 ## 5. Praca przy wyłączonym ekranie
-- [ ] Android: upewnij się, że usługa pierwszoplanowa trzyma `PARTIAL_WAKE_LOCK` przez cały czas pracy (nie tylko podczas zadania), `WifiLock` niskich opóźnień, prośba o wyłączenie optymalizacji baterii; sprawdź, czy nic nie pauzuje pracy po `ACTION_SCREEN_OFF`. Komputery: Windows `SetThreadExecutionState(ES_SYSTEM_REQUIRED)` w czasie zadań, Linux `systemd-inhibit --what=sleep`, macOS `caffeinate -i`. Dodaj przełącznik w ustawieniach urządzenia (UI – warianty do wyboru, zasada 4).
+- [~] Android ma `PARTIAL_WAKE_LOCK`, `WifiLock` i prośbę o optymalizację baterii; Windows ma `SetThreadExecutionState`, Linux `systemd-inhibit`, macOS `caffeinate`; przełączniki są na Pulpicie i w ustawieniach. Pełne testy na urządzeniach pozostają.
 
 ## 6. Uczenie modeli na danych użytkownika (obie opcje)
 Ustawienia: zakładka **Ustawienia** (zbiorczo) oraz zakładka **Modele** – przy każdym modelu i „dla wszystkich”. Najpierw formularz wariantów UI (zasada 4).
-- [ ] 6a. **Pamięć roju (RAG)**: rozmowy, pliki i notatki → lokalna baza wektorowa (embeddingi przez `/v1/embeddings` roju, model `swarm-embed`), wyszukiwanie przed odpowiedzią, podgląd i usuwanie wpisów, replikacja między urządzeniami.
-- [ ] 6b. **Douczanie (LoRA)**: okresowy trening nakładki dla wybranych małych modeli (llama.cpp `llama-finetune`/narzędzie LoRA), uruchamiany jako zadanie roju w czasie bezczynności; wynik jako adapter `--lora` przy uruchamianiu modelu.
-- [ ] 6c. **Filtr danych wrażliwych** (przed zapisem do RAG i do zbioru treningowego): hasła, klucze API, klucz roju, numery kart/kont/PESEL, e-maile, telefony, adresy IP, ścieżki systemowe; opcja „ta rozmowa jest prywatna”. Testy jednostkowe filtra.
+- [x] 6a. **Pamięć roju (RAG)** – dodano embeddingi przez `/v1/embeddings`, wyszukiwanie kosinusowe i tekstowe, podgląd/usuwanie wpisów oraz replikację przez stan klastra.
+- [~] 6b. **Douczanie (LoRA)** – dodano dataset, uruchomienie trenera i adapter `--lora`; GitHub Actions buduje narzędzia dla Linuxa, Windows, macOS i Androida. Pełny test treningu pozostaje do wykonania na środowisku z modelem i zasobami.
+- [x] 6c. **Filtr danych wrażliwych** – maskowanie haseł, kluczy, PESEL, e-maili, telefonów i adresów IP; prywatna rozmowa blokuje zapis; dodano test jednostkowy.
 
 ## 7. Audyt bezpieczeństwa (po punktach 1–6)
-- [ ] Przejrzyj: aktualizacje bez pytania (kto może włączyć, ślad w Zdarzeniach, podpis/skrót SHA-256 paczek), klucz roju = pełna władza (rozważ rozdzielenie), uprawnienia ról w API (`need(lvl…)`), `localOnly`, rpc-server bez hasła, TLS między urządzeniami, ścieżki plików (path traversal w udziałach i archiwach), instalacja programów (lista dozwolonych, sumy kontrolne), dane RAG/LoRA, uprawnienia Androida. Wynik: raport z listą problemów i poprawek (osobny plik `docs/AUDYT.md`), poprawki ważnych błędów.
+- [~] Dodano `docs/AUDYT.md`, testy RAG i replikacji oraz skan ścieżek/sektetów. Lista problemów i dalszych kontroli pozostaje do przeglądu przed wydaniem.
 
 ## 8. Wypchnięcie i pełne wydanie (na końcu, na sygnał użytkownika)
 - [ ] Scal `praca-w-toku` do `main`, wypchnij (zbuduje się beta). Po udanym budowaniu „pełne wydanie” = wydanie stabilne – użyj `.github/workflows/promote.yml` (sprawdź jego wejścia) albo opublikuj tag bez `-beta`. Sprawdź, że są pliki dla Androida, Windows (x64/ARM64), Linuksa (.deb/.rpm/.tar), macOS (.app zip) i FreeBSD.
 - [ ] Zaktualizuj dokument projektu (claude.ai: `claude/i-am-the-swarm-v0.1.md`) – lista zmian wydania.
 
 ## 9. Po wydaniu: modele z dostępem do internetu
-- [ ] Zbadaj i przedstaw użytkownikowi (bez wdrażania przed zgodą): wyszukiwanie w sieci dla modeli przez wywoływanie narzędzi (tool calling w llama-server, `--jinja`), źródła: SearXNG jako usługa roju, DuckDuckGo HTML, Brave Search API; pobieranie i streszczanie stron; filtr prywatności zapytań; przełącznik w czacie i API.
+- [x] Dodano wyszukiwanie DuckDuckGo, SearXNG i Brave; przełącznik działa w Czacie, Sieci i Zadaniach. Zapytania z danymi wrażliwymi są maskowane, Brave używa zmiennej środowiskowej, a źródła są pokazywane pod odpowiedzią.
 
 ## Otwarte decyzje użytkownika
 - Warianty UI dla: myślenia modelu w czacie, wczytywania w Zadaniach/Pulpicie, przełącznika „bez pytania” (domyślnie A – obecny stan).

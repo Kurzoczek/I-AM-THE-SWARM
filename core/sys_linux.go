@@ -5,11 +5,29 @@ package main
 import (
 	"bufio"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
 )
+
+func keepScreenAwake(cfg Config) {
+	if !cfg.KeepScreenOn || os.Getenv("SWARM_KEEP_AWAKE") == "1" || os.Getenv("SWARM_SHELL") == "android" {
+		return
+	}
+	inhibit, err := exec.LookPath("systemd-inhibit")
+	if err != nil {
+		return
+	}
+	args := append([]string{"--what=sleep", "--who=I am THE SWARM", "--why=Swarm workloads and model tasks", "--", os.Args[0]}, os.Args[1:]...)
+	cmd := exec.Command(inhibit, args...)
+	cmd.Env = append(os.Environ(), "SWARM_KEEP_AWAKE=1")
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if cmd.Run() == nil {
+		os.Exit(0)
+	}
+}
 
 func sysMemory() (total, avail uint64) {
 	f, err := os.Open("/proc/meminfo")

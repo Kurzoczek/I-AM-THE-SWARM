@@ -1,5 +1,7 @@
 # Security Policy
 
+[Polski](SECURITY.pl.md) | [中文](SECURITY.zh.md) | [हिन्दी](SECURITY.hi.md) | [Español](SECURITY.es.md) | [Français](SECURITY.fr.md) | [Українська](SECURITY.uk.md)
+
 ## Supported Versions
 
 Use this section to tell people about which versions of your project are

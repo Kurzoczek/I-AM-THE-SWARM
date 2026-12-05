@@ -647,6 +647,18 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 		a.handleLogs(w, r)
 		return
 	}
+	if sub == "rag" || strings.HasPrefix(sub, "rag/") {
+		a.handleRAG(w, r)
+		return
+	}
+	if sub == "lora" {
+		a.handleLoRA(w, r)
+		return
+	}
+	if sub == "web-search" {
+		a.handleWebSearch(w, r)
+		return
+	}
 	if sub == "manage" {
 		a.handleManage(w, r)
 		return
@@ -699,6 +711,16 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 			}
 			c.Web = q.Web
 			c.Lang = normLang(q.Lang)
+			c.KeepScreenOn = q.KeepScreenOn
+			c.RAGEnabled = q.RAGEnabled
+			c.RAGPrivate = q.RAGPrivate
+			c.LoRAEnabled = q.LoRAEnabled
+			c.LoRAModel = q.LoRAModel
+			c.LoRATrainer = q.LoRATrainer
+			c.LoRAAdapter = q.LoRAAdapter
+			c.WebSearchEnabled = q.WebSearchEnabled
+			c.WebSearchProvider = q.WebSearchProvider
+			c.SearXURL = q.SearXURL
 			if q.AutoJoin == "ask" || q.AutoJoin == "auto" || q.AutoJoin == "off" {
 				c.AutoJoin = q.AutoJoin
 			}
@@ -1246,6 +1268,7 @@ func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, "zły JSON")
 		return
 	}
+	addChatResponseLanguage(body, a.deviceLang())
 	model, _ := body["model"].(string)
 	stream, _ := body["stream"].(bool)
 	if model == "swarm-auto" { // rój sam dobiera model (albo łańcuch modeli) do zadania

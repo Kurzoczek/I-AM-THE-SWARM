@@ -12,6 +12,8 @@ import (
 	"unsafe"
 )
 
+func keepScreenAwake(cfg Config) {}
+
 var (
 	kernel32                 = syscall.NewLazyDLL("kernel32.dll")
 	procGlobalMemoryStatusEx = kernel32.NewProc("GlobalMemoryStatusEx")

@@ -76,26 +76,36 @@ type Tool struct {
 }
 
 type Config struct {
-	NodeID      string       `json:"nodeId"`
-	Name        string       `json:"name"`
-	Lang        string       `json:"lang,omitempty"` // application language ("" = system language)
-	ClusterKey  string       `json:"clusterKey"`
-	ClusterName string       `json:"clusterName"`
-	HTTPPort    int          `json:"httpPort"`
-	DiscPort    int          `json:"discoveryPort"`
-	Advertise   string       `json:"advertise"` // ręczny adres IP (puste = auto)
-	Seeds       []string     `json:"seeds"`     // znane adresy innych węzłów host:port
-	SetupDone   bool         `json:"setupDone"`
-	AutoJoin    string       `json:"autoJoin"`
-	Paused      bool         `json:"paused"` // praca wstrzymana zdalnie // ask | auto | off – samoczynne dołączanie po starcie / połączeniu z Wi‑Fi
-	Dirs        Dirs         `json:"dirs"`
-	Limits      Limits       `json:"limits"`
-	Llama       LlamaConfig  `json:"llama"`
-	Externals   []External   `json:"externals"`
-	Tools       []Tool       `json:"tools"`
-	Bench       *BenchResult `json:"bench,omitempty"`
-	Shares      []Share      `json:"shares"`
-	Web         WebConfig    `json:"web"`
+	NodeID            string       `json:"nodeId"`
+	Name              string       `json:"name"`
+	Lang              string       `json:"lang,omitempty"` // application language ("" = system language)
+	ClusterKey        string       `json:"clusterKey"`
+	ClusterName       string       `json:"clusterName"`
+	HTTPPort          int          `json:"httpPort"`
+	DiscPort          int          `json:"discoveryPort"`
+	Advertise         string       `json:"advertise"` // ręczny adres IP (puste = auto)
+	Seeds             []string     `json:"seeds"`     // znane adresy innych węzłów host:port
+	SetupDone         bool         `json:"setupDone"`
+	AutoJoin          string       `json:"autoJoin"`
+	Paused            bool         `json:"paused"` // praca wstrzymana zdalnie // ask | auto | off – samoczynne dołączanie po starcie / połączeniu z Wi‑Fi
+	KeepScreenOn      bool         `json:"keepScreenOn"`
+	RAGEnabled        bool         `json:"ragEnabled"`
+	RAGPrivate        bool         `json:"ragPrivate"`
+	LoRAEnabled       bool         `json:"loraEnabled"`
+	LoRAModel         string       `json:"loraModel,omitempty"`
+	LoRATrainer       string       `json:"loraTrainer,omitempty"`
+	LoRAAdapter       string       `json:"loraAdapter,omitempty"` // praca wstrzymana zdalnie // ask | auto | off – samoczynne dołączanie po starcie / połączeniu z Wi‑Fi
+	WebSearchEnabled  bool         `json:"webSearchEnabled"`
+	WebSearchProvider string       `json:"webSearchProvider,omitempty"`
+	SearXURL          string       `json:"searxUrl,omitempty"` // praca wstrzymana zdalnie // ask | auto | off – samoczynne dołączanie po starcie / połączeniu z Wi‑Fi
+	Dirs              Dirs         `json:"dirs"`
+	Limits            Limits       `json:"limits"`
+	Llama             LlamaConfig  `json:"llama"`
+	Externals         []External   `json:"externals"`
+	Tools             []Tool       `json:"tools"`
+	Bench             *BenchResult `json:"bench,omitempty"`
+	Shares            []Share      `json:"shares"`
+	Web               WebConfig    `json:"web"`
 
 	path string
 	mu   *sync.Mutex

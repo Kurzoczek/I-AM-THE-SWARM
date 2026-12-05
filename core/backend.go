@@ -274,6 +274,11 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 	if cfg.Llama.ExtraArgs != "" {
 		args = append(args, strings.Fields(cfg.Llama.ExtraArgs)...)
 	}
+	if cfg.LoRAEnabled && cfg.LoRAAdapter != "" {
+		if _, err := os.Stat(cfg.LoRAAdapter); err == nil {
+			args = append(args, "--lora", cfg.LoRAAdapter)
+		}
+	}
 	cmd := exec.Command(b.serverPath(), args...)
 	cmd.Env = withLibDir(os.Environ(), b.serverPath())
 	// dziennik do pliku, nie do potoku: silnik przeżyje ponowne uruchomienie aplikacji (np. po aktualizacji)

@@ -1,0 +1,49 @@
+package main
+
+import (
+	"testing"
+	"time"
+)
+
+func TestFilterSensitiveData(t *testing.T) {
+	input := "password=admin123 email=a@example.com phone=123456789 PESEL=90010112345 IP=10.0.0.2"
+	filtered, found := filterSensitiveData(input)
+	for _, value := range []string{"password=", "a@example.com", "123456789", "90010112345", "10.0.0.2"} {
+		if containsText(filtered, value) {
+			t.Fatalf("sensitive value was not redacted: %q", value)
+		}
+	}
+	if len(found) == 0 {
+		t.Fatal("sensitive data categories were not reported")
+	}
+}
+
+func containsText(text, value string) bool {
+	return len(value) > 0 && len(text) >= len(value) && (text == value || containsSubstring(text, value))
+}
+
+func containsSubstring(text, value string) bool {
+	for i := 0; i+len(value) <= len(text); i++ {
+		if text[i:i+len(value)] == value {
+			return true
+		}
+	}
+	return false
+}
+
+func TestRAGMergeAndDeletion(t *testing.T) {
+	a := newState("A")
+	b := newState("B")
+	a.RAG = map[string]*RAGEntry{}
+	b.RAG = map[string]*RAGEntry{"r1": {ID: "r1", Text: "test", Created: 10}}
+	a.mergeFrom(b)
+	if a.RAG["r1"] == nil {
+		t.Fatal("RAG entry was not replicated")
+	}
+	a.RAGDeleted = map[string]time.Time{"r1": time.Unix(20, 0)}
+	b.RAG = map[string]*RAGEntry{"r1": {ID: "r1", Text: "test", Created: 10}}
+	a.mergeFrom(b)
+	if a.RAG["r1"] != nil {
+		t.Fatal("deleted RAG entry was restored")
+	}
+}

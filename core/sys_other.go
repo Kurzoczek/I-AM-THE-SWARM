@@ -5,10 +5,28 @@ package main
 import (
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
 )
+
+func keepScreenAwake(cfg Config) {
+	if !cfg.KeepScreenOn || os.Getenv("SWARM_KEEP_AWAKE") == "1" || runtime.GOOS != "darwin" {
+		return
+	}
+	caffeinate, err := exec.LookPath("caffeinate")
+	if err != nil {
+		return
+	}
+	args := append([]string{"-i", os.Args[0]}, os.Args[1:]...)
+	cmd := exec.Command(caffeinate, args...)
+	cmd.Env = append(os.Environ(), "SWARM_KEEP_AWAKE=1")
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if cmd.Run() == nil {
+		os.Exit(0)
+	}
+}
 
 // macOS i inne – podstawowe odczyty (pełne wsparcie macOS w kolejnym etapie).
 

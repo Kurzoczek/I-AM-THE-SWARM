@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">I am THE SWARM</string>
+    <string name="notification_channel">Rój w tle</string>
+    <string name="swarm_running">Rój działa · panel: http://%1$s:%2$d</string>
+    <string name="stop">Zatrzymaj</string>
+    <string name="wake_status_setup">To urządzenie nie należy jeszcze do roju</string>
+    <string name="wake_status_auto">Dołączanie bez pytania</string>
+    <string name="wake_status_off">Samoczynne uruchamianie wyłączone</string>
+    <string name="wake_status_asked">Czeka na zgodę koordynatora</string>
+    <string name="wake_status_alone">Koordynator nie odpowiada</string>
+    <string name="wake_status_unknown">Nieznany status połączenia</string>
 </resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">I am THE SWARM</string>
+    <string name="notification_channel">后台蜂群</string>
+    <string name="swarm_running">蜂群正在运行 · 面板: http://%1$s:%2$d</string>
+    <string name="stop">停止</string>
+    <string name="wake_status_setup">此设备尚未加入蜂群</string>
+    <string name="wake_status_auto">无需确认即可加入</string>
+    <string name="wake_status_off">已禁用自动启动</string>
+    <string name="wake_status_asked">正在等待协调器批准</string>
+    <string name="wake_status_alone">协调器没有响应</string>
+    <string name="wake_status_unknown">未知连接状态</string>
+</resources>
