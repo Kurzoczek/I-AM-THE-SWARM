@@ -56,6 +56,10 @@ func (a *App) routes() http.Handler {
 
 	// ustawienia i narzędzia tego urządzenia
 	mux.HandleFunc("/api/local/", a.localOrKey(a.handleLocal))
+	// pamięć roju i wyszukiwanie w sieci są częścią czatu – wystarczy rola „użytkownik”
+	mux.HandleFunc("/api/local/rag", a.need(lvlUser, a.handleRAG))
+	mux.HandleFunc("/api/local/rag/", a.need(lvlUser, a.handleRAG))
+	mux.HandleFunc("/api/local/web-search", a.need(lvlUser, a.handleWebSearch))
 	// to samo dla innego urządzenia: /api/node/<id>/local/...
 	mux.HandleFunc("/api/node/", a.need(lvlOperator, a.handleNodeProxy))
 
@@ -284,7 +288,7 @@ func (a *App) leaderOnly(h http.HandlerFunc) http.HandlerFunc {
 
 // panelTabs – zakładki panelu mają własne adresy (/czat, /modele…): każdą można otworzyć w osobnej karcie.
 var panelTabs = map[string]bool{"pulpit": true, "czat": true, "zadania": true, "pliki": true, "modele": true, "narzedzia": true,
-	"uslugi": true, "urzadzenia": true, "siec": true, "api": true, "zdarzenia": true, "ustawienia": true, "pomoc": true,
+	"uslugi": true, "urzadzenia": true, "pamiec": true, "siec": true, "api": true, "zdarzenia": true, "ustawienia": true, "pomoc": true,
 	"samouczki": true, "informacje": true}
 
 func (a *App) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -716,7 +720,6 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 			c.RAGPrivate = q.RAGPrivate
 			c.LoRAEnabled = q.LoRAEnabled
 			c.LoRAModel = q.LoRAModel
-			c.LoRATrainer = q.LoRATrainer
 			c.LoRAAdapter = q.LoRAAdapter
 			c.WebSearchEnabled = q.WebSearchEnabled
 			c.WebSearchProvider = q.WebSearchProvider
@@ -739,6 +742,7 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 		}
 		go a.ag.adapt()
 		logLang = a.deviceLang() // dziennik i powiadomienia od razu w nowym języku
+		setKeepAwake(cfg.KeepScreenOn)
 		logf("Ustawienia urządzenia zmienione (%s): %s", r.Header.Get("X-Swarm-User"), configDiff(before, cfg))
 		writeJSON(w, 200, map[string]any{"ok": true})
 	case sub == "bench" && r.Method == "POST":

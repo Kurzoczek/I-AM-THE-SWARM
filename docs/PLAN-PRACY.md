@@ -76,8 +76,8 @@ Zadania:
 
 ## 6. Uczenie modeli na danych użytkownika (obie opcje)
 Ustawienia: zakładka **Ustawienia** (zbiorczo) oraz zakładka **Modele** – przy każdym modelu i „dla wszystkich”. Najpierw formularz wariantów UI (zasada 4).
-- [x] 6a. **Pamięć roju (RAG)** – dodano embeddingi przez `/v1/embeddings`, wyszukiwanie kosinusowe i tekstowe, podgląd/usuwanie wpisów oraz replikację przez stan klastra.
-- [~] 6b. **Douczanie (LoRA)** – dodano dataset, uruchomienie trenera i adapter `--lora`; GitHub Actions buduje narzędzia dla Linuxa, Windows, macOS i Androida. Pełny test treningu pozostaje do wykonania na środowisku z modelem i zasobami.
+- [x] 6a. **Pamięć roju (RAG)** – (05.12 poprawki: panel wreszcie zapisuje rozmowy do pamięci i czyta ją przed odpowiedzią; zapis ustawień nie kasuje już konfiguracji urządzenia; podgląd i usuwanie pojedynczych wpisów; rola „użytkownik” wystarcza) – dodano embeddingi przez `/v1/embeddings`, wyszukiwanie kosinusowe i tekstowe, podgląd/usuwanie wpisów oraz replikację przez stan klastra.
+- [~] 6b. **Douczanie (LoRA)** – llama.cpp b12988 nie ma trenera LoRA (`llama-finetune` douczania cały model i nie zna `--train-data`/`--lora-fout`), więc rój tylko eksportuje dane z pamięci (`lora/dataset.jsonl`) i wczytuje gotową nakładkę `.gguf` wyłącznie do modelu pasującego do `LoRAModel`. Zadania `lora*` usunięte z budowania (blokowały wydania). Do zrobienia: trener nakładek (np. narzędzie roju z PEFT/Unsloth na PC) – zapytać użytkownika.
 - [x] 6c. **Filtr danych wrażliwych** – maskowanie haseł, kluczy, PESEL, e-maili, telefonów i adresów IP; prywatna rozmowa blokuje zapis; dodano test jednostkowy.
 
 ## 7. Audyt bezpieczeństwa (po punktach 1–6)
@@ -93,3 +93,14 @@ Ustawienia: zakładka **Ustawienia** (zbiorczo) oraz zakładka **Modele** – pr
 ## Otwarte decyzje użytkownika
 - Warianty UI dla: myślenia modelu w czacie, wczytywania w Zadaniach/Pulpicie, przełącznika „bez pytania” (domyślnie A – obecny stan).
 - Miejsce wyboru języka w panelu (obecnie: lista w nagłówku + ustawienia urządzenia) – pokaż warianty.
+
+## 10. Poprawki 05.12 (gałąź `poprawki-0505`)
+- [x] Zapis w zakładce „Pamięć i uczenie” nadpisywał konfigurację urządzenia (llama, serwery zewnętrzne, strona WWW, język) – teraz zawsze świeża konfiguracja + zmienione pola (`patchDevCfg`).
+- [x] Panel nie znał konfiguracji urządzenia (`S.config` nie istniało) – nowe `DEVCFG`/`loadDevCfg`.
+- [x] Zakładka `/pamiec` działa pod własnym adresem i nie kasuje pól przy odświeżaniu.
+- [x] „Usuń całą pamięć” naprawione; lista wpisów pusta = `[]`.
+- [x] Operator nie może już uruchomić dowolnego programu jako „trenera LoRA”.
+- [x] Nakładka LoRA tylko dla pasującego modelu (wcześniej doklejana do każdego modelu → błąd llama-server).
+- [x] Niezasypianie: zamiast ponownego uruchamiania całej aplikacji pomocnik (systemd-inhibit / caffeinate -w / SetThreadExecutionState), przełączany w locie.
+- [x] Filtr danych: hasła w wielu językach, telefony bez wycinania zwykłych liczb (testy).
+- [ ] Warianty miejsca ustawień pamięci/uczenia (Ustawienia + Modele przy każdym modelu) – formularz dla użytkownika.

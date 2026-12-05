@@ -1,0 +1,280 @@
+843	Proposés par des sources d'IA
+844	Aucun modèle local dans cette catégorie.
+845	Télécharger quand même
+846	Taille : {0} ·
+847	Aucun appareil sur lequel télécharger le modèle
+848	Recherche dans des documents
+849	Traitement du langage
+850	Traduction
+851	Réponse aux questions
+852	Reconnaissance d'entités (NER)
+853	Classification sans exemples
+854	Remplissage de trous
+855	Similarité de phrases
+856	Classement de textes
+857	Image et vidéo
+858	Génération d'images sans description
+859	Classification d'images
+860	Détection d'objets
+861	Estimation de la profondeur
+862	Classification d'images sans exemples
+863	Détection d'objets sans exemples
+864	Son et musique
+865	Texte → son / musique
+866	Son → son
+867	Classification de sons
+868	Prévision de séries temporelles
+869	Parcourez et recherchez des modèles Hugging Face par catégorie. Les téléchargements vont dans le dossier « Modèles » de l'appareil choisi (un dépôt entier – dans son propre sous-dossier).
+870	Rechercher (nom du modèle ou de l'auteur)
+871	Langue
+872	Les plus téléchargés
+873	GGUF (llama.cpp – fonctionne dans l'essaim)
+874	ukrainien
+875	multilingue
+876	🔓 non censurés uniquement
+877	🔒 avec filtre de sécurité uniquement
+878	◐ de base uniquement
+879	Recherche sur Hugging Face…
+880	Choisissez une catégorie ou saisissez un nom et appuyez sur « Rechercher ».
+881	Rien trouvé – modifiez les filtres (p. ex. format « tous » ou censure « toutes »).
+882	Modèle · confiance · censure
+883	Cliquez pour trier
+884	{0} modèles · cliquez sur un en-tête de colonne pour trier · Censure : 🔓 non censuré · 🔒 avec le filtre de sécurité de l'éditeur · ◐ modèle de base · ❔ inconnu – évaluation automatique d'après le nom et les étiquettes, survolez le badge pour les détails.
+885	absent de Hugging Face
+886	nombre de paramètres du modèle et place prise par tout le dépôt (pour GGUF – toutes les variantes ensemble)
+887	téléchargements des 30 derniers jours
+888	le dépôt ne provient pas de cette entreprise
+889	il faut accepter la licence sur la page du modèle et ajouter un jeton
+890	usage non commercial uniquement
+891	versions GGUF de la communauté (fonctionnent dans l'essaim)
+892	Le nom ou les étiquettes indiquent un filtre de refus supprimé (p. ex. abliteration, uncensored). Le modèle répond aussi aux demandes que les modèles officiels refusent – y compris des contenus nuisibles. Vous l'utilisez à vos risques.
+893	Les modèles d'image, de vidéo, de voix et de musique n'ont généralement pas de refus intégrés – les limites viennent des données d'entraînement et de la licence (usages interdits).
+894	– sans objet
+895	Le modèle ne mène pas de conversation (p. ex. reconnaissance vocale, embeddings, classification) – la censure ne le concerne pas.
+896	Les modèles de Chine ont en plus des limites sur les sujets politiques (p. ex. Chine, Taïwan).
+897	Un modèle de base, non ajusté pour la conversation – il ne refuse généralement pas, mais suit aussi mal les instructions (il continue le texte).
+898	🔒 avec filtre de sécurité
+899	Un modèle de chat ajusté avec le filtre de sécurité de l'éditeur – il refuse certaines demandes.
+900	Vous trouverez des versions non censurées en cochant « Censure : non censurés uniquement ».
+901	Impossible à évaluer d'après le nom – consultez la description sur la page du modèle.
+902	Chargement de la liste des fichiers…
+903	⬇ {0} téléchargements des 30 derniers jours{1} · ❤ {2} j'aime · 💬 {3} discussions · auteur :
+904	Hugging Face n'a pas de notes par étoiles – les avis sont les discussions des utilisateurs sur la page du modèle. La note de confiance est une indication : auteur, popularité, ancienneté, formats de fichiers et analyse de sécurité de Hugging Face.
+905	· {0} au total
+906	Avis de la communauté – dernières discussions ({0})
+907	Aucune discussion sur ce modèle.
+908	· pour l'essaim, choisissez une seule variante GGUF (p. ex. Q4_K_M)
+909	· modèle multimodal : cochez aussi le fichier mmproj
+910	Télécharger sur un appareil
+911	Télécharger tout le dépôt ({0})
+912	Certains fichiers n'ont pas démarré :
+913	Téléchargement démarré :
+914	Nécessaire uniquement pour les modèles exigeant l'acceptation d'une licence (p. ex. Llama, Gemma). Créez un jeton de type « Read » dans les paramètres de votre compte Hugging Face et acceptez la licence sur la page du modèle.
+915	Modèles ouverts Gemma (chat, image + texte), EmbeddingGemma, PaliGemma et d'autres. Les modèles Gemini ne sont pas téléchargeables.
+916	Anthropic ne publie pas les poids de ses modèles (Claude) – ils fonctionnent uniquement dans le service d'Anthropic. Il n'y a pas de modèles officiels à télécharger sur Hugging Face.
+917	Modèles d'autres auteurs avec « Claude » dans le nom – généralement ajustés sur des réponses de Claude ou se faisant passer pour lui. Ce NE sont PAS des modèles d'Anthropic.
+918	Modèles ouverts gpt-oss (raisonnement, chat), Whisper (reconnaissance vocale) et CLIP. Les modèles GPT de ChatGPT ne sont pas téléchargeables.
+919	Modèles Llama (chat, image + texte) et modèles de recherche de Meta. La plupart exigent d'accepter la licence sur la page du modèle et un jeton Hugging Face.
+920	Mistral, Ministral, Mistral Small, Magistral, Devstral, Voxtral, Pixtral – chat, code, voix et image.
+921	Command R / Command A et le multilingue Aya. Les licences sont généralement non commerciales – vérifiez pour chaque modèle.
+922	DeepSeek V3 / R1 et des versions « distill » plus petites (basées sur Qwen et Llama) – les plus petites tiennent sur un ordinateur domestique.
+923	Skild AI crée des modèles qui pilotent des robots (Skild Brain, S1) et ne les propose qu'à travers son service – aucun poids à télécharger.
+924	Dépôts d'autres auteurs avec « Skild » dans le nom – non officiels.
+925	Safe Superintelligence (SSI) n'a publié jusqu'ici aucun modèle, poids ni API. Tout ce qui se présente sur internet comme un modèle SSI est non officiel.
+926	EXPÉRIMENTAL – dépôts se présentant comme des modèles SSI ou liés à ce nom. Ils ne viennent pas de SSI, peuvent être faux ou nuisibles. À vos risques.
+927	Musique à partir de paroles et d'une description de style (ACE Studio + StepFun, licence MIT). Version 1.5 : base, sft, turbo et XL (4B).
+928	ACE-Step 1.5 en C++/GGML – fonctionne sur le seul processeur, aussi sur des ordinateurs modestes. Nécessite des fichiers .gguf.
+929	Moteur C++/GGML pour de nombreux modèles audio : ACE-Step 1.5 (avec XL), MiniMax Music 3, voix (ASR/TTS), séparation des voix.
+930	Une application musicale avec ACE-Step 1.5, MiniMax Music 3 et StableStep (Stable Audio 3) sur le moteur GGML. Elle télécharge généralement les modèles elle-même dans le Gestionnaire de modèles – ici vous pouvez les télécharger sur n'importe quel appareil de l'essaim.
+931	Chansons entières jusqu'à 5 minutes avec chant (~11 milliards de paramètres, environ 57 Go). Licence MiniMax-Music3 Community License – usage non commercial, vérifiez les conditions. L'original nécessite une carte graphique de 24 Go+ ; les versions GGUF/MLX de la communauté sont plus légères.
+932	Chansons avec paroles et chant (modèles des étapes 1 et 2). Utilisées par YuE2 Studio.
+933	Modèles d'éditeurs et d'applications
+934	Le dépôt téléchargé va dans le dossier Modèles/<auteur>__<nom> de l'appareil choisi – indiquez ce dossier dans l'application (p. ex. YuE2 Studio, HOT-Step) ou faites-en un outil dans l'onglet Outils.
+935	⚠ Afficher les non officiels (expérimental)
+936	Afficher les dépôts non officiels
+937	Chargement depuis Hugging Face…
+938	Aucun modèle.
+939	Cliquez sur un éditeur ou une application pour charger les modèles.
+940	EXPÉRIMENTAL – à vos risques.
+941	Afficher ces dépôts ?
+942	Aucune version GGUF trouvée.
+943	Conversions au format GGUF préparées par la communauté – elles fonctionnent dans l'essaim (llama.cpp). Vérifiez la fiabilité de l'auteur.
+944	Aucun appareil n'a signalé de modèles. Téléchargez un modèle ci-dessous ou réglez le dossier des modèles / le serveur Ollama dans l'onglet Appareils.
+945	Lancez le test de performance de cet appareil (onglet Appareils) pour voir la taille de modèle recommandée.
+946	· encore {0} s
+947	+ Ajouter un appareil
+948	Vérifier maintenant
+949	Arrêter la file
+950	Aucune information sur les versions
+951	Mise à jour un par un vers {0} : maintenant
+952	À mettre à jour : {0}. Les appareils se mettent à jour un par un, le coordinateur en dernier – l'essaim continue de fonctionner.
+953	Tous les appareils en fonctionnement ont la dernière version.
+954	termine les tâches en cours…
+955	⚠ en attente de confirmation sur l'appareil :
+956	erreur :
+957	Canal
+958	bêta – les versions les plus récentes pour les tests
+959	stable – uniquement les versions approuvées
+960	Avant l'installation
+961	terminer les tâches en cours (ne pas en prendre de nouvelles)
+962	installer immédiatement (d'autres appareils reprennent les tâches)
+963	Attendre les tâches au plus (min)
+964	Après la mise à jour – modèles en mémoire
+965	continuent de tourner (sans rechargement)
+966	recharger
+967	Après la mise à jour – services
+968	continuent de tourner sans interruption
+969	 : {0} – le coordinateur met à jour ces appareils lui-même, dès la publication d'une nouvelle version (aussi avec « demander »). Réglez-le à côté de chaque appareil de la liste.
+970	Aucun
+971	L'application redémarre après la mise à jour, et le modèle chargé, la mémoire partagée (rpc-server) et les services continuent de tourner. Exception : lors du remplacement complet de l'application sous Android et Windows, les modèles se rechargent (le système remplace les fichiers du programme) ; les conteneurs tournent toujours indépendamment de l'application.
+972	demander avant d'installer sur chaque appareil
+973	afficher seulement, j'installerai moi-même
+974	installer automatiquement (un par un)
+975	aucun appareil
+976	Installer la mise à jour{0} ?
+977	Appareils :
+978	Modèles chargés : {0} (sous Android et Windows lors du remplacement de l'application – rechargés).
+979	Services : {0}.
+980	– un par un, le coordinateur en dernier ; l'essaim continue de fonctionner
+981	Installation immédiate – d'autres appareils reprennent les tâches en cours.
+982	Chaque appareil termine d'abord ses tâches en cours (au plus {0} min) et n'en prend pas de nouvelles.
+983	seront rechargés
+984	continuent de tourner – l'application redémarre sans les interrompre
+985	seront redémarrés
+986	Une confirmation sur l'appareil sera nécessaire sur : {0} ({1}).
+987	Tous les appareils choisis installeront la mise à jour sans demander.
+988	Nouveautés de {0} ↗
+989	· modifiable dans Appareils → Mises à jour
+990	Mise à jour démarrée – un par un
+991	Mise à jour de l'appareil démarrée
+992	le système ne demande pas
+993	la première mise à jour doit être confirmée une fois sur l'appareil – ensuite sans demander
+994	Android : pas d'autorisation « Installer des applis inconnues » – le téléphone affichera une demande unique
+995	ce système demande toujours (Android antérieur à 12)
+996	Le coordinateur installe lui-même les nouvelles versions sur cet appareil, sans demander à son utilisateur
+997	sans demander
+998	🔓 sans demander
+999	Mises à jour sans demander pour « {0} » : le coordinateur (et tout administrateur de l'essaim) installera de nouvelles versions de l'application sur cet appareil sans l'accord de son utilisateur. Activer ?
+1000	Activé – l'appareil se mettra à jour tout seul
+1001	Désactivé
+1002	Mises à jour sans demander pour TOUS les appareils de l'essaim – le coordinateur installera lui-même les nouvelles versions sans l'accord des utilisateurs des appareils. Activer ?
+1003	Activé pour tous
+1004	Désactivé pour tous
+1005	📋 Liste des appareils
+1006	Ressources pour le cluster
+1007	manuel
+1008	⚠ forcer
+1009	Gérer
+1010	⏻ Réveiller
+1011	Redémarrer l'application sur cet appareil ? Le modèle chargé et les services continuent de tourner ; la tâche calculée sur cet appareil sera terminée par l'essaim.
+1012	Redémarrer les services de cet appareil (programmes et conteneurs) ? Ils seront indisponibles pendant quelques secondes.
+1013	Fermer l'application sur cet appareil ? Elle ne redémarrera pas seule tant que personne ne la lancera (ou que l'appareil ne se reconnectera pas au Wi‑Fi, si réglé ainsi).
+1014	Redémarrage des services…
+1015	cet appareil
+1016	Déconnecter {0} de l'essaim ?
+1017	L'appareil n'appartiendra plus à l'essaim « {0} ». {1}Les modèles et fichiers qu'il contient restent.
+1018	Continuer
+1019	– comme nouvel essaim séparé (seulement cet appareil)
+1020	Quitter
+1021	– fermer l'application ; l'assistant s'affichera au prochain démarrage
+1022	C'est le coordinateur – il transmettra d'abord ce rôle à un autre appareil.
+1023	Déconnecté – démarrage comme essaim séparé…
+1024	Déconnecté de l'essaim. L'application se ferme.
+1025	Le panneau va s'actualiser dans un instant.
+1026	Vous pouvez fermer cette fenêtre.
+1027	Appareil déconnecté
+1028	Cet appareil a la dernière version
+1029	Mise à jour de cet appareil démarrée
+1030	Rôle de coordinateur transmis
+1031	Signal de réveil envoyé
+1032	Rien ne correspond au texte recherché.
+1033	Le journal est vide.
+1034	· ancienne version de l'application – uniquement les dernières lignes en mémoire
+1035	p. ex. erreur, modèle, mise à jour
+1036	↻ Actualiser
+1037	⬇ Télécharger tout le journal
+1038	Mot de passe actuel
+1039	Nouveau mot de passe (min. 8 caractères)
+1040	Changer le mot de passe
+1041	localement sur cet appareil
+1042	avec la clé de l'essaim
+1043	Connecté {0}. Créez un compte pour vous connecter avec un mot de passe depuis d'autres appareils.
+1044	Mot de passe changé – les autres sessions ont été déconnectées
+1045	Comptes utilisateurs
+1046	Mot de passe (min. 8 caractères)
+1047	Créer le compte
+1048	Lecteur – consulte uniquement. Utilisateur – chat, tâches, fichiers. Opérateur – gère aussi les appareils, les services et les adhésions. Administrateur – tout, y compris les comptes, les clés API et les paramètres de l'essaim.
+1049	Il n'y a pas encore de comptes. Créez un compte administrateur – les autres appareils se connecteront ensuite avec un nom et un mot de passe.
+1050	Nouveau mot de passe
+1051	Déconnecter partout
+1052	Nouveau mot de passe pour «
+1053	 » (min. 8 caractères) :
+1054	Supprimer le compte «
+1055	Supprimé
+1056	Sécurité
+1057	Chiffrer la communication entre appareils (TLS avec les certificats de l'essaim)
+1058	Chiffrer aussi la répartition des modèles entre appareils (llama.cpp RPC – quelques % plus lent)
+1059	Panneau sur l'appareil lui-même (application, 127.0.0.1) sans connexion
+1060	Panneau via HTTPS :
+1061	Pour que le navigateur n'avertisse pas, installez le
+1062	certificat de l'essaim
+1063	comme autorité de certification de confiance (uniquement sur vos propres appareils).
+1064	Le chiffrement exige la version 0.5.0 ou plus récente sur tous les appareils – les plus anciens ne se connecteront pas à l'essaim tant qu'ils ne seront pas mis à jour.
+1065	📱 Android – téléphone/tablette (la plupart, 64 bits)
+1066	📱 Android – je ne sais pas (universel, plus gros)
+1067	🖥️ Windows 10/11 – ordinateur classique (x64)
+1068	🖥️ Windows 11 sur ARM (Snapdragon)
+1069	😈 FreeBSD – cœur seul (x64)
+1070	Ce fichier n'est pas dans la version{0} – le code mène à la
+1071	page des versions
+1072	Code QR de l'essaim
+1073	Ajouter un appareil à l'essaim
+1074	1. Téléchargez l'application
+1075	2. Rejoignez l'essaim
+1076	code QR de l'essaim « {0} »
+1077	Choisissez le système du nouvel appareil et scannez le
+1078	avec son appareil photo (ou ouvrez le lien sur cet appareil) – la bonne application se téléchargera.
+1079	Installez et lancez l'application (instructions :
+1080	Aide → Premiers pas
+1081	dans l'assistant, appuyez sur « Scanner le code QR » et scannez le
+1082	– ou scannez-le avec l'appareil photo ordinaire.
+1083	dans l'assistant, collez le code d'adhésion (ci-dessous) ou cliquez dessus comme un lien.
+1084	L'application choisit elle-même le rôle (coordinateur ou membre).
+1085	Code d'adhésion
+1086	Le second code contient la clé de l'essaim – quiconque l'a peut ajouter un appareil et contrôler l'essaim. Ne le montrez pas hors de chez vous. Le premier code n'est que l'adresse d'un fichier sur GitHub.
+1087	Crée une image à partir d'une description ; si vous joignez une image (p. ex. dans le chat en mode 🖼 Image), il la retouche selon la description (img2img). Modèle : un fichier .gguf ou .safetensors Stable Diffusion / SDXL de l'onglet Modèles.
+1089	Description de l'image (de préférence en anglais)
+1090	À éviter (facultatif)
+1091	Image à retoucher (facultatif)
+1092	Force de retouche 0–1 (plus c'est élevé, moins il reste de l'original)
+1093	Largeur
+1094	Hauteur
+1095	Étapes (plus = plus précis, plus lent)
+1096	Fidélité à la description (CFG)
+1097	Transforme un enregistrement en texte et sous-titres .srt. Téléchargez un modèle whisper dans la section Programmes (whisper.cpp → modèles).
+1098	Fichier audio (wav, mp3, flac, ogg)
+1099	Fichier du modèle whisper
+1100	Langue (pl, en, auto…)
+1101	Lit un texte à voix haute et enregistre un fichier .wav. Téléchargez une voix dans la section Programmes (Piper → voix).
+1102	Texte à lire
+1103	Voix (.onnx)
+1104	Fichier d'entrée
+1105	Format de sortie
+1106	Nécessite ACE-Step installé et un script de génération (p. ex. generate_small_ace_android.py) dans le dossier de travail – voir Tutoriels → Musique.
+1107	Durée (s)
+1108	Modèle de configuration pour votre propre script de génération vidéo (p. ex. Wan, LTX-Video en Python). Le script reçoit la description et le dossier des résultats {out}.
+1109	Mon outil
+1110	Outils dans l'essaim
+1111	▶ Lancer un outil
+1112	❓ Aide
+1113	Les outils sont des programmes lancés par l'essaim : images, musique, vidéo, voix, transcription, conversions. Chaque appareil a sa propre liste – l'essaim confie la tâche à celui qui a un outil avec l'usage requis et assez de mémoire. Les modes du chat 🖼 Image, 🎬 Vidéo et 🎵 Musique les utilisent.
+1114	Chargement des outils depuis les appareils…
+1115	Ajouter un outil
+1116	+ Ajouter et personnaliser
+1117	Programmes pour les outils et services
+1118	– installez-le juste à côté, dans la section « Programmes ».
+1119	Copier vers…
+1120	✗ « {0} » introuvable
+1121	Aucun appareil n'a encore d'outils – ajoutez le premier à partir d'un modèle ci-dessous.
+1122	Supprimer l'outil « {0} » de l'appareil {1} ?
+1123	La définition de l'outil ira sur les appareils choisis. Le programme ({0}) doit y être installé – vérifiez-le dans le tableau.

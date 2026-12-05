@@ -274,10 +274,8 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 	if cfg.Llama.ExtraArgs != "" {
 		args = append(args, strings.Fields(cfg.Llama.ExtraArgs)...)
 	}
-	if cfg.LoRAEnabled && cfg.LoRAAdapter != "" {
-		if _, err := os.Stat(cfg.LoRAAdapter); err == nil {
-			args = append(args, "--lora", cfg.LoRAAdapter)
-		}
+	if ad := loraFor(cfg, model); ad != "" { // a LoRA adapter fits only the model it was trained for
+		args = append(args, "--lora", ad)
 	}
 	cmd := exec.Command(b.serverPath(), args...)
 	cmd.Env = withLibDir(os.Environ(), b.serverPath())

@@ -1,0 +1,51 @@
+2355	Memory and learning
+2356	Work with the screen off
+2357	Setting saved
+2358	Search the internet…
+2359	Internet search
+2360	Enter a search phrase
+2361	No results
+2362	full path on this device
+2363	Swarm memory (RAG)
+2364	After every chat answer the question and the answer go to the memory (with passwords, keys, card and account numbers, national ID numbers, e-mails, phone numbers and IP addresses removed). Before answering, the model gets the matching fragments from the memory.
+2365	Turn on the swarm memory
+2366	Private mode – do not save new conversations in the memory
+2367	Delete the whole memory
+2368	Loading entries…
+2369	Fine-tuning (LoRA)
+2370	The llama.cpp engine built into the app has no LoRA adapter trainer yet. The swarm prepares fine-tuning data from the swarm memory (a JSONL file for training an adapter e.g. in PEFT/Unsloth on a powerful computer) and loads a ready .gguf adapter into the chosen model.
+2371	Use a LoRA adapter
+2372	Model the adapter fits (part of the name)
+2373	LoRA adapter file (.gguf)
+2374	Prepare fine-tuning data
+2375	Turn on internet search
+2376	Source
+2377	SearXNG address (optional)
+2378	Brave needs the BRAVE_SEARCH_API_KEY environment variable on the device. The key is not saved in the panel or the configuration.
+2379	{0} entries
+2380	No entries
+2381	Memory unavailable:
+2382	Memory settings saved
+2383	Delete all entries of the swarm memory?
+2384	Adapter settings saved
+2385	Data ready: {0} entries → {1}
+2386	Search settings saved
+2387	Search the internet and attach sources to the answer
+2388	Sources from the internet ({0})
+2389	Turn on the swarm memory (RAG)
+2390	Brave Search returned HTTP {0}
+2391	DuckDuckGo returned HTTP {0}
+2392	LoRA: fine-tuning data prepared ({0} entries) – {1}
+2393	The SearXNG address is not set
+2394	Could not block system sleep: {0}
+2395	Not saved: nothing left after the filter
+2396	Invalid SearXNG address
+2397	The swarm memory is turned off
+2398	Work with the screen off turned off – the system may sleep
+2399	Work with the screen off: the system will not sleep while the app runs
+2400	SearXNG returned HTTP {0}
+2401	Private mode – the swarm memory does not save new conversations
+2402	Private mode – memory data is not exported
+2403	Internet search is turned off
+2404	systemd-inhibit is missing
+2405	Searching…

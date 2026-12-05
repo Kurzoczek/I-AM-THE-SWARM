@@ -1,0 +1,280 @@
+843	Sugeridos desde fuentes de IA
+844	No hay modelos locales en esta categoría.
+845	Descargar de todos modos
+846	Tamaño: {0} ·
+847	No hay ningún dispositivo al que descargar el modelo
+848	Búsqueda en documentos
+849	Procesamiento del lenguaje
+850	Traducción
+851	Respuesta a preguntas
+852	Reconocimiento de entidades (NER)
+853	Clasificación sin ejemplos
+854	Rellenar huecos
+855	Similitud de frases
+856	Clasificación de textos
+857	Imagen y vídeo
+858	Generación de imágenes sin descripción
+859	Clasificación de imágenes
+860	Detección de objetos
+861	Estimación de profundidad
+862	Clasificación de imágenes sin ejemplos
+863	Detección de objetos sin ejemplos
+864	Sonido y música
+865	Texto → sonido / música
+866	Sonido → sonido
+867	Clasificación de sonido
+868	Predicción de series temporales
+869	Explora y busca modelos de Hugging Face por categoría. Las descargas van a la carpeta «Modelos» del dispositivo elegido (un repositorio completo – a su propia subcarpeta).
+870	Buscar (nombre del modelo o del autor)
+871	Idioma
+872	Más descargados
+873	GGUF (llama.cpp – funciona en el enjambre)
+874	ucraniano
+875	multilingüe
+876	🔓 solo sin censura
+877	🔒 solo con filtro de seguridad
+878	◐ solo base
+879	Buscando en Hugging Face…
+880	Elige una categoría o escribe un nombre y pulsa «Buscar».
+881	No se encontró nada – cambia los filtros (p. ej. formato «cualquiera» o censura «cualquiera»).
+882	Modelo · confianza · censura
+883	Haz clic para ordenar
+884	{0} modelos · haz clic en el encabezado de una columna para ordenar · Censura: 🔓 sin censura · 🔒 con filtro de seguridad del fabricante · ◐ modelo base · ❔ desconocido – valoración automática por nombre y etiquetas, pasa el ratón por la insignia para ver detalles.
+885	no está en Hugging Face
+886	número de parámetros del modelo y espacio que ocupa todo el repositorio (en GGUF – todas las variantes juntas)
+887	descargas en los últimos 30 días
+888	el repositorio no procede de esta empresa
+889	hay que aceptar la licencia en la página del modelo y añadir un token
+890	solo uso no comercial
+891	versiones GGUF de la comunidad (funcionan en el enjambre)
+892	El nombre o las etiquetas indican un filtro de rechazos eliminado (p. ej. abliteration, uncensored). El modelo también responde a peticiones que los modelos oficiales rechazan – incluido contenido dañino. Lo usas bajo tu responsabilidad.
+893	Los modelos de imagen, vídeo, voz y música no suelen tener rechazos integrados – las limitaciones vienen de los datos de entrenamiento y de la licencia (usos prohibidos).
+894	– no aplicable
+895	El modelo no mantiene conversaciones (p. ej. reconocimiento de voz, embeddings, clasificación) – la censura no le afecta.
+896	Los modelos de China tienen además limitaciones en temas políticos (p. ej. China, Taiwán).
+897	Un modelo base, sin ajuste para conversación – normalmente no rechaza, pero tampoco sigue bien las instrucciones (continúa el texto).
+898	🔒 con filtro de seguridad
+899	Un modelo de chat ajustado con el filtro de seguridad del fabricante – rechaza algunas peticiones.
+900	Encontrarás versiones sin censura marcando «Censura: solo sin censura».
+901	No se puede valorar por el nombre – revisa la descripción en la página del modelo.
+902	Cargando la lista de archivos…
+903	⬇ {0} descargas en los últimos 30 días{1} · ❤ {2} «me gusta» · 💬 {3} debates · autor:
+904	Hugging Face no tiene valoraciones con estrellas – las opiniones son debates de usuarios en la página del modelo. La valoración de confianza es una orientación: autor, popularidad, antigüedad, formatos de archivo y análisis de seguridad de Hugging Face.
+905	· {0} en total
+906	Opiniones de la comunidad – últimos debates ({0})
+907	No hay debates sobre este modelo.
+908	· para el enjambre elige una variante GGUF (p. ej. Q4_K_M)
+909	· modelo multimodal: marca también el archivo mmproj
+910	Descargar en un dispositivo
+911	Descargar todo el repositorio ({0})
+912	Algunos archivos no empezaron:
+913	Descarga iniciada:
+914	Solo necesario para modelos que requieren aceptar una licencia (p. ej. Llama, Gemma). Crea un token de tipo «Read» en los ajustes de tu cuenta de Hugging Face y acepta la licencia en la página del modelo.
+915	Modelos abiertos Gemma (chat, imagen + texto), EmbeddingGemma, PaliGemma y otros. Los modelos Gemini no se pueden descargar.
+916	Anthropic no publica los pesos de sus modelos (Claude) – solo funcionan en el servicio de Anthropic. En Hugging Face no hay modelos oficiales para descargar.
+917	Modelos de otros autores con «Claude» en el nombre – normalmente ajustados con respuestas de Claude o que se hacen pasar por él. NO son modelos de Anthropic.
+918	Modelos abiertos gpt-oss (razonamiento, chat), Whisper (reconocimiento de voz) y CLIP. Los modelos GPT de ChatGPT no se pueden descargar.
+919	Modelos Llama (chat, imagen + texto) y modelos de investigación de Meta. La mayoría requiere aceptar la licencia en la página del modelo y un token de Hugging Face.
+920	Mistral, Ministral, Mistral Small, Magistral, Devstral, Voxtral, Pixtral – chat, código, voz e imagen.
+921	Command R / Command A y el multilingüe Aya. Las licencias suelen ser no comerciales – compruébalo en cada modelo.
+922	DeepSeek V3 / R1 y versiones «distill» más pequeñas (basadas en Qwen y Llama) – las pequeñas caben en un ordenador doméstico.
+923	Skild AI crea modelos que controlan robots (Skild Brain, S1) y solo los ofrece a través de su servicio – no hay pesos para descargar.
+924	Repositorios de otros autores con «Skild» en el nombre – no oficiales.
+925	Safe Superintelligence (SSI) no ha publicado hasta ahora ningún modelo, pesos ni API. Todo lo que en internet se presenta como modelo de SSI es no oficial.
+926	EXPERIMENTAL – repositorios que dicen ser modelos de SSI o relacionados con el nombre. No proceden de SSI, pueden ser falsos o dañinos. Bajo tu responsabilidad.
+927	Música a partir de letra y descripción de estilo (ACE Studio + StepFun, licencia MIT). Versión 1.5: base, sft, turbo y XL (4B).
+928	ACE-Step 1.5 en C++/GGML – funciona solo con el procesador, también en ordenadores más modestos. Necesita archivos .gguf.
+929	Motor C++/GGML para muchos modelos de sonido: ACE-Step 1.5 (con XL), MiniMax Music 3, voz (ASR/TTS), separación de voces.
+930	Aplicación musical con ACE-Step 1.5, MiniMax Music 3 y StableStep (Stable Audio 3) sobre el motor GGML. Suele descargar los modelos sola en el Gestor de modelos – aquí puedes descargarlos en cualquier dispositivo del enjambre.
+931	Canciones completas de hasta 5 minutos con voz (~11 mil millones de parámetros, unos 57 GB). Licencia MiniMax-Music3 Community License – uso no comercial, revisa las condiciones. El original requiere una tarjeta gráfica de 24 GB+; las versiones GGUF/MLX de la comunidad son más ligeras.
+932	Canciones con letra y voz (modelos de las etapas 1 y 2). Las usa YuE2 Studio.
+933	Modelos de fabricantes y aplicaciones
+934	El repositorio descargado va a la carpeta Modelos/<autor>__<nombre> del dispositivo elegido – indica esa carpeta en la aplicación (p. ej. YuE2 Studio, HOT-Step) o conviértela en una herramienta en la pestaña Herramientas.
+935	⚠ Mostrar no oficiales (experimental)
+936	Mostrar repositorios no oficiales
+937	Cargando desde Hugging Face…
+938	Sin modelos.
+939	Haz clic en un fabricante o una aplicación para cargar los modelos.
+940	EXPERIMENTAL – bajo tu responsabilidad.
+941	¿Mostrar esos repositorios?
+942	No se encontró ninguna versión GGUF.
+943	Conversiones al formato GGUF preparadas por la comunidad – funcionan en el enjambre (llama.cpp). Comprueba la confianza del autor.
+944	Ningún dispositivo ha informado de modelos. Descarga un modelo abajo o configura la carpeta de modelos / el servidor Ollama en la pestaña Dispositivos.
+945	Ejecuta la prueba de rendimiento de este dispositivo (pestaña Dispositivos) para ver el tamaño de modelo recomendado.
+946	· quedan {0} s
+947	+ Añadir dispositivo
+948	Comprobar ahora
+949	Detener la cola
+950	Sin información sobre versiones
+951	Actualización uno por uno a {0}: ahora
+952	Para actualizar: {0}. Los dispositivos se actualizan uno por uno, el coordinador al final – el enjambre sigue funcionando.
+953	Todos los dispositivos en funcionamiento tienen la última versión.
+954	terminando las tareas en curso…
+955	⚠ esperando confirmación en el dispositivo:
+956	error:
+957	Canal
+958	beta – las versiones más nuevas para pruebas
+959	estable – solo las aprobadas
+960	Antes de instalar
+961	terminar las tareas en curso (sin aceptar nuevas)
+962	instalar de inmediato (otros dispositivos asumen las tareas)
+963	Esperar a las tareas como máximo (min)
+964	Tras la actualización – modelos en memoria
+965	siguen funcionando (sin recargar)
+966	cargar de nuevo
+967	Tras la actualización – servicios
+968	siguen funcionando sin interrupción
+969	: {0} – el coordinador actualiza estos dispositivos por sí mismo, justo tras publicarse una versión nueva (también con «preguntar»). Configúralo junto a cada dispositivo de la lista.
+970	Ninguno
+971	La aplicación se reinicia tras la actualización y el modelo cargado, la memoria compartida (rpc-server) y los servicios siguen funcionando. Excepción: al sustituir toda la aplicación en Android y Windows, los modelos se cargan de nuevo (el sistema sustituye los archivos del programa); los contenedores siempre funcionan con independencia de la aplicación.
+972	preguntar por la instalación en cada dispositivo
+973	solo mostrar, lo instalo yo
+974	instalar automáticamente (uno por uno)
+975	ningún dispositivo
+976	¿Instalar la actualización{0}?
+977	Dispositivos:
+978	Modelos cargados: {0} (en Android y Windows al sustituir la aplicación – de nuevo).
+979	Servicios: {0}.
+980	– uno por uno, el coordinador al final; el enjambre sigue funcionando
+981	Instalar de inmediato – otros dispositivos asumen las tareas en curso.
+982	Cada dispositivo termina primero sus tareas en curso (como máximo {0} min) y no acepta nuevas.
+983	se cargarán de nuevo
+984	siguen funcionando – la aplicación se reinicia sin interrumpirlos
+985	se reiniciarán
+986	Hará falta confirmar en el dispositivo en: {0} ({1}).
+987	Todos los dispositivos elegidos instalarán la actualización sin preguntar.
+988	Novedades de {0} ↗
+989	· cámbialo en Dispositivos → Actualizaciones
+990	Actualización iniciada – uno por uno
+991	Actualización del dispositivo iniciada
+992	el sistema no pregunta
+993	la primera actualización hay que confirmarla una vez en el dispositivo – después sin preguntar
+994	Android: sin permiso «Instalar aplicaciones desconocidas» – el teléfono mostrará una solicitud única
+995	este sistema siempre pregunta (Android anterior al 12)
+996	El coordinador instala por sí mismo las versiones nuevas en este dispositivo, sin preguntar a su usuario
+997	sin preguntar
+998	🔓 sin preguntar
+999	Actualizaciones sin preguntar para «{0}»: el coordinador (y cualquier administrador del enjambre) instalará nuevas versiones de la aplicación en este dispositivo sin el permiso de su usuario. ¿Activar?
+1000	Activado – el dispositivo se actualizará solo
+1001	Desactivado
+1002	Actualizaciones sin preguntar para TODOS los dispositivos del enjambre – el coordinador instalará solo las versiones nuevas sin el permiso de los usuarios de los dispositivos. ¿Activar?
+1003	Activado para todos
+1004	Desactivado para todos
+1005	📋 Lista de dispositivos
+1006	Recursos para el clúster
+1007	manual
+1008	⚠ forzar
+1009	Gestionar
+1010	⏻ Despertar
+1011	¿Reiniciar la aplicación en este dispositivo? El modelo cargado y los servicios siguen funcionando; la tarea que se calcula en este dispositivo la terminará el enjambre.
+1012	¿Reiniciar los servicios de este dispositivo (programas y contenedores)? No estarán disponibles durante unos segundos.
+1013	¿Cerrar la aplicación en este dispositivo? No se iniciará sola hasta que alguien la abra (o el dispositivo vuelva a conectarse al Wi‑Fi, si así se configuró).
+1014	Reiniciando servicios…
+1015	este dispositivo
+1016	¿Desconectar {0} del enjambre?
+1017	El dispositivo dejará de pertenecer al enjambre «{0}». {1}Los modelos y archivos que tiene se conservan.
+1018	Seguir funcionando
+1019	– como enjambre nuevo e independiente (solo este dispositivo)
+1020	Salir
+1021	– cerrar la aplicación; en el siguiente inicio aparecerá el asistente
+1022	Es el coordinador – primero cederá el rol a otro dispositivo.
+1023	Desconectado – iniciando como enjambre independiente…
+1024	Desconectado del enjambre. La aplicación se está cerrando.
+1025	El panel se actualizará en un momento.
+1026	Puedes cerrar esta ventana.
+1027	Dispositivo desconectado
+1028	Este dispositivo tiene la última versión
+1029	Actualización de este dispositivo iniciada
+1030	Rol de coordinador cedido
+1031	Señal de despertar enviada
+1032	Nada coincide con el texto buscado.
+1033	El registro está vacío.
+1034	· versión antigua de la aplicación – solo las últimas líneas en memoria
+1035	p. ej. error, modelo, actualización
+1036	↻ Actualizar
+1037	⬇ Descargar todo el registro
+1038	Contraseña actual
+1039	Nueva contraseña (mín. 8 caracteres)
+1040	Cambiar contraseña
+1041	localmente en este dispositivo
+1042	con la clave del enjambre
+1043	Has iniciado sesión {0}. Crea una cuenta para iniciar sesión con contraseña desde otros dispositivos.
+1044	Contraseña cambiada – se cerraron las demás sesiones
+1045	Cuentas de usuario
+1046	Contraseña (mín. 8 caracteres)
+1047	Crear cuenta
+1048	Solo lectura – solo mira. Usuario – chat, tareas, archivos. Operador – también gestiona dispositivos, servicios y uniones. Administrador – todo, incluidas cuentas, claves API y ajustes del enjambre.
+1049	Aún no hay cuentas. Crea una cuenta de administrador – después los otros dispositivos inician sesión con nombre y contraseña.
+1050	Nueva contraseña
+1051	Cerrar sesión en todas partes
+1052	Nueva contraseña para «
+1053	» (mín. 8 caracteres):
+1054	¿Eliminar la cuenta «
+1055	Eliminado
+1056	Seguridad
+1057	Cifrar la comunicación entre dispositivos (TLS con certificados del enjambre)
+1058	Cifrar también la división de modelos entre dispositivos (llama.cpp RPC – un pequeño % más lento)
+1059	Panel en el propio dispositivo (aplicación, 127.0.0.1) sin inicio de sesión
+1060	Panel por HTTPS:
+1061	Para que el navegador no avise, instala el
+1062	certificado del enjambre
+1063	como autoridad de certificación de confianza (solo en tus propios dispositivos).
+1064	El cifrado requiere la versión 0.5.0 o posterior en todos los dispositivos – los antiguos no se conectarán al enjambre hasta que se actualicen.
+1065	📱 Android – teléfono/tableta (la mayoría, 64 bits)
+1066	📱 Android – no lo sé (universal, más grande)
+1067	🖥️ Windows 10/11 – ordenador normal (x64)
+1068	🖥️ Windows 11 en ARM (Snapdragon)
+1069	😈 FreeBSD – solo el núcleo (x64)
+1070	Este archivo no está en la versión{0} – el código lleva a la
+1071	página de versiones
+1072	Código QR del enjambre
+1073	Añadir un dispositivo al enjambre
+1074	1. Descarga la aplicación
+1075	2. Únete al enjambre
+1076	código QR del enjambre «{0}»
+1077	Elige el sistema del nuevo dispositivo y escanea el
+1078	con su cámara (o abre el enlace en ese dispositivo) – se descargará la aplicación correcta.
+1079	Instala e inicia la aplicación (instrucciones:
+1080	Ayuda → Primeros pasos
+1081	en el asistente pulsa «Escanear código QR» y escanea el
+1082	– o escanéalo con la cámara normal.
+1083	en el asistente pega el código de unión (abajo) o haz clic en él como enlace.
+1084	La aplicación elige el rol (coordinador o miembro) por sí misma.
+1085	Código de unión
+1086	El segundo código contiene la clave del enjambre – quien lo tenga puede añadir un dispositivo y controlar el enjambre. No lo muestres fuera de casa. El primer código es solo la dirección de un archivo en GitHub.
+1087	Crea una imagen a partir de una descripción; si adjuntas una imagen (p. ej. en el chat en modo 🖼 Imagen), la modifica según la descripción (img2img). Modelo: un archivo .gguf o .safetensors de Stable Diffusion / SDXL de la pestaña Modelos.
+1089	Descripción de la imagen (mejor en inglés)
+1090	Qué evitar (opcional)
+1091	Imagen a modificar (opcional)
+1092	Intensidad de la modificación 0–1 (cuanto más, menos del original)
+1093	Anchura
+1094	Altura
+1095	Pasos (más = más preciso, más lento)
+1096	Fidelidad a la descripción (CFG)
+1097	Convierte una grabación en texto y subtítulos .srt. Descarga un modelo whisper en la sección Programas (whisper.cpp → modelos).
+1098	Archivo de audio (wav, mp3, flac, ogg)
+1099	Archivo del modelo whisper
+1100	Idioma (pl, en, auto…)
+1101	Lee un texto en voz alta y guarda un archivo .wav. Descarga una voz en la sección Programas (Piper → voces).
+1102	Texto a leer
+1103	Voz (.onnx)
+1104	Archivo de entrada
+1105	Formato de salida
+1106	Requiere ACE-Step instalado y un script generador (p. ej. generate_small_ace_android.py) en la carpeta de trabajo – consulta Tutoriales → Música.
+1107	Duración (s)
+1108	Plantilla para tu propio script generador de vídeo (p. ej. Wan, LTX-Video en Python). El script recibe la descripción y la carpeta de resultados {out}.
+1109	Mi herramienta
+1110	Herramientas en el enjambre
+1111	▶ Ejecutar una herramienta
+1112	❓ Ayuda
+1113	Las herramientas son programas que ejecuta el enjambre: imágenes, música, vídeo, voz, transcripción, conversiones. Cada dispositivo tiene su propia lista – el enjambre encarga la tarea al que tiene una herramienta con el propósito necesario y suficiente memoria. Los modos de chat 🖼 Imagen, 🎬 Vídeo y 🎵 Música las usan.
+1114	Cargando herramientas de los dispositivos…
+1115	Añadir herramienta
+1116	+ Añadir y personalizar
+1117	Programas para herramientas y servicios
+1118	– instálalo al lado, en la sección «Programas».
+1119	Copiar a…
+1120	✗ no se encontró «{0}»
+1121	Ningún dispositivo tiene herramientas aún – añade la primera desde una plantilla de abajo.
+1122	¿Eliminar la herramienta «{0}» del dispositivo {1}?
+1123	La definición de la herramienta irá a los dispositivos elegidos. El programa ({0}) debe estar instalado allí – compruébalo en la tabla.

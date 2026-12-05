@@ -139,7 +139,7 @@ type State struct {
 	UpdateRun    UpdateRun             `json:"updateRun"`
 	Sessions     map[string]*Session   `json:"sessions"` // skrót tokenu → sesja
 	RAG          map[string]*RAGEntry  `json:"rag,omitempty"`
-	RAGDeleted   map[string]time.Time  `json:"ragDeleted,omitempty"` // skrót tokenu → sesja
+	RAGDeleted   map[string]time.Time  `json:"ragDeleted,omitempty"` // deleted memory entries (so merges do not bring them back)
 }
 
 func newState(name string) *State {

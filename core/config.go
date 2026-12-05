@@ -87,17 +87,17 @@ type Config struct {
 	Seeds             []string     `json:"seeds"`     // znane adresy innych węzłów host:port
 	SetupDone         bool         `json:"setupDone"`
 	AutoJoin          string       `json:"autoJoin"`
-	Paused            bool         `json:"paused"` // praca wstrzymana zdalnie // ask | auto | off – samoczynne dołączanie po starcie / połączeniu z Wi‑Fi
-	KeepScreenOn      bool         `json:"keepScreenOn"`
+	Paused            bool         `json:"paused"`       // praca wstrzymana zdalnie // ask | auto | off – samoczynne dołączanie po starcie / połączeniu z Wi‑Fi
+	KeepScreenOn      bool         `json:"keepScreenOn"` // keep the system awake while the app runs (the screen may turn off)
 	RAGEnabled        bool         `json:"ragEnabled"`
-	RAGPrivate        bool         `json:"ragPrivate"`
+	RAGPrivate        bool         `json:"ragPrivate"` // private mode: new conversations are not saved in the swarm memory
 	LoRAEnabled       bool         `json:"loraEnabled"`
 	LoRAModel         string       `json:"loraModel,omitempty"`
-	LoRATrainer       string       `json:"loraTrainer,omitempty"`
-	LoRAAdapter       string       `json:"loraAdapter,omitempty"` // praca wstrzymana zdalnie // ask | auto | off – samoczynne dołączanie po starcie / połączeniu z Wi‑Fi
+	LoRATrainer       string       `json:"loraTrainer,omitempty"` // no longer used (kept so old configs load)
+	LoRAAdapter       string       `json:"loraAdapter,omitempty"` // LoRA adapter (.gguf) loaded with the model named in LoRAModel
 	WebSearchEnabled  bool         `json:"webSearchEnabled"`
 	WebSearchProvider string       `json:"webSearchProvider,omitempty"`
-	SearXURL          string       `json:"searxUrl,omitempty"` // praca wstrzymana zdalnie // ask | auto | off – samoczynne dołączanie po starcie / połączeniu z Wi‑Fi
+	SearXURL          string       `json:"searxUrl,omitempty"` // SearXNG address for web search
 	Dirs              Dirs         `json:"dirs"`
 	Limits            Limits       `json:"limits"`
 	Llama             LlamaConfig  `json:"llama"`

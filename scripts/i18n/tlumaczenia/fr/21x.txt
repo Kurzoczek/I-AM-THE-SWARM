@@ -1,0 +1,51 @@
+2355	Mémoire et apprentissage
+2356	Travailler écran éteint
+2357	Réglage enregistré
+2358	Rechercher sur internet…
+2359	Recherche sur internet
+2360	Saisissez une expression à rechercher
+2361	Aucun résultat
+2362	chemin complet sur cet appareil
+2363	Mémoire de l'essaim (RAG)
+2364	Après chaque réponse du chat, la question et la réponse vont dans la mémoire (sans mots de passe, clés, numéros de carte et de compte, numéros d'identité, e-mails, téléphones ni adresses IP). Avant de répondre, le modèle reçoit les fragments correspondants de la mémoire.
+2365	Activer la mémoire de l'essaim
+2366	Mode privé – ne pas enregistrer les nouvelles conversations dans la mémoire
+2367	Supprimer toute la mémoire
+2368	Chargement des entrées…
+2369	Affinage (LoRA)
+2370	Le moteur llama.cpp intégré à l'application n'a pas encore d'entraîneur d'adaptateurs LoRA. L'essaim prépare des données d'affinage à partir de la mémoire (un fichier JSONL pour entraîner un adaptateur, p. ex. avec PEFT/Unsloth sur un ordinateur puissant) et charge un adaptateur .gguf prêt dans le modèle indiqué.
+2371	Utiliser un adaptateur LoRA
+2372	Modèle auquel correspond l'adaptateur (partie du nom)
+2373	Fichier de l'adaptateur LoRA (.gguf)
+2374	Préparer les données d'affinage
+2375	Activer la recherche sur internet
+2376	Source
+2377	Adresse SearXNG (facultatif)
+2378	Brave nécessite la variable d'environnement BRAVE_SEARCH_API_KEY sur l'appareil. La clé n'est enregistrée ni dans le panneau ni dans la configuration.
+2379	{0} entrées
+2380	Aucune entrée
+2381	Mémoire indisponible :
+2382	Réglages de la mémoire enregistrés
+2383	Supprimer toutes les entrées de la mémoire de l'essaim ?
+2384	Réglages de l'adaptateur enregistrés
+2385	Données prêtes : {0} entrées → {1}
+2386	Réglages de recherche enregistrés
+2387	Rechercher sur internet et joindre les sources à la réponse
+2388	Sources d'internet ({0})
+2389	Activer la mémoire de l'essaim (RAG)
+2390	Brave Search a renvoyé HTTP {0}
+2391	DuckDuckGo a renvoyé HTTP {0}
+2392	LoRA : données d'affinage préparées ({0} entrées) – {1}
+2393	L'adresse SearXNG n'est pas configurée
+2394	Impossible de bloquer la mise en veille du système : {0}
+2395	Non enregistré : il ne reste rien après le filtre
+2396	Adresse SearXNG non valide
+2397	La mémoire de l'essaim est désactivée
+2398	Travail écran éteint désactivé – le système peut se mettre en veille
+2399	Travail écran éteint : le système ne se mettra pas en veille tant que l'application tourne
+2400	SearXNG a renvoyé HTTP {0}
+2401	Mode privé – la mémoire de l'essaim n'enregistre pas les nouvelles conversations
+2402	Mode privé – les données de la mémoire ne sont pas exportées
+2403	La recherche sur internet est désactivée
+2404	systemd-inhibit manquant
+2405	Recherche…

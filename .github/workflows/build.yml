@@ -13,68 +13,6 @@ env:
   LLAMA_TAG: b12988       # wersja llama.cpp wbudowywana w aplikacje (gemma4 od b8637)
 
 jobs:
-  lora:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Pobranie kodu
-        shell: bash
-        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
-      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++-aarch64-linux-gnu
-      - run: mkdir -p dist && bash scripts/build-lora-tool.sh dist amd64 && bash scripts/build-lora-tool.sh dist arm64
-      - uses: actions/upload-artifact@v4
-        with:
-          name: lora
-          path: dist/
-  lora-windows:
-    runs-on: windows-latest
-    steps:
-      - name: Pobranie kodu
-        shell: bash
-        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
-      - shell: bash
-        run: git clone --depth 1 --branch "$LLAMA_TAG" https://github.com/ggml-org/llama.cpp.git llama-lora-src
-      - shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          cmake -S llama-lora-src -B build-x64 -A x64 -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_CURL=OFF
-          cmake --build build-x64 --config Release --target llama-finetune
-          Copy-Item build-x64/bin/Release/llama-finetune.exe dist/llama-finetune-windows-x64.exe
-      - uses: actions/upload-artifact@v4
-        with:
-          name: lora-windows
-          path: dist/
-  lora-macos:
-    strategy:
-      matrix:
-        include:
-          - { arch: arm64, runner: macos-14 }
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - name: Pobranie kodu
-        shell: bash
-        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
-      - run: mkdir -p dist && bash scripts/build-lora-tool-macos.sh dist "${{ matrix.arch }}"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: lora-macos-${{ matrix.arch }}
-          path: dist/
-  lora-android:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Pobranie kodu
-        shell: bash
-        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
-      - name: Użycie preinstalowanego Android NDK
-        shell: bash
-        run: |
-          NDK=$(find /usr/local/lib/android/sdk/ndk -mindepth 2 -maxdepth 2 -name source.properties -printf '%h\n' 2>/dev/null | sort -V | tail -1)
-          [ -n "$NDK" ] && echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
-      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
-      - run: mkdir -p dist && bash scripts/build-lora-tool-android.sh dist
-      - uses: actions/upload-artifact@v4
-        with:
-          name: lora-android
-          path: dist/
   # ---------- rdzeń roju (Go) dla wszystkich systemów i architektur ----------
   core:
     runs-on: ubuntu-latest
@@ -326,7 +264,7 @@ jobs:
   # więc najpierw powstaje szkic z kompletem plików, a dopiero potem jest publikowany.
   release:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    needs: [ linux, android, windows, lora, lora-windows, lora-macos, lora-android ]
+    needs: [ linux, android, windows ]
     runs-on: ubuntu-latest
     steps:
       - name: Wersja

@@ -197,7 +197,7 @@ const store = {
 let KEY = store.get("swarmKey", "");
 let HELLO = null, S = null, TAB = tabFromPath() || store.get("tab", "pulpit");
 // każda zakładka ma własny adres (/czat, /modele…) – można ją otworzyć w osobnej karcie albo oknie przeglądarki
-function tabFromPath(){ const p=location.pathname.replace(/^\/+|\/+$/g,""); return ["pulpit","czat","zadania","pliki","modele","narzedzia","uslugi","urzadzenia","siec","api","zdarzenia","ustawienia","pomoc","samouczki","informacje"].includes(p)?p:""; }
+function tabFromPath(){ const p=location.pathname.replace(/^\/+|\/+$/g,""); return ["pulpit","czat","zadania","pliki","modele","pamiec","narzedzia","uslugi","urzadzenia","siec","api","zdarzenia","ustawienia","pomoc","samouczki","informacje"].includes(p)?p:""; }
 function tabURL(t){ return "/"+t; }
 window.addEventListener("popstate",()=>{ const t=tabFromPath()||"pulpit"; if(t!==TAB){ TAB=t; buildNav(); render(true); } });
 const fmtB = b => { if(!b && b!==0) return "—"; const u=["B","KB","MB","GB","TB"]; let i=0; b=Number(b); while(b>=1024&&i<4){b/=1024;i++} return b.toFixed(i?1:0)+" "+u[i]; };
@@ -315,9 +315,21 @@ function buildNav(){
 }
 
 let refreshing=false;
+// ustawienia urządzenia, które serwuje panel (pamięć roju, wyszukiwanie, praca przy wyłączonym ekranie)
+let DEVCFG=null, DEVCFG_AT=0;
+async function loadDevCfg(force){
+  if(!force&&DEVCFG&&Date.now()-DEVCFG_AT<30000) return DEVCFG;
+  try{ const d=await api("/api/local/config"); DEVCFG=d.config||{}; DEVCFG_AT=Date.now(); }catch(e){}
+  return DEVCFG;
+}
+// zmiana kilku pól bez ryzyka: zawsze świeża pełna konfiguracja + zmienione pola (rdzeń nadpisuje m.in. llama/externals/web)
+async function patchDevCfg(fields){
+  const d=await api("/api/local/config"); const nc=Object.assign({},d.config||{},fields);
+  await api("/api/local/config",{method:"PUT",json:nc}); DEVCFG=nc; DEVCFG_AT=Date.now(); return nc;
+}
 async function refresh(){
   if(refreshing) return; refreshing=true;
-  try{ const first=!S; S = await api("/api/state"); if(first) buildNav(); render(false); drawWakeBar(); if(TAB==="urzadzenia"||TAB==="ustawienia") drawUpdates(); if(first) hashAction(); }catch(e){ if(S){ S._stale=true; } renderBannerOnly(e.message); }
+  try{ const first=!S; S = await api("/api/state"); loadDevCfg(); if(first) buildNav(); render(false); drawWakeBar(); if(TAB==="urzadzenia"||TAB==="ustawienia") drawUpdates(); if(first) hashAction(); }catch(e){ if(S){ S._stale=true; } renderBannerOnly(e.message); }
   refreshing=false;
 }
 
@@ -436,7 +448,7 @@ let lastTab=null;
 function render(force){
   if(!S) return;
   $("#hdrSub").textContent = `${S.state.settings.clusterName||"Rój"} · to urządzenie: ${nodeName(S.self)}${S.info.role==="leader"?" (koordynator)":""}`;
-  const keep = ["czat","urzadzenia","ustawienia","modele","zadania","pliki","uslugi","api","siec","narzedzia","pomoc","samouczki","informacje","zdarzenia"];
+  const keep = ["czat","urzadzenia","ustawienia","modele","pamiec","zadania","pliki","uslugi","api","siec","narzedzia","pomoc","samouczki","informacje","zdarzenia"];
   if(!force && lastTab===TAB && keep.includes(TAB)){ partialUpdate(); return; }
   lastTab=TAB;
   const f = {pulpit:vPulpit,czat:vCzat,zadania:vZadania,pliki:vPliki,modele:vModele,pamiec:vPamiec,narzedzia:vNarzedzia,uslugi:vUslugi,urzadzenia:vUrzadzenia,siec:vSiec,api:vApi,zdarzenia:vZdarzenia,ustawienia:vUstawienia,
@@ -530,7 +542,7 @@ function vPulpit(){
   const shares=modelShares();
   const js=jobs();
   $("#main").innerHTML = bannerHTML() + `
-  <div class="card" style="margin-bottom:14px"><label class="check"><input type="checkbox" id="p_keepScreen" ${(S&&S.config&&S.config.keepScreenOn)?"checked":""}> Pracuj przy wyłączonym ekranie</label></div>
+  <div class="card" style="margin-bottom:14px"><label class="check"><input type="checkbox" id="p_keepScreen" ${(DEVCFG&&DEVCFG.keepScreenOn)?"checked":""}> Pracuj przy wyłączonym ekranie</label></div>
   <div class="stats">
    <div class="card stat"><div class="v">${on.length} / ${ns.length}</div><div class="l">urządzeń dostępnych</div></div>
    <div class="card stat"><div class="v">${fmtB(bud)}</div><div class="l">RAM dla klastra (z ${fmtB(ram)}${lim>bud*1.03?` · ustawiono ${fmtB(lim)}, reszta zajęta przez inne programy`:""})</div></div>
@@ -607,35 +619,48 @@ async function runWebSearchUI(prefix,query){
 }
 
 // ---------- Pamięć i uczenie ----------
-function vPamiec(){
-  const c=S.config||{};
+async function vPamiec(){
+  $("#main").innerHTML=bannerHTML()+`<div class="card"><span class="small muted">Wczytywanie ustawień…</span></div>`;
+  const c=await loadDevCfg(true)||{};
+  if(TAB!=="pamiec") return;
   $("#main").innerHTML=bannerHTML()+`<div class="grid">
     <div class="card"><h3>Pamięć roju (RAG)</h3>
+      <p class="small muted">Po każdej odpowiedzi czatu pytanie i odpowiedź trafiają do pamięci (po wycięciu haseł, kluczy, numerów kart i kont, PESEL, e-maili, telefonów i adresów IP). Przed odpowiedzią model dostaje pasujące fragmenty z pamięci.</p>
       <label class="check"><input type="checkbox" id="rag_on" ${c.ragEnabled?"checked":""}> Włącz pamięć roju</label>
-      <label class="check"><input type="checkbox" id="rag_private" ${c.ragPrivate?"checked":""}> Ta rozmowa jest prywatna</label>
+      <label class="check"><input type="checkbox" id="rag_private" ${c.ragPrivate?"checked":""}> Tryb prywatny – nie zapisuj nowych rozmów w pamięci</label>
       <div class="row" style="margin-top:10px"><button class="b" id="rag_save">Zapisz</button><button class="b2 danger" id="rag_clear">Usuń całą pamięć</button></div>
       <div id="rag_entries" class="small muted" style="margin-top:10px">Wczytywanie wpisów…</div>
     </div>
-    <div class="card"><h3>Douczanie LoRA</h3>
-      <label class="check"><input type="checkbox" id="lora_on" ${c.loraEnabled?"checked":""}> Włącz douczanie LoRA</label>
-      <label>Model podstawowy</label><input id="lora_model" value="${esc(c.loraModel||"")}">
-      <label>Ścieżka trenera LoRA (opcjonalnie)</label><input id="lora_trainer" value="${esc(c.loraTrainer||"")}">
-      <div class="row" style="margin-top:10px"><button class="b" id="lora_prepare">Przygotuj zadanie treningowe</button></div>
+    <div class="card"><h3>Douczanie (LoRA)</h3>
+      <p class="small muted">Silnik llama.cpp wbudowany w aplikację nie ma jeszcze trenera nakładek LoRA. Rój przygotowuje dane do douczania z pamięci roju (plik JSONL do wytrenowania nakładki np. w PEFT/Unsloth na mocnym komputerze) i wczytuje gotową nakładkę .gguf do wskazanego modelu.</p>
+      <label class="check"><input type="checkbox" id="lora_on" ${c.loraEnabled?"checked":""}> Używaj nakładki LoRA</label>
+      <label>Model, do którego pasuje nakładka (fragment nazwy)</label><input id="lora_model" value="${esc(c.loraModel||"")}" placeholder="np. Qwen3-4B">
+      <label>Plik nakładki LoRA (.gguf)</label><input id="lora_adapter" value="${esc(c.loraAdapter||"")}" placeholder="pełna ścieżka na tym urządzeniu">
+      <div class="row" style="margin-top:10px"><button class="b" id="lora_save">Zapisz</button><button class="b2" id="lora_prepare">Przygotuj dane do douczania</button></div>
       <div id="lora_status" class="small muted"></div>
     </div>
     <div class="card"><h3>Wyszukiwanie w internecie</h3>
       <label class="check"><input type="checkbox" id="web_on" ${c.webSearchEnabled?"checked":""}> Włącz wyszukiwanie w internecie</label>
-      <label>Źródło</label><select id="web_provider"><option value="duckduckgo" ${(!c.webSearchProvider||c.webSearchProvider==="duckduckgo")?"selected":""}>DuckDuckGo</option><option value="searxng" ${c.webSearchProvider==="searxng"?"selected":""}>SearXNG</option><option value="brave" ${c.webSearchProvider==="brave"?"selected":""}>Brave Search</option></select>
+      <label>Źródło</label><select id="web_provider"><option value="duckduckgo" ${(!c.webSearchProvider||c.webSearchProvider==="duckduckgo")?"selected":""}>DuckDuckGo</option><option value="searxng" ${c.webSearchProvider==="searxng"?"selected":""}>SearXNG</option><option value="brave" ${c.webSearchProvider==="brave"?"selected":""}>Brave</option></select>
       <label>Adres SearXNG (opcjonalnie)</label><input id="web_searx" value="${esc(c.searxUrl||"")}" placeholder="https://searxng.example/search">
       <div class="small muted">Brave wymaga zmiennej środowiskowej BRAVE_SEARCH_API_KEY na urządzeniu. Klucz nie jest zapisywany w panelu ani konfiguracji.</div>
       <div class="row" style="margin-top:10px"><button class="b" id="web_save">Zapisz</button></div>
     </div>
   </div>`;
-  api("/api/local/rag").then(d=>{$("#rag_entries").textContent=(d.entries||[]).length+" wpisów zapisanych lokalnie";}).catch(()=>{$("#rag_entries").textContent="Pamięć niedostępna";});
-  $("#rag_save").onclick=async()=>{ try{ await api("/api/local/config",{method:"PUT",json:Object.assign({},c,{ragEnabled:$("#rag_on").checked,ragPrivate:$("#rag_private").checked})}); toast("Zapisano ustawienia pamięci"); }catch(e){toast(e.message);} };
-  $("#rag_clear").onclick=async()=>{ if(!confirm("Usunąć wszystkie wpisy pamięci roju?"))return; try{await api("/api/local/rag",{method:"DELETE"});$("#rag_entries").textContent="Brak wpisów";}catch(e){toast(e.message);} };
-  $("#lora_prepare").onclick=async()=>{ try{const d=await api("/api/local/lora",{json:{model:$("#lora_model").value.trim(),trainer:$("#lora_trainer").value.trim()}});$("#lora_status").textContent=d.status+" · "+d.model;}catch(e){$("#lora_status").textContent=e.message;} };
-  $("#web_save").onclick=async()=>{ try{await api("/api/local/config",{method:"PUT",json:Object.assign({},c,{webSearchEnabled:$("#web_on").checked,webSearchProvider:$("#web_provider").value,searxUrl:$("#web_searx").value.trim()})});toast("Zapisano ustawienia wyszukiwania");}catch(e){toast(e.message);} };
+  const drawEntries=async()=>{
+    try{
+      const d=await api("/api/local/rag"), list=(d.entries||[]).slice().sort((a,b)=>b.created-a.created);
+      $("#rag_entries").innerHTML=list.length?`<div style="margin-bottom:6px">${list.length} wpisów</div>`+list.slice(0,100).map(x=>`<div style="border-top:1px solid var(--line);padding:6px 0;display:flex;gap:8px;align-items:flex-start"><div style="flex:1;white-space:pre-wrap" data-notr>${esc(x.text.length>400?x.text.slice(0,400)+"…":x.text)}</div><div class="small muted" style="flex:0 0 auto">${fmtT(x.created*1000)}</div><button class="b2" style="padding:2px 8px;flex:0 0 auto" data-del="${esc(x.id)}">🗑</button></div>`).join(""):"Brak wpisów";
+      $("#rag_entries").querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{ try{ await api("/api/local/rag/"+encodeURIComponent(b.dataset.del),{method:"DELETE"}); drawEntries(); }catch(e){ toast(e.message); } });
+    }catch(e){ $("#rag_entries").textContent="Pamięć niedostępna: "+e.message; }
+  };
+  drawEntries();
+  const save=async(fields,msg)=>{ try{ await patchDevCfg(fields); toast(msg); }catch(e){ toast(e.message); } };
+  $("#rag_save").onclick=()=>save({ragEnabled:$("#rag_on").checked,ragPrivate:$("#rag_private").checked},"Zapisano ustawienia pamięci");
+  $("#rag_clear").onclick=async()=>{ if(!confirm("Usunąć wszystkie wpisy pamięci roju?"))return; try{await api("/api/local/rag",{method:"DELETE"}); drawEntries();}catch(e){toast(e.message);} };
+  $("#lora_save").onclick=()=>save({loraEnabled:$("#lora_on").checked,loraModel:$("#lora_model").value.trim(),loraAdapter:$("#lora_adapter").value.trim()},"Zapisano ustawienia nakładki");
+  $("#lora_prepare").onclick=async()=>{ try{const d=await api("/api/local/lora",{json:{model:$("#lora_model").value.trim()}}); $("#lora_status").textContent=`Dane gotowe: ${d.entries} wpisów → ${d.dataset}`;}catch(e){$("#lora_status").textContent=e.message;} };
+  $("#web_save").onclick=()=>save({webSearchEnabled:$("#web_on").checked,webSearchProvider:$("#web_provider").value,searxUrl:$("#web_searx").value.trim()},"Zapisano ustawienia wyszukiwania");
 }
 
 // ---------- Czat ----------
@@ -1052,7 +1077,7 @@ async function sendChat(){
     }
     for(let attempt=0;;attempt++){
       const msgs=await chatRequestMessages(chatAbort.signal);
-      if(S&&S.config&&S.config.ragEnabled&&userMessage){
+      if(DEVCFG&&DEVCFG.ragEnabled&&userMessage){
         const rag=await api("/api/local/rag/search?q="+encodeURIComponent(userMessage.content||txt)).catch(()=>null);
         if(rag&&rag.entries&&rag.entries.length){
           const sp="Relevant information from the user's local swarm memory:\n"+rag.entries.map(x=>x.text).join("\n\n");
@@ -1105,6 +1130,11 @@ async function sendChat(){
         }
         throw e;
       }
+    }
+    // pamięć roju: pytanie i odpowiedź (rdzeń wycina dane wrażliwe przed zapisem)
+    if(DEVCFG&&DEVCFG.ragEnabled&&!DEVCFG.ragPrivate&&userMessage&&ans.content&&!ans.err){
+      const q=(userMessage.content||txt||"").trim(), a=splitThink(ans)[0].trim();
+      if(q&&a) api("/api/local/rag",{json:{text:"Pytanie: "+q.slice(0,4000)+"\nOdpowiedź: "+a.slice(0,8000),source:"czat · "+(runModel||model)}}).catch(()=>{});
     }
     const used=ans.ctx?` · kontekst ${Math.round(100*ans.tokens/ans.ctx)}% z ${ans.ctx}`:"";
     ans.meta=`${[...nodesSeen].join(" → ")||"rój"} · ${runModel||model} · ${((Date.now()-t0)/1000).toFixed(1)} s${nodesSeen.size>1?" · przeniesione w trakcie, dokończone":""}${used}`;
@@ -2080,7 +2110,7 @@ async function editDevice(id){
       <label class="check"><input type="checkbox" id="e_chg" ${L.requireCharging?"checked":""}> Pracuj tylko podczas ładowania</label>
       <label class="check"><input type="checkbox" id="e_keepScreen" ${c.keepScreenOn?"checked":""}> Pracuj przy wyłączonym ekranie</label>
       <label class="check"><input type="checkbox" id="e_rag" ${c.ragEnabled?"checked":""}> Włącz pamięć roju (RAG)</label>
-      <label class="check"><input type="checkbox" id="e_ragPrivate" ${c.ragPrivate?"checked":""}> Ta rozmowa jest prywatna</label>
+      <label class="check"><input type="checkbox" id="e_ragPrivate" ${c.ragPrivate?"checked":""}> Tryb prywatny – nie zapisuj nowych rozmów w pamięci</label>
       <label>Rola w roju</label><select id="e_role">${roleOptions(L.role||(L.allowCoordinator===false?"agent":"auto"))}</select>
       <label>Po starcie lub połączeniu z Wi‑Fi</label><select id="e_aj">${[["ask","zapytaj o zgodę (tutaj albo w panelu koordynatora)"],["auto","dołącz do roju bez pytania"],["off","nie uruchamiaj się samo"]].map(([v,t])=>`<option value="${v}" ${(c.autoJoin||"ask")===v?"selected":""}>${t}</option>`).join("")}</select>
       ${(S.state.settings.wakeAutoApprove||[]).includes(id)?`<div class="small muted">Koordynator zawsze zezwala temu urządzeniu · <a href="#" onclick="wakeDo('${id}','forget');return false">pytaj znowu</a></div>`:""}

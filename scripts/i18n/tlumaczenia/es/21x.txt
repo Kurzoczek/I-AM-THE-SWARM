@@ -1,0 +1,51 @@
+2355	Memoria y aprendizaje
+2356	Trabajar con la pantalla apagada
+2357	Ajuste guardado
+2358	Buscar en internet…
+2359	Búsqueda en internet
+2360	Escribe una frase de búsqueda
+2361	Sin resultados
+2362	ruta completa en este dispositivo
+2363	Memoria del enjambre (RAG)
+2364	Tras cada respuesta del chat, la pregunta y la respuesta van a la memoria (quitando contraseñas, claves, números de tarjetas y cuentas, documentos de identidad, correos, teléfonos y direcciones IP). Antes de responder, el modelo recibe los fragmentos de la memoria que encajan.
+2365	Activar la memoria del enjambre
+2366	Modo privado – no guardar conversaciones nuevas en la memoria
+2367	Borrar toda la memoria
+2368	Cargando entradas…
+2369	Ajuste fino (LoRA)
+2370	El motor llama.cpp integrado en la aplicación aún no tiene entrenador de adaptadores LoRA. El enjambre prepara datos de ajuste fino desde la memoria (un archivo JSONL para entrenar un adaptador, p. ej. con PEFT/Unsloth en un ordenador potente) y carga un adaptador .gguf listo en el modelo indicado.
+2371	Usar un adaptador LoRA
+2372	Modelo al que corresponde el adaptador (parte del nombre)
+2373	Archivo del adaptador LoRA (.gguf)
+2374	Preparar datos de ajuste fino
+2375	Activar la búsqueda en internet
+2376	Fuente
+2377	Dirección de SearXNG (opcional)
+2378	Brave necesita la variable de entorno BRAVE_SEARCH_API_KEY en el dispositivo. La clave no se guarda en el panel ni en la configuración.
+2379	{0} entradas
+2380	Sin entradas
+2381	Memoria no disponible:
+2382	Ajustes de memoria guardados
+2383	¿Borrar todas las entradas de la memoria del enjambre?
+2384	Ajustes del adaptador guardados
+2385	Datos listos: {0} entradas → {1}
+2386	Ajustes de búsqueda guardados
+2387	Buscar en internet y adjuntar fuentes a la respuesta
+2388	Fuentes de internet ({0})
+2389	Activar la memoria del enjambre (RAG)
+2390	Brave Search devolvió HTTP {0}
+2391	DuckDuckGo devolvió HTTP {0}
+2392	LoRA: datos de ajuste fino preparados ({0} entradas) – {1}
+2393	No se ha configurado la dirección de SearXNG
+2394	No se pudo bloquear la suspensión del sistema: {0}
+2395	No guardado: tras el filtro no queda nada
+2396	Dirección de SearXNG no válida
+2397	La memoria del enjambre está desactivada
+2398	Trabajo con pantalla apagada desactivado – el sistema puede suspenderse
+2399	Trabajo con pantalla apagada: el sistema no se suspenderá mientras funcione la aplicación
+2400	SearXNG devolvió HTTP {0}
+2401	Modo privado – la memoria del enjambre no guarda conversaciones nuevas
+2402	Modo privado – los datos de la memoria no se exportan
+2403	La búsqueda en internet está desactivada
+2404	falta systemd-inhibit
+2405	Buscando…

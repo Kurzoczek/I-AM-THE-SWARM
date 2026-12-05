@@ -45,7 +45,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("Błąd konfiguracji: %v", err)
 	}
-	keepScreenAwake(cfg.Snapshot())
+	setKeepAwake(cfg.Snapshot().KeepScreenOn)
 	logLang = normLang(cfg.Snapshot().Lang)
 	if logLang == "" {
 		logLang = systemLang()

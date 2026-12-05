@@ -38,3 +38,13 @@ Audyt obejmuje klucz roju, aktualizacje, role API, transport TLS, ścieżki plik
 - Dodano test replikacji i trwałego usunięcia wpisów RAG; należy go uruchomić z pełnym testem scalania klastra.
 - Lista uprawnień ról API oraz testy endpointów ścieżek wymagają osobnego przeglądu przed wydaniem.
 - Android i Windows wymagają pełnego końcowego builda na właściwych SDK/hostach.
+
+## Poprawki po przeglądzie (05.12)
+
+- **Usunięto wykonywanie dowolnego programu przez rolę operator** (`/api/local/lora` przyjmował ścieżkę „trenera” i ją uruchamiał).
+- **Zapis ustawień z panelu nie nadpisuje już całej konfiguracji urządzenia** (wcześniej puste pola kasowały ustawienia silnika, serwery zewnętrzne i stronę WWW).
+- **Nakładka LoRA ładowana tylko do modelu, dla którego powstała.**
+- **Niezasypianie bez ponownego uruchamiania procesu** – wcześniejsze rozwiązanie mogło uruchomić aplikację podwójnie.
+- **Filtr danych wrażliwych**: słowa „hasło/пароль/contraseña/密码…”, mniej fałszywych trafień przy zwykłych liczbach.
+- Pamięć roju i wyszukiwanie dostępne dla roli „użytkownik” (osobne trasy z kontrolą roli), reszta `/api/local/*` nadal wymaga operatora.
+- Do decyzji: wektory pamięci są replikowane w stanie klastra – przy tysiącach wpisów stan urośnie; rozważyć przechowywanie wektorów tylko lokalnie.

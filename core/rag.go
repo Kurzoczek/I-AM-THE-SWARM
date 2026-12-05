@@ -9,7 +9,6 @@ import (
 	"math"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -34,11 +33,11 @@ func randomHex(bytes int) string {
 }
 
 var sensitivePatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)\b(?:password|passwd|secret|token|api[_ -]?key|cluster[_ -]?key)\b\s*[:=]\s*\S+`),
+	regexp.MustCompile(`(?i)(?:\b(?:password|passwd|pass|secret|token|api[_ -]?key|cluster[_ -]?key|klucz(?: roju| api)?|haslo|pin|clave|mot de passe|passe)\b|hasło|contraseña|пароль|ключ|密码|密钥|पासवर्ड)\s*[:=]\s*\S+`),
 	regexp.MustCompile(`(?i)\b(?:\d[ -]?){13,19}\b`),
 	regexp.MustCompile(`(?i)\b\d{2}[ -]?\d{2}[ -]?\d{3}[ -]?\d{3}[ -]?\d{1}\b`),
 	regexp.MustCompile(`(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b`),
-	regexp.MustCompile(`(?i)\b(?:\+?\d{1,3}[ -]?)?(?:\(?\d{2,4}\)?[ -]?)?\d{3}[ -]?\d{3,4}\b`),
+	regexp.MustCompile(`(?:\+\d{1,3}[ -]?)?\b\d{3}[ -]?\d{3}[ -]?\d{3}\b`),
 	regexp.MustCompile(`(?i)\b(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?\b`),
 	regexp.MustCompile(`(?i)\b\d{11}\b`),
 }
@@ -166,82 +165,27 @@ func ragFallbackScore(query, text string) float64 {
 	return float64(hits) / float64(len(strings.Fields(q))+1)
 }
 
-func (a *App) findLoRAModel(model string) string {
-	cfg := a.cfg.Snapshot()
-	found := ""
-	_ = filepath.WalkDir(cfg.Dirs.Models, func(path string, entry os.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return nil
-		}
-		if strings.EqualFold(filepath.Ext(path), ".gguf") {
-			name := strings.ToLower(filepath.Base(path))
-			if model == "" || strings.Contains(name, strings.ToLower(model)) || found == "" {
-				found = path
-			}
-		}
-		return nil
-	})
-	return found
-}
-
-func (a *App) runLoRA(trainer, baseModel, dataset, adapter string) {
-	textDataset := strings.TrimSuffix(dataset, ".jsonl") + ".txt"
-	entries := a.ragLoad()
-	var text strings.Builder
-	for _, entry := range entries {
-		text.WriteString(entry.Text)
-		text.WriteString("\n\n")
-	}
-	if err := os.WriteFile(textDataset, []byte(text.String()), 0o600); err != nil {
-		logf("LoRA: nie udało się przygotować danych treningowych: %v", err)
-		return
-	}
-	args := []string{"-m", baseModel, "--train-data", textDataset, "--lora-fout", adapter}
-	cmd := exec.Command(trainer, args...)
-	cmd.Env = append(os.Environ(), "LLAMA_LOG_LEVEL=warn")
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		logf("LoRA: trening nie powiódł się: %v — %s", err, shorten(string(out), 800))
-		return
-	}
-	if _, err := os.Stat(adapter); err != nil {
-		logf("LoRA: trener zakończył działanie, ale nie utworzył adaptera: %v", err)
-		return
-	}
-	_ = a.cfg.Update(func(c *Config) { c.LoRAAdapter = adapter })
-	logf("LoRA: utworzono adapter %s", adapter)
-}
-
+// handleLoRA – data for training a LoRA adapter and its use.
+// The llama.cpp engine bundled with the app has no LoRA trainer (llama-finetune trains the
+// whole model), so the swarm only exports the training data (JSONL from the swarm memory)
+// and loads a ready adapter (.gguf) for the matching model. It never runs a program chosen
+// over the API – that would let an operator execute arbitrary commands.
 func (a *App) handleLoRA(w http.ResponseWriter, r *http.Request) {
 	cfg := a.cfg.Snapshot()
 	switch r.Method {
 	case "GET":
-		trainer := cfg.LoRATrainer
-		if trainer == "" {
-			trainer = findBinary("llama-finetune", "llama-train", "finetune")
-		}
-		if trainer != "" {
-			_ = a.cfg.Update(func(c *Config) { c.LoRATrainer = trainer })
-		}
-		writeJSON(w, 200, map[string]any{"enabled": cfg.LoRAEnabled, "model": cfg.LoRAModel, "trainer": trainer, "adapter": cfg.LoRAAdapter, "entries": len(a.ragLoad())})
+		writeJSON(w, 200, map[string]any{"enabled": cfg.LoRAEnabled, "model": cfg.LoRAModel, "adapter": cfg.LoRAAdapter,
+			"entries": len(a.ragLoad()), "trainer": false})
 	case "POST":
 		if cfg.RAGPrivate {
-			httpErr(w, 403, "Uczenie jest zablokowane, gdy rozmowa jest oznaczona jako prywatna")
+			httpErr(w, 403, "Tryb prywatny – dane z pamięci nie są eksportowane")
 			return
 		}
 		var q struct {
-			Model   string `json:"model"`
-			Trainer string `json:"trainer"`
+			Model string `json:"model"`
 		}
 		if err := readJSON(r, &q); err != nil {
 			httpErr(w, 400, err.Error())
-			return
-		}
-		if q.Model == "" {
-			q.Model = cfg.LoRAModel
-		}
-		if q.Model == "" {
-			httpErr(w, 422, "Wybierz model do douczania")
 			return
 		}
 		trainingDir := filepath.Join(a.dataDir, "lora")
@@ -255,39 +199,35 @@ func (a *App) handleLoRA(w http.ResponseWriter, r *http.Request) {
 			httpErr(w, 500, err.Error())
 			return
 		}
+		n := 0
 		for _, entry := range a.ragLoad() {
 			b, _ := json.Marshal(map[string]string{"text": entry.Text})
-			_, _ = f.Write(append(b, '\n'))
+			f.Write(append(b, '\n'))
+			n++
 		}
-		_ = f.Close()
-		if err := a.cfg.Update(func(c *Config) { c.LoRAEnabled = true; c.LoRAModel = q.Model }); err != nil {
-			httpErr(w, 500, err.Error())
-			return
+		f.Close()
+		if q.Model != "" {
+			a.cfg.Update(func(c *Config) { c.LoRAModel = q.Model })
 		}
-		trainer := strings.TrimSpace(q.Trainer)
-		if trainer == "" {
-			trainer = cfg.LoRATrainer
-		}
-		if trainer == "" {
-			trainer = findBinary("llama-finetune", "llama-train", "finetune")
-		}
-		status := "prepared"
-		adapter := filepath.Join(trainingDir, "adapter.gguf")
-		if trainer != "" {
-			baseModel := a.findLoRAModel(q.Model)
-			if baseModel != "" {
-				status = "running"
-				go a.runLoRA(trainer, baseModel, dataset, adapter)
-			} else {
-				status = "prepared_missing_base_model"
-			}
-		} else {
-			status = "prepared_missing_trainer"
-		}
-		writeJSON(w, 202, map[string]any{"ok": true, "status": status, "model": q.Model, "dataset": dataset, "trainer": trainer, "adapter": adapter})
+		logf("LoRA: przygotowano dane do douczania (%d wpisów) – %s", n, dataset)
+		writeJSON(w, 200, map[string]any{"ok": true, "status": "prepared", "entries": n, "dataset": dataset})
 	default:
 		httpErr(w, 405, r.Method)
 	}
+}
+
+// loraFor – adapter to load with the given model (only when it was made for that model).
+func loraFor(cfg Config, model string) string {
+	if !cfg.LoRAEnabled || cfg.LoRAAdapter == "" || cfg.LoRAModel == "" {
+		return ""
+	}
+	if !strings.Contains(strings.ToLower(model), strings.ToLower(cfg.LoRAModel)) {
+		return ""
+	}
+	if st, err := os.Stat(cfg.LoRAAdapter); err != nil || st.IsDir() {
+		return ""
+	}
+	return cfg.LoRAAdapter
 }
 
 func (a *App) handleRAG(w http.ResponseWriter, r *http.Request) {
@@ -332,10 +272,14 @@ func (a *App) handleRAG(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method {
 	case "GET":
-		writeJSON(w, 200, map[string]any{"enabled": cfg.RAGEnabled, "private": cfg.RAGPrivate, "entries": a.ragLoad()})
+		entries := a.ragLoad()
+		if entries == nil {
+			entries = []RAGEntry{}
+		}
+		writeJSON(w, 200, map[string]any{"enabled": cfg.RAGEnabled, "private": cfg.RAGPrivate, "entries": entries})
 	case "POST":
 		if cfg.RAGPrivate {
-			httpErr(w, 403, "Ta rozmowa jest prywatna – pamięć roju nie zapisuje danych")
+			httpErr(w, 403, "Tryb prywatny – pamięć roju nie zapisuje nowych rozmów")
 			return
 		}
 		var q struct {
@@ -366,7 +310,7 @@ func (a *App) handleRAG(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, 200, map[string]any{"ok": true, "redacted": found, "entry": entry})
 	case "DELETE":
-		id := strings.TrimPrefix(r.URL.Path, "/api/local/rag/")
+		id := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/local/rag"), "/") // "" = whole memory
 		entries := a.ragLoad()
 		kept := entries[:0]
 		for _, entry := range entries {
