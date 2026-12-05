@@ -36,12 +36,9 @@ jobs:
       - shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          cmake -S llama-lora-src -B build-x64 -A x64 -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_BUILD_SERVER=OFF -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF
+          cmake -S llama-lora-src -B build-x64 -A x64 -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_CURL=OFF
           cmake --build build-x64 --config Release --target llama-finetune
           Copy-Item build-x64/bin/Release/llama-finetune.exe dist/llama-finetune-windows-x64.exe
-          cmake -S llama-lora-src -B build-arm64 -A ARM64 -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_BUILD_SERVER=OFF -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF
-          cmake --build build-arm64 --config Release --target llama-finetune
-          Copy-Item build-arm64/bin/Release/llama-finetune.exe dist/llama-finetune-windows-arm64.exe
       - uses: actions/upload-artifact@v4
         with:
           name: lora-windows
@@ -53,7 +50,9 @@ jobs:
           - { arch: arm64, runner: macos-14 }
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Pobranie kodu
+        shell: bash
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
       - run: mkdir -p dist && bash scripts/build-lora-tool-macos.sh dist "${{ matrix.arch }}"
       - uses: actions/upload-artifact@v4
         with:
