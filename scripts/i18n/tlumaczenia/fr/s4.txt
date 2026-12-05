@@ -1,0 +1,278 @@
+1124	Aucun autre appareil disponible.
+1125	texte long
+1126	modèle de l'essaim
+1127	Nouvel outil
+1128	Modifier l'outil
+1129	Nom (sans espaces)
+1130	Titre
+1131	Programme (commande ou chemin complet)
+1134	Texte pour l'entrée du programme (stdin, facultatif)
+1135	Paramètres (champs de la fenêtre de lancement)
+1136	Par défaut
+1137	Fichiers de résultat
+1138	Peut reprendre après une interruption (le programme prend en charge SWARM_RESUME)
+1139	Charger depuis JSON
+1140	Enregistrer sur l'appareil
+1141	Erreur JSON :
+1142	Nom : uniquement lettres, chiffres, - _ .
+1143	Il existe déjà un outil de ce nom sur cet appareil
+1144	Outil enregistré
+1145	téléchargement depuis GitHub
+1146	gestionnaire de paquets du système
+1147	Android n'autorise pas l'exécution de programmes téléchargés – sur le téléphone, seuls le moteur de chat intégré à l'application et les outils des autres appareils de l'essaim fonctionnent.
+1148	L'installation depuis le gestionnaire de paquets fonctionne après installation de l'application depuis un paquet .deb/.rpm – sinon utilisez la commande indiquée à côté du programme.
+1149	Les programmes téléchargés par l'essaim vont dans le dossier
+1150	Manuellement :
+1151	L'installation de programmes exige le rôle d'administrateur
+1152	Installation démarrée sur
+1153	Chargement des paramètres…
+1154	le modèle en mémoire et les services continuent de tourner
+1155	Quand un modèle ou un outil ne tient dans la RAM d'aucun appareil (même réparti), l'essaim le lance sur l'appareil où il tient avec le swap (fichier d'échange sous Windows, zram/swap sous Linux et Android). Il tourne alors plus lentement.
+1156	p. ex. /usr/bin/llama-server ou C:\llama.cpp\llama-server.exe
+1157	↻ Redémarrer l'application
+1158	↻ Redémarrer les services
+1159	⏹ Quitter l'application
+1160	⛓ Se déconnecter de l'essaim…
+1161	Général et dossiers
+1162	Nom de l'appareil
+1163	Langue de l'application sur cet appareil (notifications, journal, panneau)
+1164	Déplacer…
+1165	Résultats des tâches
+1166	Téléchargés / enregistrés depuis le chat
+1167	Cache
+1168	Ressources et comportement
+1169	Automatique – l'application s'adapte à la batterie, à la température et à la charge
+1170	Manuel – valeurs fixes ci-dessous (au plus autant de threads que de cœurs)
+1171	⚠ Forcer – exactement les valeurs réglées, sans aucune limite
+1172	RAM max. pour le cluster (%)
+1173	Threads (0 = auto)
+1174	Tâches simultanées
+1175	Batterie min. sans chargeur (%)
+1176	Travailler uniquement en charge
+1177	Rôle dans l'essaim
+1178	Après le démarrage ou la connexion au Wi‑Fi
+1179	Chemin de llama-server (@wbudowany = depuis l'application Android)
+1180	Garder le modèle en mémoire (réponses plus rapides, occupe de la RAM)
+1181	Répartition des grands modèles
+1182	Partager la RAM avec d'autres (rpc-server)
+1183	Chemin de rpc-server
+1184	Combien de Mo partager (0 = limite)
+1185	⚠ rpc-server n'a pas de mot de passe – activez-le uniquement sur un réseau domestique de confiance.
+1186	Serveurs externes (Ollama, LM Studio…)
+1187	Test de performance
+1188	Libérer le modèle de la RAM
+1189	Outils sur cet appareil
+1190	Gérer dans l'onglet Outils →
+1191	Enregistrer les paramètres de l'appareil
+1192	▶ Reprendre le travail
+1193	⏸ Mettre le travail en pause
+1194	👑 Rendre coordinateur
+1195	langue du système
+1196	· cet appareil n'a pas de swap
+1197	demander l'accord (ici ou dans le panneau du coordinateur)
+1198	rejoindre l'essaim sans demander
+1199	ne pas démarrer seul
+1200	Le coordinateur autorise toujours cet appareil ·
+1201	Pas encore lancé.
+1202	Retirer l'appareil de l'essaim
+1203	Test en cours…
+1204	Retirer l'appareil de l'essaim ? Il reviendra s'il est démarré avec la même clé.
+1205	Activer le mode « Forcer » sur l'appareil
+1206	Paramètres de l'appareil enregistrés
+1207	📁 Emplacement des modèles
+1208	Les modèles peuvent se trouver dans le dossier de votre choix, aussi sur un autre disque (y compris NTFS, exFAT et USB) ou sur une carte mémoire. Les fichiers y sont réellement : l'application mémorise l'emplacement du dossier et les lit et écrit là-bas, sans aucun lien. Les résultats, les fichiers téléchargés et les paramètres restent où ils sont.
+1209	Vous pourrez modifier les appareils déconnectés ({0}) quand ils reviendront sur le réseau.
+1210	Le moteur est arrêté pendant le déplacement des fichiers et redémarre avec la tâche suivante.
+1211	Déplacer
+1212	Les modèles iront dans {0} : à copier {1}, libre là-bas {2}.
+1213	Les modèles iront dans {0} : c'est le même disque, rien n'est donc copié.
+1214	Pas assez de place là-bas.
+1215	Dossier (chemin complet)
+1216	Les modèles iront dans le dossier « IamTheSwarm Modele » à l'intérieur.
+1217	Autres disques et cartes mémoire :
+1218	{0} Déplacer vers un autre dossier
+1219	↩ Retour au dossier de l'application
+1220	⚙ Mode de travail des appareils
+1221	– l'essaim s'adapte à la batterie, à la température et à la charge, ne prend que la mémoire libre.
+1222	– valeurs fixes des paramètres de l'appareil (au plus autant de threads que de cœurs).
+1223	– exactement les threads réglés et toute la limite de RAM, sans limites.
+1224	Threads / RAM pour l'essaim
+1225	(déconnecté)
+1226	assoupli de {0} étapes après l'arrêt forcé d'un processus
+1227	réglé : {0} threads · {1}% de RAM – modifiable dans les paramètres de l'appareil (Appareils → ⚙)
+1228	Tous les appareils
+1229	Activer le mode « Forcer »
+1230	sur l'appareil
+1231	sur tous les appareils
+1232	Mode « {0} » – {1} appareil(s)
+1233	Nom de l'essaim
+1234	Où enregistrer les fichiers de résultat (par défaut)
+1235	sur l'appareil qui a commandé la tâche
+1236	là où elle a été calculée (sans copie)
+1237	toujours sur l'appareil choisi (p. ex. un serveur)
+1238	Appareil de stockage choisi
+1239	Nombre max. de membres du conseil (votants)
+1240	Mémoriser les tâches
+1241	Reprise d'urgence (quand le conseil est indisponible, n'importe quel appareil en marche reprend le rôle)
+1242	Répartir les grands modèles entre appareils (llama.cpp RPC)
+1243	Continuité du travail
+1244	Attendre des appareils plus puissants (secondes), puis un modèle plus petit
+1245	Copies du fichier du modèle du cluster de modèle (appareils)
+1246	Modèle de repli sur chaque appareil (quand il ne reste que des appareils faibles)
+1247	Fichiers dans « Résultats » que l'essaim ne connaît pas (p. ex. après une coupure de courant)
+1248	Après une panne réseau, chaque groupe d'appareils continue de fonctionner séparément. Quand le réseau revient, les essaims fusionnent d'eux-mêmes : les tâches, résultats et fichiers des deux côtés restent, et les résultats calculés deux fois sont supprimés des disques.
+1249	Apparence
+1250	Votre propre fond n'est enregistré que dans ce navigateur.
+1251	Image de fond
+1252	Assombrissement du fond
+1253	Rétablir le fond « Essaim »
+1254	Clé de l'essaim
+1255	Nécessaire pour ajouter des appareils et se connecter depuis d'autres appareils. D'autres programmes peuvent utiliser l'essaim via une API compatible OpenAI : adresse
+1256	, clé API = clé de l'essaim.
+1257	Afficher
+1258	Se déconnecter de ce navigateur
+1259	Rôle de cet appareil
+1260	afficher dans le panneau comme « trouvés »
+1261	laisser tel quel
+1262	Fond défini
+1263	🐝 Cluster de modèle – un grand modèle sur plusieurs appareils
+1264	📷 Ajouter un assistant (code QR)
+1265	L'appareil principal a le fichier du modèle et pilote le chat. Les assistants apportent RAM et puissance (ils n'ont pas besoin du modèle). Le modèle est réparti selon la mémoire libre et la vitesse – les appareils plus rapides reçoivent une plus grande part. Tous les appareils sur le même réseau Wi‑Fi.
+1266	Appareil principal
+1267	Assistants (vide = tous les disponibles)
+1268	— aucun fichier .gguf sur les appareils —
+1269	(ne partage pas de RAM)
+1270	Mémoire libre
+1271	Vitesse
+1272	Part du modèle
+1273	Le modèle {0} ({1}) tiendra sur {2} appareils · mémoire {3} sur {4} · environ ~{5} tok/s
+1274	Chargement du modèle sur les appareils… le premier démarrage envoie les parties du modèle par Wi‑Fi (ensuite elles sont dans le cache des assistants)
+1275	Serveur de films et de musique
+1276	Votre « Netflix » maison : films, séries, musique et photos des disques de l'essaim, lus dans le navigateur, sur la TV (application Jellyfin) et sur le téléphone. Les résultats des tâches de l'essaim et les fichiers téléchargés apparaissent aussitôt comme bibliothèques.
+1277	Installez Podman ou Docker sur l'ordinateur qui servira de serveur (bouton « Installer les programmes requis »).
+1278	Ajoutez le service – l'essaim choisit un appareil avec conteneurs (vous pouvez l'épingler dans « Modifier »).
+1279	Quand l'état passe à « en marche », cliquez sur « Ouvrir » et suivez l'assistant de Jellyfin (compte administrateur, langue).
+1280	Ajoutez les bibliothèques : /media/wyniki (résultats de l'essaim) et /media/pobrane ; vos propres dossiers dans « Modifier » → volumes, p. ex. "/home/moi/Films:/media/films".
+1281	Installez l'application Jellyfin sur la TV et le téléphone et saisissez l'adresse du bouton « Ouvrir ».
+1282	Téléchargements torrent
+1283	Un client torrent avec panneau dans le navigateur. Les fichiers téléchargés vont dans le dossier « Téléchargements » de l'appareil, Jellyfin les voit donc aussi.
+1284	Ajoutez le service et attendez l'état « en marche ».
+1285	Le mot de passe de la première connexion (utilisateur admin) est dans le journal de l'appareil : Appareils → Gérer → 📜 Journal (cherchez « temporary password »).
+1286	Après la connexion, changez le mot de passe : Tools → Options → Web UI.
+1287	Maison connectée (réseau de l'hôte – de préférence Linux)
+1288	Une centrale de maison connectée : éclairage, prises, capteurs, automatisations. Elle utilise le réseau de l'hôte pour découvrir les appareils de la maison – fonctionne au mieux sous Linux.
+1289	Installez Podman ou Docker sur un ordinateur Linux toujours allumé.
+1290	Ajoutez le service et épinglez-le à cet ordinateur (Modifier → Épingler) pour qu'il ne passe pas d'un appareil à l'autre.
+1291	Ouvrez le panneau (port 8123) et créez un compte.
+1292	Ajoutez des intégrations : Paramètres → Appareils et services → Ajouter une intégration.
+1293	Blocage des publicités sur le réseau (DNS sur le port 5353)
+1294	Un filtre de publicités et de traqueurs pour tout le réseau domestique (serveur DNS). Le port 53 est généralement occupé, le service répond donc sur le port 5353 – pour l'utiliser dans le routeur, configurez une redirection ou changez le port dans « Modifier ».
+1295	Installez Podman ou Docker et ajoutez le service.
+1296	Ouvrez l'assistant (port 3000) et configurez le compte administrateur.
+1297	Dans le routeur, indiquez comme serveur DNS l'adresse de cet appareil (si le routeur permet un port – 5353).
+1298	Épinglez le service à un appareil – l'adresse DNS ne doit pas changer.
+1299	Synchronisation de dossiers
+1300	Synchronise des dossiers entre ordinateurs et téléphones sans cloud. Les résultats des tâches de l'essaim sont partagés comme dossier « wyniki ».
+1301	Ouvrez le panneau (port 8384) et définissez un mot de passe (Actions → Settings → GUI).
+1302	Sur le téléphone, installez Syncthing, ajoutez cet appareil par son ID (Actions → Show ID) et partagez le dossier.
+1303	Gestionnaire de mots de passe
+1304	Votre propre serveur de mots de passe compatible avec les applications Bitwarden (téléphone, navigateur). Les mots de passe restent à la maison.
+1305	Installez Podman ou Docker, ajoutez le service et ÉPINGLEZ-le à un appareil (les données des mots de passe ne doivent pas se déplacer).
+1306	Les applications Bitwarden exigent HTTPS – le plus simple : le service « Tunnel Cloudflare » ou un proxy inverse.
+1307	Créez un compte dans le panneau, puis dans l'application Bitwarden choisissez « Serveur auto-hébergé » et saisissez l'adresse.
+1308	Nécessite les bases de données PostgreSQL et Redis – installation avec docker compose recommandée ; cette entrée est un point de départ
+1309	Sauvegarde des photos des téléphones avec reconnaissance des visages et recherche (comme Google Photos). Nécessite aussi les bases PostgreSQL et Redis – installation complète avec docker compose selon les instructions d'Immich.
+1310	Installez Docker (avec prise en charge de compose) sur un ordinateur avec un grand disque.
+1311	Suivez les instructions sur https://immich.app/docs/install/docker-compose – elles démarrent la base de données et le serveur.
+1312	Vous pouvez ensuite laisser cette entrée de l'essaim désactivée ou la passer en « native » en lançant docker compose up.
+1313	Accès depuis internet sans redirection de ports
+1314	Publie sur internet les services choisis de l'essaim sous votre domaine, via un tunnel chiffré Cloudflare – sans ouvrir de ports sur le routeur.
+1315	Installez cloudflared (bouton « Installer les programmes requis ») – l'essaim le télécharge lui-même.
+1316	Dans le service, cliquez sur « Modifier » et remplacez WKLEJ_TOKEN par votre jeton.
+1317	Mon programme
+1318	N'importe quel programme lancé par l'essaim sur l'un des appareils. Si l'appareil disparaît, l'essaim le lance sur un autre qui a le programme.
+1319	Installez le programme sur les appareils qui peuvent le faire tourner.
+1320	Ajoutez le service et, dans « Modifier », indiquez la commande (command), les arguments (args) et le port du panneau (webPort).
+1321	Services de l'essaim
+1322	+ Ajouter
+1323	Les services tournent sur l'appareil choisi par l'essaim (conteneurs : Podman/Docker sur un ordinateur ; natifs : un programme installé sur l'appareil). Si l'appareil disparaît, le service démarre sur un autre – avec les données enregistrées sur le nouvel appareil. Les téléphones Android n'exécutent pas de services.
+1324	aucun appareil ne l'a pour le moment
+1325	Tutoriel pas à pas
+1326	Le service « {0} » est déjà dans la liste. En ajouter un second ?
+1327	Service ajouté – l'essaim choisira un appareil
+1328	Choisissez l'ordinateur sur lequel le service doit tourner. L'essaim installe lui-même le programme (téléchargement depuis GitHub, gestionnaire de paquets Linux, winget sous Windows ou Homebrew sous macOS). Vous verrez la progression dans Outils → Programmes.
+1329	aucun ordinateur disponible
+1330	Podman fonctionne sans droits d'administrateur – recommandé. Sous Windows il nécessite WSL2 (après installation : « podman machine init », « podman machine start »).
+1331	Service
+1332	Description et tutoriel
+1333	en attente d'un appareil
+1334	épinglé
+1335	désactivé
+1336	en marche
+1337	Ouvrir
+1338	Désactiver
+1339	Activer
+1340	Aucun service – ajoutez-en un depuis le catalogue ci-dessus.
+1341	Supprimer le service ? (le conteneur sera arrêté, les données restent sur le disque)
+1342	Épingler à un appareil
+1343	n'importe lequel – l'essaim choisit
+1344	Un serveur web simple (comme Caddy dans homedroid) avec déploiement automatique depuis GitHub toutes les quelques minutes.
+1345	par défaut : Swarm/www
+1346	Activer le site web sur cet appareil
+1347	Branche
+1348	En marche :
+1349	Désactivé
+1350	Enregistré – le site démarrera dans quelques secondes
+1351	Requêtes planifiées à l'essaim (p. ex. un résumé du matin). Le résultat va dans un fichier du dossier Wyniki/Rutyny.
+1352	activé
+1353	Aucune routine.
+1354	ou toutes les N minutes (0 = désactivé)
+1355	Enregistrer le résultat sur
+1356	Activé
+1357	Enregistrer la routine
+1358	Routine enregistrée
+1359	Supprimer la routine ?
+1360	192.168.1.4 ou un nom
+1361	Outils réseau
+1362	Lancer depuis l'appareil
+1363	Réveiller
+1364	Analyse des ports (de–à)
+1365	Test de débit Wi‑Fi vers l'appareil
+1366	Partages de fichiers (NAS)
+1367	Connexion d'applications d'IA
+1368	L'essaim a sa propre API. L'application envoie la requête à
+1369	appareil de l'essaim, et l'essaim choisit lui-même le modèle et l'appareil – aussi pour de très grands modèles (répartis entre appareils).
+1370	API compatible OpenAI
+1371	API compatible Ollama
+1372	clé d'application (ci-dessous) ou clé de l'essaim
+1373	Modèles virtuels – l'essaim choisit le bon
+1374	conversation – le meilleur modèle disponible
+1375	programmation – modèles de code (p. ex. *coder*)
+1376	images en entrée (modèles VL)
+1377	vecteurs pour la recherche (RAG)
+1378	Autres types de tâches
+1379	Ce que sait faire l'essaim
+1380	Images, musique, vidéo et voix fonctionnent via des outils avec le champ
+1381	(onglet Outils).
+1382	Chaque application peut avoir sa propre clé – facile à révoquer.
+1383	Accès
+1384	Autoriser l'API d'IA sans clé depuis le réseau domestique (pour les applications qui ne peuvent pas envoyer de clé – p. ex. certains clients Ollama)
+1385	Un port séparé compatible Ollama (0 = désactivé ; standard 11434 – si un vrai Ollama tourne sur cet appareil, utilisez p. ex. 11435)
+1386	L'essaim reconnaît l'usage d'après le nom. Vous pouvez le corriger ici.
+1387	Exemple (curl)
+1389	Open WebUI, Continue, AnythingLLM, LibreChat et autres : choisissez « OpenAI-compatible », l'adresse
+1390	et la clé. Programmes pour Ollama : adresse du serveur Ollama = adresse de l'essaim.
+1391	(ou activez un port séparé ci-dessous)
+1392	modèle complet uniquement
+1393	s (0 = comme dans les paramètres)
+1394	Aucune clé d'application.
+1395	Révoquer la clé ? L'application perdra l'accès.
+1396	Ce n'est pas un code I am THE SWARM
+1397	Ce navigateur ne scanne pas les codes. Sur un téléphone, scannez le code avec l'appareil photo ordinaire – l'application s'ouvrira. Sur un ordinateur, collez le code d'adhésion.
+1398	Pas d'accès à l'appareil photo :
+1399	Scan du code QR de l'essaim
+1400	Dirigez l'appareil photo vers le code du panneau de l'essaim (Appareils → « + Ajouter un appareil »).
+1401	Mon essaim
+1402	Vous rejoindrez l'essaim
+1403	en tant que membre. L'essaim décide lui-même si cet appareil deviendra un jour coordinateur.
+1404	Utiliser un autre code

@@ -1,0 +1,278 @@
+1124	No hay otros dispositivos disponibles.
+1125	texto largo
+1126	modelo del enjambre
+1127	Nueva herramienta
+1128	Editar herramienta
+1129	Nombre (sin espacios)
+1130	Título
+1131	Programa (comando o ruta completa)
+1134	Texto para la entrada del programa (stdin, opcional)
+1135	Parámetros (campos de la ventana de inicio)
+1136	Predeterminado
+1137	Archivos de resultado
+1138	Se puede reanudar tras una interrupción (el programa admite SWARM_RESUME)
+1139	Cargar desde JSON
+1140	Guardar en el dispositivo
+1141	Error de JSON:
+1142	Nombre: solo letras, números, - _ .
+1143	Ya hay una herramienta con ese nombre en este dispositivo
+1144	Herramienta guardada
+1145	descarga desde GitHub
+1146	gestor de paquetes del sistema
+1147	Android no permite ejecutar programas descargados – en el teléfono solo funcionan el motor de chat integrado en la aplicación y las herramientas de otros dispositivos del enjambre.
+1148	La instalación desde el gestor de paquetes funciona tras instalar la aplicación desde un paquete .deb/.rpm – si no, usa el comando indicado junto al programa.
+1149	Los programas que descarga el enjambre van a la carpeta
+1150	A mano:
+1151	Instalar programas requiere el rol de administrador
+1152	Instalación iniciada en
+1153	Cargando ajustes…
+1154	el modelo en memoria y los servicios siguen funcionando
+1155	Cuando un modelo o herramienta no cabe en la RAM de ningún dispositivo (ni siquiera dividido), el enjambre lo ejecuta en el dispositivo donde cabe junto con el swap (archivo de paginación en Windows, zram/swap en Linux y Android). Entonces funciona más lento.
+1156	p. ej. /usr/bin/llama-server o C:\llama.cpp\llama-server.exe
+1157	↻ Reiniciar la aplicación
+1158	↻ Reiniciar los servicios
+1159	⏹ Cerrar la aplicación
+1160	⛓ Desconectar del enjambre…
+1161	General y carpetas
+1162	Nombre del dispositivo
+1163	Idioma de la aplicación en este dispositivo (notificaciones, registro, panel)
+1164	Mover…
+1165	Resultados de las tareas
+1166	Descargados / guardados desde el chat
+1167	Caché
+1168	Recursos y comportamiento
+1169	Automático – la aplicación se adapta a la batería, la temperatura y la carga
+1170	Manual – valores fijos de abajo (hilos como máximo tantos como núcleos)
+1171	⚠ Forzar – exactamente los valores configurados, sin límites
+1172	RAM máx. para el clúster (%)
+1173	Hilos (0 = auto)
+1174	Tareas a la vez
+1175	Batería mín. sin cargador (%)
+1176	Trabajar solo mientras se carga
+1177	Rol en el enjambre
+1178	Tras iniciar o conectarse al Wi‑Fi
+1179	Ruta de llama-server (@wbudowany = desde la aplicación Android)
+1180	Mantener el modelo en memoria (respuestas más rápidas, ocupa RAM)
+1181	División de modelos grandes
+1182	Compartir RAM con otros (rpc-server)
+1183	Ruta de rpc-server
+1184	Cuántos MB compartir (0 = límite)
+1185	⚠ rpc-server no tiene contraseña – actívalo solo en una red doméstica de confianza.
+1186	Servidores externos (Ollama, LM Studio…)
+1187	Prueba de rendimiento
+1188	Liberar el modelo de la RAM
+1189	Herramientas en este dispositivo
+1190	Gestionar en la pestaña Herramientas →
+1191	Guardar los ajustes del dispositivo
+1192	▶ Reanudar el trabajo
+1193	⏸ Pausar el trabajo
+1194	👑 Hacer coordinador
+1195	idioma del sistema
+1196	· este dispositivo no tiene swap
+1197	pedir permiso (aquí o en el panel del coordinador)
+1198	unirse al enjambre sin preguntar
+1199	no iniciarse solo
+1200	El coordinador siempre permite este dispositivo ·
+1201	Aún no se ha ejecutado.
+1202	Eliminar el dispositivo del enjambre
+1203	Prueba en curso…
+1204	¿Eliminar el dispositivo del enjambre? Volverá si se inicia con la misma clave.
+1205	Activar el modo «Forzar» en el dispositivo
+1206	Ajustes del dispositivo guardados
+1207	📁 Dónde se guardan los modelos
+1208	Los modelos pueden estar en la carpeta que elijas, también en otro disco (incluidos NTFS, exFAT y USB) o en una tarjeta de memoria. Los archivos están realmente allí: la aplicación guarda dónde está la carpeta y los lee y escribe allí, sin enlaces. Los resultados, los archivos descargados y los ajustes se quedan donde están.
+1209	Los dispositivos desconectados ({0}) se pueden cambiar cuando vuelvan a la red.
+1210	El motor se detiene mientras se mueven los archivos y vuelve a arrancar con la siguiente tarea.
+1211	Mover
+1212	Los modelos irán a {0}: hay que copiar {1}, libre allí {2}.
+1213	Los modelos irán a {0}: es el mismo disco, así que no se copia nada.
+1214	No hay suficiente espacio allí.
+1215	Carpeta (ruta completa)
+1216	Los modelos irán a la carpeta «IamTheSwarm Modele» dentro de ella.
+1217	Otros discos y tarjetas de memoria:
+1218	{0} Mover a otra carpeta
+1219	↩ Volver a la carpeta de la aplicación
+1220	⚙ Modo de trabajo de los dispositivos
+1221	– el enjambre se adapta a la batería, la temperatura y la carga, toma solo la memoria libre.
+1222	– valores fijos de los ajustes del dispositivo (hilos como máximo tantos como núcleos).
+1223	– exactamente los hilos configurados y todo el límite de RAM, sin límites.
+1224	Hilos / RAM para el enjambre
+1225	(desconectado)
+1226	suavizado en {0} pasos tras el cierre forzado de un proceso
+1227	configurado: {0} hilos · {1}% de RAM – cámbialo en los ajustes del dispositivo (Dispositivos → ⚙)
+1228	Todos los dispositivos
+1229	Activar el modo «Forzar»
+1230	en el dispositivo
+1231	en todos los dispositivos
+1232	Modo «{0}» – {1} dispositivo(s)
+1233	Nombre del enjambre
+1234	Dónde guardar los archivos de resultado (predeterminado)
+1235	en el dispositivo desde el que se encargó la tarea
+1236	donde se calculó (sin copiar)
+1237	siempre en el dispositivo elegido (p. ej. un servidor)
+1238	Dispositivo de almacenamiento elegido
+1239	Máx. miembros del consejo (votantes)
+1240	Recordar tareas
+1241	Toma de control de emergencia (cuando el consejo no está disponible, cualquier dispositivo en funcionamiento asume el rol)
+1242	Dividir modelos grandes entre dispositivos (llama.cpp RPC)
+1243	Continuidad del trabajo
+1244	Esperar a dispositivos más potentes (segundos), luego un modelo más pequeño
+1245	Copias del archivo del modelo del clúster de modelo (dispositivos)
+1246	Modelo alternativo en cada dispositivo (cuando solo quedan dispositivos débiles)
+1247	Archivos en «Resultados» que el enjambre no conoce (p. ej. tras un corte de luz)
+1248	Tras un fallo de red cada grupo de dispositivos sigue funcionando por separado. Cuando vuelve la red, los enjambres se unen solos: se conservan las tareas, los resultados y los archivos de ambos lados, y los resultados calculados dos veces se borran de los discos.
+1249	Apariencia
+1250	Tu propio fondo se guarda solo en este navegador.
+1251	Imagen de fondo
+1252	Oscurecimiento del fondo
+1253	Restaurar el fondo «Enjambre»
+1254	Clave del enjambre
+1255	Necesaria para añadir dispositivos y para iniciar sesión desde otros dispositivos. Otros programas pueden usar el enjambre mediante una API compatible con OpenAI: dirección
+1256	, clave API = clave del enjambre.
+1257	Mostrar
+1258	Cerrar sesión en este navegador
+1259	Rol de este dispositivo
+1260	mostrar en el panel como «encontrados»
+1261	dejar sin cambios
+1262	Fondo establecido
+1263	🐝 Clúster de modelo – un modelo grande en muchos dispositivos
+1264	📷 Añadir un ayudante (código QR)
+1265	El dispositivo principal tiene el archivo del modelo y dirige el chat. Los ayudantes aportan RAM y potencia (no necesitan el modelo). El modelo se reparte según la memoria libre y la velocidad – los dispositivos más rápidos reciben una parte mayor. Todos los dispositivos en la misma red Wi‑Fi.
+1266	Dispositivo principal
+1267	Ayudantes (vacío = todos los disponibles)
+1268	— no hay archivos .gguf en los dispositivos —
+1269	(no comparte RAM)
+1270	Memoria libre
+1271	Velocidad
+1272	Parte del modelo
+1273	El modelo {0} ({1}) cabrá en {2} dispositivos · memoria {3} de {4} · unos ~{5} tok/s
+1274	Cargando el modelo en los dispositivos… el primer inicio envía las partes del modelo por Wi‑Fi (después quedan en la caché de los ayudantes)
+1275	Servidor de películas y música
+1276	Tu «Netflix» casero: películas, series, música y fotos de los discos del enjambre, reproducidas en el navegador, en la TV (aplicación Jellyfin) y en el teléfono. Los resultados de las tareas del enjambre y los archivos descargados aparecen al instante como bibliotecas.
+1277	Instala Podman o Docker en el ordenador que hará de servidor (botón «Instalar los programas necesarios»).
+1278	Añade el servicio – el enjambre elegirá un dispositivo con contenedores (puedes fijarlo en «Editar»).
+1279	Cuando el estado cambie a «funcionando», haz clic en «Abrir» y sigue el asistente de Jellyfin (cuenta de administrador, idioma).
+1280	Añade bibliotecas: /media/wyniki (resultados del enjambre) y /media/pobrane; tus propias carpetas, en «Editar» → volúmenes, p. ej. "/home/yo/Películas:/media/peliculas".
+1281	Instala la aplicación Jellyfin en la TV y en el teléfono e introduce la dirección del botón «Abrir».
+1282	Descargas de torrents
+1283	Un cliente de torrents con panel en el navegador. Los archivos descargados van a la carpeta «Descargas» del dispositivo, así que Jellyfin también los ve.
+1284	Añade el servicio y espera al estado «funcionando».
+1285	La contraseña del primer inicio de sesión (usuario admin) está en el registro del dispositivo: Dispositivos → Gestionar → 📜 Registro (busca «temporary password»).
+1286	Tras iniciar sesión cambia la contraseña: Tools → Options → Web UI.
+1287	Hogar inteligente (red del host – mejor en Linux)
+1288	Una central de hogar inteligente: iluminación, enchufes, sensores, automatizaciones. Usa la red del host para descubrir dispositivos en casa – funciona mejor en Linux.
+1289	Instala Podman o Docker en un ordenador Linux siempre encendido.
+1290	Añade el servicio y fíjalo a ese ordenador (Editar → Fijar) para que no pase de un dispositivo a otro.
+1291	Abre el panel (puerto 8123) y crea una cuenta.
+1292	Añade integraciones: Ajustes → Dispositivos y servicios → Añadir integración.
+1293	Bloqueo de anuncios en la red (DNS en el puerto 5353)
+1294	Filtro de anuncios y rastreadores para toda la red doméstica (servidor DNS). El puerto 53 suele estar ocupado, así que el servicio responde en el 5353 – para usarlo en el router configura una redirección o cambia el puerto en «Editar».
+1295	Instala Podman o Docker y añade el servicio.
+1296	Abre el asistente (puerto 3000) y configura la cuenta de administrador.
+1297	En el router pon como servidor DNS la dirección de este dispositivo (si el router permite indicar un puerto – 5353).
+1298	Fija el servicio a un dispositivo – la dirección DNS no debería cambiar.
+1299	Sincronización de carpetas
+1300	Sincroniza carpetas entre ordenadores y teléfonos sin nube. Los resultados de las tareas del enjambre se comparten como la carpeta «wyniki».
+1301	Abre el panel (puerto 8384) y establece una contraseña (Actions → Settings → GUI).
+1302	En el teléfono instala Syncthing, añade este dispositivo por su ID (Actions → Show ID) y comparte la carpeta.
+1303	Gestor de contraseñas
+1304	Tu propio servidor de contraseñas compatible con las aplicaciones de Bitwarden (teléfono, navegador). Las contraseñas se quedan en casa.
+1305	Instala Podman o Docker, añade el servicio y FÍJALO a un dispositivo (los datos de contraseñas no deberían moverse).
+1306	Las aplicaciones de Bitwarden requieren HTTPS – lo más fácil, mediante el servicio «Túnel de Cloudflare» o un proxy inverso.
+1307	Crea una cuenta en el panel y luego, en la aplicación de Bitwarden, elige «Servidor autoalojado» e introduce la dirección.
+1308	Requiere las bases de datos PostgreSQL y Redis – se recomienda instalar con docker compose; esta entrada es un punto de partida
+1309	Copia de seguridad de las fotos de los teléfonos con reconocimiento de caras y búsqueda (como Google Fotos). También necesita las bases de datos PostgreSQL y Redis – instalación completa con docker compose según las instrucciones de Immich.
+1310	Instala Docker (con soporte de compose) en un ordenador con un disco grande.
+1311	Sigue las instrucciones de https://immich.app/docs/install/docker-compose – arrancan la base de datos y el servidor.
+1312	Después puedes dejar esta entrada del enjambre desactivada o cambiarla a «nativa» ejecutando docker compose up.
+1313	Acceso desde internet sin redirigir puertos
+1314	Publica en internet los servicios elegidos del enjambre con tu dominio, mediante un túnel cifrado de Cloudflare – sin abrir puertos en el router.
+1315	Instala cloudflared (botón «Instalar los programas necesarios») – el enjambre lo descarga solo.
+1316	En el servicio haz clic en «Editar» y sustituye WKLEJ_TOKEN por tu token.
+1317	Mi programa
+1318	Cualquier programa que el enjambre ejecuta en uno de los dispositivos. Si el dispositivo desaparece, el enjambre lo ejecuta en otro que tenga el programa.
+1319	Instala el programa en los dispositivos que puedan ejecutarlo.
+1320	Añade el servicio y en «Editar» indica el comando (command), los argumentos (args) y el puerto del panel (webPort).
+1321	Servicios del enjambre
+1322	+ Añadir
+1323	Los servicios funcionan en el dispositivo que elige el enjambre (contenedores: Podman/Docker en un ordenador; nativos: un programa instalado en el dispositivo). Si el dispositivo desaparece, el servicio arranca en otro – con los datos guardados en el nuevo dispositivo. Los teléfonos Android no ejecutan servicios.
+1324	ahora ningún dispositivo lo tiene
+1325	Tutorial paso a paso
+1326	El servicio «{0}» ya está en la lista. ¿Añadir otro?
+1327	Servicio añadido – el enjambre elegirá un dispositivo
+1328	Elige el ordenador en el que debe funcionar el servicio. El enjambre instala el programa solo (descarga desde GitHub, gestor de paquetes de Linux, winget en Windows o Homebrew en macOS). Verás el progreso en Herramientas → Programas.
+1329	no hay ordenadores disponibles
+1330	Podman funciona sin permisos de administrador – recomendado. En Windows requiere WSL2 (tras instalar: «podman machine init», «podman machine start»).
+1331	Servicio
+1332	Descripción y tutorial
+1333	esperando un dispositivo
+1334	fijado
+1335	desactivado
+1336	funcionando
+1337	Abrir
+1338	Desactivar
+1339	Activar
+1340	Sin servicios – añade uno del catálogo de arriba.
+1341	¿Eliminar el servicio? (el contenedor se detendrá, los datos se quedan en el disco)
+1342	Fijar a un dispositivo
+1343	cualquiera – elige el enjambre
+1344	Un servidor web sencillo (como Caddy en homedroid) con despliegue automático desde GitHub cada pocos minutos.
+1345	predeterminado: Swarm/www
+1346	Activar el sitio web en este dispositivo
+1347	Rama
+1348	Funcionando:
+1349	Desactivado
+1350	Guardado – el sitio arrancará en unos segundos
+1351	Solicitudes programadas al enjambre (p. ej. un resumen matinal). El resultado va a un archivo en la carpeta Wyniki/Rutyny.
+1352	activado
+1353	Sin rutinas.
+1354	o cada N minutos (0 = desactivado)
+1355	Guardar el resultado en
+1356	Activado
+1357	Guardar rutina
+1358	Rutina guardada
+1359	¿Eliminar la rutina?
+1360	192.168.1.4 o un nombre
+1361	Herramientas de red
+1362	Ejecutar desde el dispositivo
+1363	Despertar
+1364	Escaneo de puertos (de–a)
+1365	Prueba de velocidad Wi‑Fi al dispositivo
+1366	Recursos compartidos (NAS)
+1367	Conectar aplicaciones de IA
+1368	El enjambre tiene su propia API. La aplicación envía la solicitud a
+1369	dispositivo del enjambre, y el enjambre elige el modelo y el dispositivo – también para modelos muy grandes (divididos entre dispositivos).
+1370	API compatible con OpenAI
+1371	API compatible con Ollama
+1372	clave de la aplicación (abajo) o clave del enjambre
+1373	Modelos virtuales – el enjambre elige el adecuado
+1374	conversación – el mejor modelo disponible
+1375	programación – modelos de código (p. ej. *coder*)
+1376	imágenes como entrada (modelos VL)
+1377	vectores para búsqueda (RAG)
+1378	Otros tipos de tareas
+1379	Qué sabe hacer el enjambre
+1380	Imágenes, música, vídeo y voz funcionan mediante herramientas con el campo
+1381	(pestaña Herramientas).
+1382	Cada aplicación puede tener su propia clave – fácil de revocar.
+1383	Acceso
+1384	Permitir la API de IA sin clave desde la red doméstica (para aplicaciones que no pueden enviar una clave – p. ej. algunos clientes de Ollama)
+1385	Un puerto aparte compatible con Ollama (0 = desactivado; estándar 11434 – si en este dispositivo funciona un Ollama real, usa p. ej. 11435)
+1386	El enjambre reconoce el propósito por el nombre. Aquí puedes corregirlo.
+1387	Ejemplo (curl)
+1389	Open WebUI, Continue, AnythingLLM, LibreChat y otras: elige «OpenAI-compatible», la dirección
+1390	y la clave. Programas para Ollama: dirección del servidor Ollama = dirección del enjambre.
+1391	(o activa un puerto aparte abajo)
+1392	solo el modelo completo
+1393	s (0 = como en los ajustes)
+1394	Sin claves de aplicaciones.
+1395	¿Revocar la clave? La aplicación perderá el acceso.
+1396	Este no es un código de I am THE SWARM
+1397	Este navegador no escanea códigos. En un teléfono escanea el código con la cámara normal – se abrirá la aplicación. En un ordenador pega el código de unión.
+1398	Sin acceso a la cámara:
+1399	Escaneo del código QR del enjambre
+1400	Apunta la cámara al código del panel del enjambre (Dispositivos → «+ Añadir dispositivo»).
+1401	Mi enjambre
+1402	Te unirás al enjambre
+1403	como miembro. El enjambre decide por sí mismo si este dispositivo llegará a ser coordinador.
+1404	Usar otro código
