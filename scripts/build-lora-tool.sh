@@ -18,7 +18,7 @@ case "$ARCH" in
     TARGET_ARCH="amd64"
     ;;
   arm64|aarch64)
-    CMAKE_EXTRA=(-DCMAKE_SYSTEM_PROCESSOR=aarch64 -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++)
+    CMAKE_EXTRA=(-DCMAKE_SYSTEM_PROCESSOR=aarch64 -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ -DCMAKE_C_FLAGS=-march=armv8-a -DCMAKE_CXX_FLAGS=-march=armv8-a)
     TARGET_ARCH="arm64"
     ;;
   *)

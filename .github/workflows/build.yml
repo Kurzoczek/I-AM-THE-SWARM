@@ -36,10 +36,10 @@ jobs:
       - shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          cmake -S llama-lora-src -B build-x64 -A x64 -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_CURL=OFF
+          cmake -S llama-lora-src -B build-x64 -A x64 -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_BUILD_SERVER=OFF -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF
           cmake --build build-x64 --config Release --target llama-finetune
           Copy-Item build-x64/bin/Release/llama-finetune.exe dist/llama-finetune-windows-x64.exe
-          cmake -S llama-lora-src -B build-arm64 -A ARM64 -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_CURL=OFF
+          cmake -S llama-lora-src -B build-arm64 -A ARM64 -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_BUILD_SERVER=OFF -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF
           cmake --build build-arm64 --config Release --target llama-finetune
           Copy-Item build-arm64/bin/Release/llama-finetune.exe dist/llama-finetune-windows-arm64.exe
       - uses: actions/upload-artifact@v4
@@ -51,7 +51,6 @@ jobs:
       matrix:
         include:
           - { arch: arm64, runner: macos-14 }
-          - { arch: x86_64, runner: macos-13 }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -66,7 +65,11 @@ jobs:
       - name: Pobranie kodu
         shell: bash
         run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
-      - uses: android-actions/setup-android@v3
+      - name: Użycie preinstalowanego Android NDK
+        shell: bash
+        run: |
+          NDK=$(find /usr/local/lib/android/sdk/ndk -mindepth 2 -maxdepth 2 -name source.properties -printf '%h\n' 2>/dev/null | sort -V | tail -1)
+          [ -n "$NDK" ] && echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
       - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
       - run: mkdir -p dist && bash scripts/build-lora-tool-android.sh dist
       - uses: actions/upload-artifact@v4
