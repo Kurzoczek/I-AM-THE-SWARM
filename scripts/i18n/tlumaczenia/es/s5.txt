@@ -1,0 +1,269 @@
+1405	Buscando un enjambre en la red Wi‑Fi…
+1406	Hay un enjambre en la red
+1407	({0}). Este dispositivo se unirá como miembro – hace falta el código del enjambre.
+1408	El código QR está en el panel del enjambre: Dispositivos → «+ Añadir dispositivo».
+1409	…o pega el código de unión
+1410	Crear igualmente un enjambre independiente
+1411	No se encontró ningún enjambre en la red – este dispositivo
+1412	creará un enjambre nuevo y será el coordinador
+1413	. Cuando se unan más dispositivos, el rol de coordinador pasará solo al dispositivo más adecuado.
+1414	Tengo el código QR de otro enjambre
+1415	Código del enjambre leído
+1416	del código
+1417	Bienvenido a I am THE SWARM
+1418	Este programa es a la vez miembro del enjambre (calcula) y coordinador (toma el mando cuando hace falta). Elige el rol por sí mismo.
+1419	Nombre de este dispositivo
+1420	Dónde guardar los archivos
+1421	Carpetas en este dispositivo.
+1422	Resultados de las tareas (p. ej. pistas de ACE-Step)
+1423	Descargados y guardados desde el chat
+1424	Cuántos recursos dar al enjambre
+1425	(recomendado) – menos trabajo con batería baja, temperatura alta y cuando usas el dispositivo
+1426	Manual – valores fijos
+1427	⚠ Forzar – exactamente los valores configurados, sin límites
+1428	RAM máx. para el enjambre (%)
+1429	Motor de modelos de lenguaje
+1430	Compartir RAM para dividir modelos grandes (rpc-server)
+1431	Servidores externos (uno por línea: nombre = dirección)
+1432	(@wbudowany = motor incluido con la aplicación)
+1433	(integrado en la aplicación)
+1434	Prueba de rendimiento y elección de modelo
+1435	Una prueba breve (unos 5 s): el enjambre sabe cuánto trabajo dar a este dispositivo, y tú – qué modelo descargar aquí.
+1436	Terminar
+1437	· memoria
+1438	Automático (recomendado) – el enjambre elige el coordinador
+1439	Preferir este dispositivo como coordinador
+1440	Un momento – sigo buscando un enjambre en la red…
+1441	Hay un enjambre en la red – escanea su código QR o pega el código de unión
+1442	Configurando…
+1443	¡Te has unido al enjambre!
+1444	Enjambre creado – este dispositivo es el coordinador
+1445	chat, modelos de lenguaje y multimodales, división de modelos (rpc-server)
+1446	llama.cpp (motor de modelos de lenguaje)
+1447	El motor con el que el enjambre ejecuta modelos .gguf. Las aplicaciones para Android, Windows x64, Linux x64 y macOS lo tienen integrado – instalarlo sirve donde falta (p. ej. Linux ARM).
+1448	Modo «🖼 Imagen»: crear y editar imágenes (Stable Diffusion, SDXL, FLUX)
+1449	Genera imágenes a partir de una descripción y edita imágenes existentes (img2img). Funciona solo con el procesador; descarga el modelo (.gguf o .safetensors) en la pestaña Modelos.
+1450	transcripción de grabaciones, subtítulos (.srt)
+1451	whisper.cpp (voz a texto)
+1452	Convierte grabaciones en texto en muchos idiomas. Solo hay archivos listos para Windows – en Linux y macOS instálalo desde el gestor de paquetes o desde el código fuente (Tutoriales).
+1453	Modelo Whisper «small» (más preciso)
+1454	Piper (lectura de texto en voz alta)
+1455	síntesis de voz – archivos .wav a partir de texto
+1456	Síntesis de voz rápida que funciona sin internet, con voces en muchos idiomas.
+1457	Voz polaca «Gosia»
+1458	Voz polaca «Darkman»
+1459	la herramienta «Conversión», preparar grabaciones para whisper, vídeos de herramientas de vídeo
+1460	Un conversor universal de archivos de sonido y vídeo.
+1461	Podman (contenedores, sin permisos de administrador)
+1462	servicios del enjambre en contenedores (Jellyfin, Syncthing, Vaultwarden…)
+1463	Ejecuta servicios en contenedores. Funciona sin permisos de administrador (recomendado en lugar de Docker). En Windows requiere WSL2 – tras instalarlo ejecuta «podman machine init» y «podman machine start».
+1464	servicios del enjambre en contenedores
+1465	El motor de contenedores más popular. En Linux el servicio arranca automáticamente; si pides la instalación como administrador del ordenador (grupo sudo/wheel), también tendrás acceso a Docker sin sudo (tras volver a iniciar sesión).
+1466	el servicio «Túnel de Cloudflare» – acceso al enjambre desde internet
+1467	Publica en internet los servicios elegidos mediante Cloudflare, sin redirigir puertos en el router.
+1468	Herramientas en Python (ACE-Step, scripts propios)
+1469	El lenguaje en el que están escritas la mayoría de las herramientas de IA (música, vídeo). También instala venv y pip.
+1470	sitio web desde GitHub, descarga de herramientas desde el código fuente
+1471	Descarga de código de repositorios (p. ej. herramientas de IA para música y vídeo).
+1472	Android no permite ejecutar programas descargados – usa esta herramienta en un ordenador del enjambre.
+1473	Descarga manual: https://github.com/{0}/releases
+1474	ese programa no está en el catálogo
+1475	El enjambre no instalará este programa por sí mismo en este dispositivo. {0}
+1476	No se pudo descargar: {0} – {1}
+1477	guardado en la carpeta de modelos: {0}
+1478	winget está instalando (Windows puede pedir permiso)
+1479	la instalación terminó, pero no se encontró el programa {0}
+1480	La instalación falló: {0} en {1} – {2}
+1481	Instalado: {0} en {1}
+1482	la versión {0} no tiene una versión lista para {1}. {2}
+1483	la suma de comprobación del archivo no coincide – cancelado
+1484	ruta no segura en el archivo comprimido: {0}
+1485	no se puede encargar la instalación: {0}
+1486	el gestor de paquetes del sistema está instalando {0}
+1487	la instalación tarda demasiado – revisa: journalctl -u iamtheswarm-update
+1489	sin contenido
+1490	herramienta n.º {0}: el nombre está vacío o repetido
+1491	herramienta «{0}»: no hay comando
+1492	Desconectando del enjambre ({0}, después: {1})
+1493	dispositivo
+1494	Enjambre {0}
+1495	Desconectado – iniciando como enjambre independiente
+1496	Desconectado del enjambre – cerrando la aplicación
+1497	Se creó un enjambre nuevo e independiente «{0}»
+1506	Error de configuración: {0}
+1507	la aplicación del enjambre
+1508	No se puede abrir el puerto {0}: {1}
+1509	Panel en este dispositivo: http://127.0.0.1:{0}
+1510	Panel desde otros dispositivos: http://{0}
+1511	Coordinador (cuando funciona mDNS): http://{0}:{1}
+1512	Inicio automático – esperando permiso para unirse al enjambre
+1513	Primer inicio – abre el panel y sigue el asistente.
+1514	El dispositivo {0} funciona en el clúster «{1}»
+1515	La dirección de red cambió: {0} → {1}
+1516	Cerrando la aplicación a petición de {0}
+1517	Reiniciando a petición de {0}
+1518	Servicios reiniciados a petición de {0} ({1})
+1519	No se pudo ceder el rol (dispositivo no disponible o no puede ser coordinador)
+1520	No conozco la dirección de hardware (MAC) de este dispositivo
+1521	Enviada una señal de despertar (Wake-on-LAN) a {0}
+1522	Enjambres unidos tras un fallo de red (estado de {0}): tareas nuevas {1}, actualizadas {2}, archivos {3}, dispositivos {4}
+1523	, resultados duplicados eliminados {0}
+1524	, ajustes más recientes aceptados
+1525	no hay ningún modelo «{0}» en este dispositivo
+1526	Modelo eliminado {0} ({1})
+1527	indica el nombre del modelo
+1528	de todos los dispositivos
+1529	de {0}
+1530	Modelo «{0}» eliminado {1} ({2} liberados) – {3}
+1531	Sin permiso (se necesita el rol: operador)
+1532	los modelos ya se están moviendo
+1533	el dispositivo está calculando tareas – mueve los modelos cuando termine
+1534	el modelo «{0}» se está descargando – mueve los modelos cuando termine o cuando lo canceles
+1535	{0} ya existe y no está vacío – bórralo o elige otra carpeta
+1536	no hay suficiente espacio allí: hay que copiar {0}, libre {1}
+1537	indica la ruta completa de la carpeta (p. ej. /mnt/disco o D:\)
+1538	esta carpeta está dentro de la carpeta de modelos actual
+1539	no se puede crear {0}: {1}{2}
+1540	no se puede escribir en {0}: {1}{2}
+1541	(en Android: menú de la aplicación → «Acceso a archivos» o la carpeta de la aplicación en la tarjeta de memoria)
+1542	no había modelos en la carpeta anterior – los nuevos se guardarán aquí
+1543	Modelos movidos a {0}
+1544	{0}: modelos movidos a {1}
+1545	Los modelos se quedaron en su sitio: {0}
+1546	{0} ya existe y no está vacío (quedó de un traslado interrumpido o de otra instalación) – bórralo o elige otra carpeta
+1547	cancelado a petición tuya
+1548	no se puede publicar {0}: {1}
+1549	modelos movidos, pero no se pudo borrar la copia antigua en {0} – bórrala tú
+1550	{0} es un enlace a otro lugar – una carpeta con un enlace no se mueve
+1551	{0} se copió de forma incompleta
+1552	Eliminando restos de un traslado de modelos interrumpido: {0}
+1553	memoria del teléfono
+1554	tarjeta de memoria {0} – carpeta de la aplicación (sin permisos adicionales)
+1555	tarjeta de memoria {0} (requiere acceso a archivos)
+1556	el selector de carpetas ya está abierto
+1557	no se abrió el selector de carpetas: {0}
+1558	el selector de carpetas solo funciona en el propio dispositivo – indica la ruta
+1559	Carpeta para los modelos del enjambre
+1560	indica la ruta completa de la carpeta
+1561	los modelos ya están en esta carpeta
+1562	ruta incorrecta
+1563	Falló la copia del modelo {0}: {1}
+1564	Modelo {0} copiado a este dispositivo
+1565	ningún dispositivo en funcionamiento tiene el modelo y no conozco su origen en internet
+1566	no se pudo copiar {0}
+1567	Descargando el modelo {0} a este dispositivo…
+1568	el modelo {0} no está disponible en el enjambre
+1571	imágenes descritas por {0}
+1572	indica los modelos y los mensajes
+1575	No se pudo activar el inicio sin iniciar sesión (loginctl enable-linger {0}): {1}
+1576	Activado el inicio del enjambre junto con el ordenador (sin iniciar sesión)
+1577	demasiados datos para un código QR
+1578	El dispositivo {0} vuelve a estar disponible
+1579	Dispositivo {0} desconectado
+1580	todos los dispositivos ocupados o no disponibles
+1581	no hay suficiente RAM – usa swap (más lento)
+1582	esperando un dispositivo con la herramienta «{0}», luego una alternativa
+1583	no hay ningún dispositivo libre con la herramienta «{0}»
+1584	falta el programa {0} en los dispositivos con esta herramienta – instálalo en Herramientas → Programas; la tarea esperará
+1585	ningún dispositivo con una herramienta para: {0}
+1586	alternativa: {0} en lugar de {1}
+1587	clúster de modelo: {0} dispositivos
+1588	el dispositivo principal del clúster está ocupado
+1589	esperando a dispositivos más potentes (clúster de modelo: {0}), luego un modelo más pequeño
+1590	ningún modelo del enjambre entiende imágenes – descarga un modelo multimodal junto con su archivo mmproj (Modelos → Modelos multimodales)
+1591	ningún dispositivo disponible tiene un modelo que quepa
+1592	esperando a que se cargue el modelo en {0} ({1}%)
+1593	modelo dividido en {0} dispositivos (ya en memoria)
+1594	modelo dividido en {0} dispositivos
+1595	{0}no hay suficiente RAM – el modelo usa swap (más lento)
+1596	esperando a dispositivos más potentes para «{0}», luego un modelo más pequeño
+1597	ningún dispositivo en el que quepa «{0}»
+1598	modelo más pequeño: {0} en lugar de {1}
+1599	modelo alternativo: {0} (dispositivos más potentes no disponibles)
+1600	ningún dispositivo disponible tiene un modelo que quepa – esperando
+1601	dispositivo {0} desconectado
+1602	sin progreso desde {0}
+1603	demasiados intentos: {0}
+1604	La tarea «{0}» se traslada ({1}), el progreso se conserva
+1605	(solo el modelo completo – esperando hasta que funcione)
+1606	Consejo de coordinadores: {0}
+1607	modelo cargado
+1608	cargando modelo
+1609	{0}: {1} (tarea «{2}»)
+1610	Tarea «{0}» – error en {1}, se reintenta: {2}
+1611	reintento tras un error: {0}
+1612	Tarea «{0}» terminada en {1}
+1613	({0} archivos)
+1614	Elección automática del rol: {0} será el coordinador (más adecuado)
+1615	ningún dispositivo disponible tiene el archivo del modelo {0}
+1616	no hay dispositivos que compartan memoria (rpc-server) – activa «Compartir RAM» o añade ayudantes con el código QR
+1617	no hay suficiente memoria: el modelo necesita unos {0}, los dispositivos tienen {1} – añade más dispositivos o elige un modelo más pequeño
+1618	Servicio {0} reiniciado tras la actualización
+1619	Servicio {0} detenido en este dispositivo
+1620	no hay Docker/Podman en funcionamiento
+1621	Iniciando el servicio {0} ({1})
+1622	El servicio {0} sigue funcionando (recuperado tras el reinicio)
+1623	se ha detenido
+1624	se ha detenido: {0}
+1625	Servicio «{0}» en pausa – ningún dispositivo puede ejecutarlo
+1626	Servicio «{0}» trasladado: {1} → {2}
+1627	Servicio «{0}» → {1}
+1628	Iniciada la rutina «{0}»
+1631	dirección de repositorio de GitHub no válida
+1632	Sitio web desplegado desde GitHub ({0})
+1633	ruta fuera del recurso compartido
+1634	no existe el recurso compartido {0}
+1635	recurso compartido de solo lectura
+1636	no se puede eliminar todo el recurso compartido
+1637	dirección MAC incorrecta
+1638	Enviado un paquete Wake on LAN a {0} ({1} redes)
+1639	TCP {0}: responde en {1} ms
+1640	Sin respuesta
+1641	Error: {0}
+1642	rango de máx. 4096 puertos (1–65535)
+1643	No hay puertos abiertos en el rango
+1644	El programa {0} no está en este dispositivo
+1645	Descarga: {0} Mb/s · subida: {1} Mb/s ({2} MB por Wi‑Fi)
+1646	Versión disponible
+1647	se unió
+1648	pide permiso
+1649	El coordinador ahora es
+1650	Enjambres unidos
+1651	Toma de control de emergencia
+1652	I am THE SWARM – dispositivo fuera del enjambre
+1653	miembro del enjambre
+1654	modelo: {0}
+1655	Enjambre «{0}» · {1} · {2}/{3} dispositivos
+1656	Tareas: {0} en curso, {1} en cola
+1657	Esperando permiso para unirse al enjambre «{0}»
+1658	⬆ Versión {0} disponible
+1659	📶 Solicitudes de unión: {0}
+1660	prueba: sin red
+1661	sin clave del enjambre
+1662	I am THE SWARM – enjambre {0}
+1663	dispositivo del enjambre
+1664	dispositivo del enjambre (cliente)
+1665	sin certificado de dispositivo del enjambre
+1667	Puerto cifrado {0} no disponible: {1}
+1668	Túnel RPC a {0}: {1}
+1669	Versión disponible {0} ({1})
+1670	automáticamente – dispositivos sin preguntar
+1671	Actualización a {0}: {1} dispositivo(s) uno por uno ({2})
+1672	{0} actualizado a {1}
+1673	sin respuesta
+1674	Actualización terminada: {0} hechas, {1} fallidas
+1675	dispositivo desconocido
+1676	el dispositivo respondió {0}: {1}
+1677	Actualización: orden de instalación enviada a {0}
+1678	No se pudieron comprobar las versiones: {0}
+1679	Todos los dispositivos en funcionamiento están actualizados
+1680	Este dispositivo está actualizado o no está disponible
+1681	Actualización a {0} ({1})
+1682	no hay servicio de actualización (instala a mano el paquete .deb más reciente): {0}
+1683	la instalación tarda demasiado
+1684	no se puede sustituir el archivo {0}: {1}
+1685	Archivo del núcleo actualizado – reiniciando (modelos y servicios: {0})
+1686	iniciados de nuevo
+1687	no hay hash SHA-256 o la dirección del archivo es ajena – cancelado
+1688	archivo dañado (hash SHA-256 incorrecto)
+1689	Nueva versión instalada – reiniciando

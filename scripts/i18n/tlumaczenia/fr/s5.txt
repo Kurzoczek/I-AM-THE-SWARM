@@ -1,0 +1,269 @@
+1405	Recherche d'un essaim sur le réseau Wi‑Fi…
+1406	Il y a un essaim sur le réseau
+1407	({0}). Cet appareil le rejoindra en tant que membre – le code de l'essaim est nécessaire.
+1408	Le code QR se trouve dans le panneau de l'essaim : Appareils → « + Ajouter un appareil ».
+1409	…ou collez le code d'adhésion
+1410	Créer quand même un essaim séparé
+1411	Aucun essaim trouvé sur le réseau – cet appareil
+1412	créera un nouvel essaim et deviendra le coordinateur
+1413	. Quand d'autres appareils rejoindront, le rôle de coordinateur passera de lui-même à l'appareil le plus adapté.
+1414	J'ai le code QR d'un autre essaim
+1415	Code de l'essaim lu
+1416	depuis le code
+1417	Bienvenue dans I am THE SWARM
+1418	Ce programme est à la fois membre de l'essaim (il calcule) et coordinateur (il prend les commandes si besoin). Il choisit son rôle lui-même.
+1419	Nom de cet appareil
+1420	Où enregistrer les fichiers
+1421	Dossiers sur cet appareil.
+1422	Résultats des tâches (p. ex. morceaux d'ACE-Step)
+1423	Téléchargés et enregistrés depuis le chat
+1424	Quelles ressources donner à l'essaim
+1425	(recommandé) – moins de travail avec une batterie faible, une température élevée et quand vous utilisez l'appareil
+1426	Manuel – valeurs fixes
+1427	⚠ Forcer – exactement les valeurs réglées, sans limites
+1428	RAM max. pour l'essaim (%)
+1429	Moteur de modèles de langage
+1430	Partager la RAM pour répartir les grands modèles (rpc-server)
+1431	Serveurs externes (un par ligne : nom = adresse)
+1432	(@wbudowany = moteur fourni avec l'application)
+1433	(intégré à l'application)
+1434	Test de performance et choix du modèle
+1435	Un court test (environ 5 s) : l'essaim sait combien de travail donner à cet appareil, et vous – quel modèle télécharger ici.
+1436	Terminer
+1437	· mémoire
+1438	Automatique (recommandé) – l'essaim choisit lui-même le coordinateur
+1439	Préférer cet appareil comme coordinateur
+1440	Un instant – recherche d'un essaim sur le réseau en cours…
+1441	Il y a un essaim sur le réseau – scannez son code QR ou collez le code d'adhésion
+1442	Configuration…
+1443	Essaim rejoint !
+1444	Essaim créé – cet appareil est le coordinateur
+1445	chat, modèles de langage et multimodaux, répartition des modèles (rpc-server)
+1446	llama.cpp (moteur de modèles de langage)
+1447	Le moteur avec lequel l'essaim fait tourner les modèles .gguf. Les applications pour Android, Windows x64, Linux x64 et macOS l'intègrent – l'installer est utile là où il manque (p. ex. Linux ARM).
+1448	Mode « 🖼 Image » : création et retouche d'images (Stable Diffusion, SDXL, FLUX)
+1449	Génère des images à partir d'une description et retouche des images existantes (img2img). Fonctionne sur le seul processeur ; téléchargez le modèle (.gguf ou .safetensors) dans l'onglet Modèles.
+1450	transcription d'enregistrements, sous-titres (.srt)
+1451	whisper.cpp (voix vers texte)
+1452	Transforme des enregistrements en texte dans de nombreuses langues. Les fichiers prêts n'existent que pour Windows – sous Linux et macOS, installez-le depuis le gestionnaire de paquets ou depuis les sources (Tutoriels).
+1453	Modèle Whisper « small » (plus précis)
+1454	Piper (lecture de texte à voix haute)
+1455	synthèse vocale – fichiers .wav à partir de texte
+1456	Synthèse vocale rapide fonctionnant sans internet, avec des voix dans de nombreuses langues.
+1457	Voix polonaise « Gosia »
+1458	Voix polonaise « Darkman »
+1459	l'outil « Conversion », préparation d'enregistrements pour whisper, vidéos des outils vidéo
+1460	Un convertisseur universel de fichiers audio et vidéo.
+1461	Podman (conteneurs, sans droits d'administrateur)
+1462	services de l'essaim en conteneurs (Jellyfin, Syncthing, Vaultwarden…)
+1463	Fait tourner des services en conteneurs. Fonctionne sans droits d'administrateur (recommandé à la place de Docker). Sous Windows il nécessite WSL2 – après l'installation, lancez « podman machine init » et « podman machine start ».
+1464	services de l'essaim en conteneurs
+1465	Le moteur de conteneurs le plus populaire. Sous Linux le service démarre automatiquement ; si vous demandez l'installation en tant qu'administrateur de l'ordinateur (groupe sudo/wheel), vous obtenez aussi l'accès à Docker sans sudo (après une nouvelle connexion).
+1466	le service « Tunnel Cloudflare » – accès à l'essaim depuis internet
+1467	Publie les services choisis sur internet via Cloudflare, sans redirection de ports sur le routeur.
+1468	Outils Python (ACE-Step, vos propres scripts)
+1469	Le langage dans lequel sont écrits la plupart des outils d'IA (musique, vidéo). Installe aussi venv et pip.
+1470	site web depuis GitHub, téléchargement d'outils depuis les sources
+1471	Téléchargement de code depuis des dépôts (p. ex. outils d'IA pour la musique et la vidéo).
+1472	Android n'autorise pas l'exécution de programmes téléchargés – utilisez cet outil sur un ordinateur de l'essaim.
+1473	Téléchargement manuel : https://github.com/{0}/releases
+1474	ce programme n'est pas dans le catalogue
+1475	L'essaim n'installera pas ce programme de lui-même sur cet appareil. {0}
+1476	Téléchargement impossible : {0} – {1}
+1477	enregistré dans le dossier des modèles : {0}
+1478	winget installe (Windows peut demander l'accord)
+1479	installation terminée, mais le programme {0} est introuvable
+1480	L'installation a échoué : {0} sur {1} – {2}
+1481	Installé : {0} sur {1}
+1482	la version {0} n'a pas de version prête pour {1}. {2}
+1483	la somme de contrôle du fichier ne correspond pas – annulé
+1484	chemin non sûr dans l'archive : {0}
+1485	impossible de commander l'installation : {0}
+1486	le gestionnaire de paquets du système installe {0}
+1487	l'installation prend trop de temps – vérifiez : journalctl -u iamtheswarm-update
+1489	aucun contenu
+1490	outil n° {0} : le nom est vide ou répété
+1491	outil « {0} » : aucune commande
+1492	Déconnexion de l'essaim ({0}, ensuite : {1})
+1493	appareil
+1494	Essaim {0}
+1495	Déconnecté – démarrage comme essaim séparé
+1496	Déconnecté de l'essaim – fermeture de l'application
+1497	Création d'un nouvel essaim séparé « {0} »
+1506	Erreur de configuration : {0}
+1507	l'application de l'essaim
+1508	Impossible d'ouvrir le port {0} : {1}
+1509	Panneau sur cet appareil : http://127.0.0.1:{0}
+1510	Panneau depuis d'autres appareils : http://{0}
+1511	Coordinateur (quand mDNS fonctionne) : http://{0}:{1}
+1512	Démarrage automatique – en attente de l'accord pour rejoindre l'essaim
+1513	Premier démarrage – ouvrez le panneau et suivez l'assistant.
+1514	L'appareil {0} fonctionne dans le cluster « {1} »
+1515	Adresse réseau modifiée : {0} → {1}
+1516	Fermeture de l'application à la demande de {0}
+1517	Redémarrage à la demande de {0}
+1518	Services redémarrés à la demande de {0} ({1})
+1519	Impossible de transmettre le rôle (appareil indisponible ou ne pouvant pas être coordinateur)
+1520	Je ne connais pas l'adresse matérielle (MAC) de cet appareil
+1521	Signal de réveil (Wake-on-LAN) envoyé à {0}
+1522	Essaims fusionnés après une panne réseau (état de {0}) : nouvelles tâches {1}, mises à jour {2}, fichiers {3}, appareils {4}
+1523	, résultats en double supprimés {0}
+1524	, paramètres plus récents acceptés
+1525	il n'y a pas de modèle « {0} » sur cet appareil
+1526	Modèle {0} supprimé ({1})
+1527	indiquez le nom du modèle
+1528	de tous les appareils
+1529	de {0}
+1530	Modèle « {0} » supprimé {1} ({2} libérés) – {3}
+1531	Pas d'autorisation (rôle requis : opérateur)
+1532	les modèles sont déjà en cours de déplacement
+1533	l'appareil calcule des tâches – déplacez les modèles quand il aura terminé
+1534	le modèle « {0} » est en cours de téléchargement – déplacez les modèles quand il sera terminé ou annulé
+1535	{0} existe déjà et n'est pas vide – supprimez-le ou choisissez un autre dossier
+1536	pas assez de place là-bas : à copier {0}, libre {1}
+1537	indiquez le chemin complet du dossier (p. ex. /mnt/disque ou D:\)
+1538	ce dossier est à l'intérieur du dossier de modèles actuel
+1539	impossible de créer {0} : {1}{2}
+1540	impossible d'écrire dans {0} : {1}{2}
+1541	(sous Android : menu de l'application → « Accès aux fichiers » ou le dossier de l'application sur la carte mémoire)
+1542	il n'y avait pas de modèles dans l'ancien dossier – les nouveaux seront enregistrés ici
+1543	Modèles déplacés vers {0}
+1544	{0} : modèles déplacés vers {1}
+1545	Les modèles sont restés en place : {0}
+1546	{0} existe déjà et n'est pas vide (reste d'un déplacement interrompu ou d'une autre installation) – supprimez-le ou choisissez un autre dossier
+1547	annulé à votre demande
+1548	impossible de publier {0} : {1}
+1549	modèles déplacés, mais l'ancienne copie dans {0} n'a pas pu être supprimée – supprimez-la vous-même
+1550	{0} est un lien vers un autre emplacement – un dossier contenant un lien n'est pas déplacé
+1551	{0} a été copié de façon incomplète
+1552	Suppression des restes d'un déplacement de modèles interrompu : {0}
+1553	mémoire du téléphone
+1554	carte mémoire {0} – dossier de l'application (sans autorisations supplémentaires)
+1555	carte mémoire {0} (nécessite l'accès aux fichiers)
+1556	le sélecteur de dossier est déjà ouvert
+1557	le sélecteur de dossier ne s'est pas ouvert : {0}
+1558	le sélecteur de dossier ne fonctionne que sur l'appareil lui-même – saisissez le chemin
+1559	Dossier des modèles de l'essaim
+1560	indiquez le chemin complet du dossier
+1561	les modèles sont déjà dans ce dossier
+1562	chemin incorrect
+1563	La copie du modèle {0} a échoué : {1}
+1564	Modèle {0} copié sur cet appareil
+1565	aucun appareil en marche n'a le modèle et je ne connais pas sa source sur internet
+1566	impossible de copier {0}
+1567	Récupération du modèle {0} sur cet appareil…
+1568	le modèle {0} n'est pas disponible dans l'essaim
+1571	images décrites par {0}
+1572	indiquez les modèles et les messages
+1575	Impossible d'activer le démarrage sans connexion (loginctl enable-linger {0}) : {1}
+1576	Démarrage de l'essaim avec l'ordinateur activé (sans connexion)
+1577	trop de données pour un code QR
+1578	L'appareil {0} est de nouveau disponible
+1579	Appareil {0} déconnecté
+1580	tous les appareils sont occupés ou indisponibles
+1581	pas assez de RAM – utilise le swap (plus lent)
+1582	en attente d'un appareil avec l'outil « {0} », puis d'une alternative
+1583	aucun appareil libre avec l'outil « {0} »
+1584	le programme {0} manque sur les appareils avec cet outil – installez-le dans Outils → Programmes ; la tâche attendra
+1585	aucun appareil avec un outil pour : {0}
+1586	alternative : {0} au lieu de {1}
+1587	cluster de modèle : {0} appareils
+1588	l'appareil principal du cluster est occupé
+1589	en attente d'appareils plus puissants (cluster de modèle : {0}), puis d'un modèle plus petit
+1590	aucun modèle de l'essaim ne comprend les images – téléchargez un modèle multimodal avec son fichier mmproj (Modèles → Modèles multimodaux)
+1591	aucun appareil disponible n'a un modèle qui tient
+1592	en attente du chargement du modèle sur {0} ({1}%)
+1593	modèle réparti sur {0} appareils (déjà en mémoire)
+1594	modèle réparti sur {0} appareils
+1595	{0}pas assez de RAM – le modèle utilise le swap (plus lent)
+1596	en attente d'appareils plus puissants pour « {0} », puis d'un modèle plus petit
+1597	aucun appareil sur lequel « {0} » tient
+1598	modèle plus petit : {0} au lieu de {1}
+1599	modèle de repli : {0} (appareils plus puissants indisponibles)
+1600	aucun appareil disponible n'a un modèle qui tient – en attente
+1601	appareil {0} déconnecté
+1602	aucune progression de {0}
+1603	trop de tentatives : {0}
+1604	La tâche « {0} » est déplacée ({1}), la progression est conservée
+1605	(modèle complet uniquement – en attente jusqu'à ce que ça fonctionne)
+1606	Conseil des coordinateurs : {0}
+1607	modèle chargé
+1608	chargement du modèle
+1609	{0} : {1} (tâche « {2} »)
+1610	Tâche « {0} » – erreur sur {1}, nouvelle tentative : {2}
+1611	nouvelle tentative après une erreur : {0}
+1612	Tâche « {0} » terminée sur {1}
+1613	({0} fichiers)
+1614	Choix automatique du rôle : {0} deviendra le coordinateur (plus adapté)
+1615	aucun appareil disponible n'a le fichier du modèle {0}
+1616	aucun appareil ne partage de mémoire (rpc-server) – activez « Partager la RAM » ou ajoutez des assistants avec le code QR
+1617	pas assez de mémoire : le modèle a besoin d'environ {0}, les appareils ont {1} – ajoutez des appareils ou choisissez un modèle plus petit
+1618	Service {0} redémarré après la mise à jour
+1619	Service {0} arrêté sur cet appareil
+1620	aucun Docker/Podman en marche
+1621	Démarrage du service {0} ({1})
+1622	Le service {0} continue de tourner (repris après redémarrage)
+1623	s'est arrêté
+1624	s'est arrêté : {0}
+1625	Service « {0} » en pause – aucun appareil ne peut le faire tourner
+1626	Service « {0} » déplacé : {1} → {2}
+1627	Service « {0} » → {1}
+1628	Routine « {0} » lancée
+1631	adresse de dépôt GitHub non valide
+1632	Site web déployé depuis GitHub ({0})
+1633	chemin hors du partage
+1634	le partage {0} n'existe pas
+1635	partage en lecture seule
+1636	impossible de supprimer tout le partage
+1637	adresse MAC incorrecte
+1638	Paquet Wake on LAN envoyé à {0} ({1} réseaux)
+1639	TCP {0} : répond en {1} ms
+1640	Aucune réponse
+1641	Erreur : {0}
+1642	plage de 4096 ports max. (1–65535)
+1643	Aucun port ouvert dans la plage
+1644	Le programme {0} n'est pas sur cet appareil
+1645	Réception : {0} Mb/s · envoi : {1} Mb/s ({2} Mo en Wi‑Fi)
+1646	Version disponible
+1647	a rejoint
+1648	demande l'accord
+1649	Le coordinateur est désormais
+1650	Essaims fusionnés
+1651	Reprise d'urgence
+1652	I am THE SWARM – appareil hors de l'essaim
+1653	membre de l'essaim
+1654	modèle : {0}
+1655	Essaim « {0} » · {1} · {2}/{3} appareils
+1656	Tâches : {0} en cours, {1} en file d'attente
+1657	En attente de l'accord pour rejoindre l'essaim « {0} »
+1658	⬆ Version {0} disponible
+1659	📶 Demandes d'adhésion : {0}
+1660	test : pas de réseau
+1661	pas de clé de l'essaim
+1662	I am THE SWARM – essaim {0}
+1663	appareil de l'essaim
+1664	appareil de l'essaim (client)
+1665	pas de certificat d'appareil de l'essaim
+1667	Port chiffré {0} indisponible : {1}
+1668	Tunnel RPC vers {0} : {1}
+1669	Version disponible {0} ({1})
+1670	automatiquement – appareils sans demander
+1671	Mise à jour vers {0} : {1} appareil(s) un par un ({2})
+1672	{0} mis à jour vers {1}
+1673	aucune réponse
+1674	Mise à jour terminée : {0} réussies, {1} échouées
+1675	appareil inconnu
+1676	l'appareil a répondu {0} : {1}
+1677	Mise à jour : commande d'installation envoyée à {0}
+1678	Impossible de vérifier les versions : {0}
+1679	Tous les appareils en marche sont à jour
+1680	Cet appareil est à jour ou indisponible
+1681	Mise à jour vers {0} ({1})
+1682	pas de service de mise à jour (installez manuellement le dernier paquet .deb) : {0}
+1683	l'installation prend trop de temps
+1684	impossible de remplacer le fichier {0} : {1}
+1685	Fichier du cœur mis à jour – redémarrage (modèles et services : {0})
+1686	redémarrés
+1687	pas de hachage SHA-256 ou adresse de fichier étrangère – annulé
+1688	fichier endommagé (hachage SHA-256 incorrect)
+1689	Nouvelle version installée – redémarrage
