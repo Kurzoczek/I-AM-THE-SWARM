@@ -77,6 +77,30 @@ func jobRank(j *Job) int {
 // mergeFrom – dołącza do s wszystko, co ma o, a czego s nie ma (albo ma starsze).
 func (s *State) mergeFrom(o *State) mergeStats {
 	var ms mergeStats
+	if s.RAG == nil {
+		s.RAG = map[string]*RAGEntry{}
+	}
+	if s.RAGDeleted == nil {
+		s.RAGDeleted = map[string]time.Time{}
+	}
+	for id := range s.RAGDeleted {
+		delete(s.RAG, id)
+	}
+	for id, deletedAt := range o.RAGDeleted {
+		if _, exists := s.RAGDeleted[id]; !exists {
+			s.RAGDeleted[id] = deletedAt
+			delete(s.RAG, id)
+		}
+	}
+	for id, entry := range o.RAG {
+		if _, deleted := s.RAGDeleted[id]; deleted {
+			continue
+		}
+		if current := s.RAG[id]; current == nil || entry.Created > current.Created {
+			cp := *entry
+			s.RAG[id] = &cp
+		}
+	}
 	// usunięcia z drugiej strony
 	for id, t := range o.Deleted {
 		if _, ok := s.Deleted[id]; ok {

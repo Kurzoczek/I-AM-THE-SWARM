@@ -1,0 +1,280 @@
+561	Buscar en {0}…
+562	Descripción de cada parte de la aplicación. Los botones «→» llevan al lugar descrito y el contenido se adapta al sistema elegido.
+563	Tutoriales paso a paso para todas las funciones. Los botones de los pasos abren al instante el lugar correcto del panel.
+564	Para empezar
+565	Secciones de ayuda
+566	Un clúster de cálculo formado por tus dispositivos – ordenadores con Windows, Linux y macOS y teléfonos Android – conectados por Wi‑Fi.
+567	Este dispositivo
+568	Canal de actualizaciones
+569	Autor y proyecto
+570	Kurzoczek – página del autor en GitHub
+571	todas las versiones y archivos descargables
+572	Informar de un problema
+573	nueva incidencia (issue)
+574	normas para informar de vulnerabilidades
+575	El enjambre funciona por completo en tu red. Solo usa internet para buscar actualizaciones (GitHub), descargar modelos (Hugging Face) y programas (GitHub, gestores de paquetes).
+576	Versiones de los dispositivos del enjambre
+577	Gracias a los autores:
+578	(icono de bandeja en Linux). Cada uno tiene su propia licencia – los programas que instala el enjambre se descargan de las versiones oficiales de sus autores.
+579	sin conexión con Hugging Face: {0}
+580	Hugging Face denegó el acceso (el modelo requiere aceptar una licencia o un token – Ajustes → Hugging Face)
+581	no encontrado
+582	Descargando de Hugging Face: {0} ({1} archivos) → {2}
+583	autor fuera de la lista de creadores y cuantizadores conocidos
+584	muy popular (más de 100 mil descargas)
+585	popular (más de 10 mil descargas)
+586	más de mil descargas
+587	pocas descargas – pocos lo han revisado
+588	publicado hace poco (menos de un mes)
+589	solo formatos de archivo seguros (GGUF / safetensors)
+590	{0} archivo(s) en formato pickle (.bin/.pt/.ckpt) – pueden ejecutar código al cargarse
+591	sin licencia indicada
+592	el analizador de Hugging Face marcó archivos como peligrosos: {0}
+593	el analizador de Hugging Face aconseja precaución: {0}
+594	archivos revisados por el analizador de Hugging Face – sin objeciones
+595	Con cuidado
+596	nombre de repositorio incorrecto
+597	Sin clave
+598	El dispositivo «{0}» aún no está configurado
+599	Abre el asistente de primer inicio en este dispositivo:
+600	📶 Este dispositivo ha vuelto a la red del enjambre «{0}»
+601	La aplicación se inició automáticamente y espera permiso para unirse. Puedes darlo aquí o en el panel del coordinador (o de otro dispositivo del enjambre).
+602	Unirse al enjambre
+603	Ahora no
+604	Cambiar el comportamiento: Dispositivos → ajustes del dispositivo → «Tras iniciar o conectarse al Wi‑Fi».
+605	Uniéndose…
+606	El dispositivo queda fuera del enjambre
+607	⬆ Hay una nueva versión de la aplicación para {0} dispositivo(s)
+608	Dispositivos → Actualizaciones
+610	({0}) ha vuelto a la red y pide permiso para unirse al enjambre.
+611	🔐 Crea una cuenta de administrador con contraseña – así entrarás al panel desde otros dispositivos con una cuenta y no con la clave del enjambre.
+612	Más tarde
+613	Permiso enviado
+614	Este dispositivo se unirá sin preguntar
+615	Denegado
+616	Eliminado de «permitir siempre»
+617	Inicia sesión en el enjambre «{0}»
+618	Usuario
+619	Contraseña
+620	Tengo la clave del enjambre
+621	Clave del enjambre (funciona como una cuenta de administrador)
+622	Conexión sin cifrar – la contraseña viaja por la red en texto plano.
+623	Cambiar a HTTPS
+624	Error de inicio de sesión
+625	Clave incorrecta
+626	usuario
+627	solo lectura
+628	Escritorio
+629	Chat
+630	Herramientas
+631	Servicios
+632	Dispositivos
+633	Red
+634	Ayuda
+635	⚠ Modo «Forzar»: el enjambre toma exactamente el número de hilos configurado (incluso más que núcleos; 0 – todos los núcleos) y todo el límite de RAM – también la memoria que usan otros programas – y no reduce el trabajo con carga, ahorro de batería ni enfriamiento. El dispositivo puede ralentizarse y, en casos extremos, el sistema operativo puede cerrar procesos a la fuerza (la aplicación del enjambre, el motor de modelos u otros programas). Cuando el sistema cierra a la fuerza un proceso del enjambre, el dispositivo pasa solo a ajustes más ligeros (hilos −1, RAM −1 GB por paso) – hasta los valores del modo automático. Los umbrales de batería y temperatura configurados siguen activos.
+636	Idioma
+637	en cola
+638	error
+639	Sin datos
+640	Sin coordinador – se está eligiendo uno nuevo (normal durante unos segundos)
+641	Clúster en buen estado · coordinador: {0} · {1} dispositivo(s)
+642	Se perdió la conexión con este dispositivo ({0}). Reintentando…
+643	Desplegar todo
+644	Plegar todo
+645	Enjambre
+646	{0} · lo dirige, partes en {1} dispositivo(s)
+647	parte (reparto por memoria)
+648	disponible
+649	desconectado
+650	presta RAM
+651	modo manual
+652	· suavizado en {0} {1} tras el cierre forzado de un proceso
+653	sin prueba
+654	(desactivado para el enjambre)
+655	Modelo
+656	⚡ cargando
+657	Manual
+658	⚠ Forzar
+659	Sin informe del dispositivo
+660	En modo automático el enjambre toma solo la memoria que no usan otros programas. En los modos Manual y Forzar (ajustes del dispositivo) – todo el límite.
+661	(configurado {0}% = {1} – el resto lo ocupan otros programas)
+662	– el dispositivo tiene {0} núcleos
+663	dispositivos disponibles
+664	RAM para el clúster (de {0}{1})
+665	tareas en curso
+666	en cola / esperando
+667	modelos en el enjambre
+668	grupo de potencia (RAM compartida con otros · GFLOPS totales)
+669	· configurado {0}, el resto lo ocupan otros programas
+670	Sin eventos
+671	🕒 Cronología del clúster
+672	💾 Guardar en archivo
+673	{0} eventos (el enjambre guarda los últimos 400; el historial completo de cada dispositivo está en su registro: Dispositivos → Gestionar → 📜 Registro).
+674	🗑 Borrar historial
+675	eventos (el enjambre guarda los últimos 400; el historial completo de cada dispositivo está en su registro: Dispositivos → Gestionar → 📜 Registro).
+676	[ERROR]
+677	¿Borrar el historial de eventos de todo el enjambre? Quedará una entrada sobre el borrado. Los registros de los dispositivos (📜 Registro) no cambian.
+678	Historial de eventos borrado
+679	Latencias entre dispositivos (Wi‑Fi)
+680	Tiempo de respuesta medido por el dispositivo de la fila hacia el de la columna. Verde < 15 ms, amarillo < 60 ms. Los valores altos en teléfonos suelen indicar ahorro de energía del Wi‑Fi.
+681	de \ a
+682	Señal Wi‑Fi
+683	Dispositivo
+684	Señal
+685	Enlace
+686	No se pudo guardar la conversación en el navegador:
+687	Sustituir la parte más antigua de la conversación por un resumen – el original sigue disponible para leer
+688	Escribe un mensaje… (Enter – enviar, Shift+Enter – nueva línea)
+689	Adjuntar archivos
+690	Suelta los archivos para añadirlos al mensaje
+691	Imágenes, archivos de texto y código, audio y vídeo · también puedes pegar desde el portapapeles (Ctrl+V)
+692	Guardar los archivos de las herramientas en
+693	🔧 Herramienta
+694	Borrar
+695	Solo el modelo completo (no bajar a uno más pequeño, esperar a dispositivos más potentes)
+696	Mostrar el progreso del trabajo y el razonamiento del modelo (carga, dispositivos, razonamiento)
+697	Preguntar a varios modelos a la vez y combinar las respuestas
+698	📎 Adjuntar
+699	Enviar
+700	Espera a que termine de enviarse el mensaje actual
+701	Conversación y análisis – modelo de lenguaje
+702	Escritura, edición, traducción, resúmenes
+703	Texto + imágenes (y otros medios) – modelo multimodal
+704	Crear y editar imágenes – descripción en el campo, opcionalmente una imagen adjunta
+705	Crear y editar vídeo – descripción en el campo, opcionalmente una imagen/clip adjunto
+706	Crear y editar música (ACE-Step, YuE2 Studio…) – descripción/letra en el campo
+707	el mejor para conversar
+708	el mejor para código
+709	La misma pregunta irá a cada modelo marcado – el enjambre los repartirá entre dispositivos. Después un modelo combinará las respuestas en la mejor.
+710	Combina las respuestas
+711	Guardar
+712	Cancelar
+713	el mejor modelo de conversación
+714	no combinar – mostrar por separado
+715	– no hay herramienta en el enjambre
+716	ningún dispositivo tiene una herramienta para este modo – añádela en la pestaña
+717	la herramienta «{0}» está añadida, pero falta el programa – instala {1} en
+718	Herramientas → Programas
+719	Describe la imagen que quieres crear o el cambio en la imagen adjunta…
+720	Describe el vídeo que quieres crear…
+721	Describe la pieza (estilo, ambiente) o escribe la letra de la canción…
+722	¿Qué escribo, corrijo o traduzco?
+723	{0}: el tamaño máximo es {1} MB
+724	El tamaño total de los adjuntos puede ser como máximo 128 MB
+725	Adjuntos · imágenes y archivos de texto/código
+726	según los ajustes del clúster
+727	este dispositivo (desde el que lo encargo)
+728	el dispositivo que lo calculó
+729	dispositivo:
+730	auto – el mejor disponible
+731	🧠 el enjambre elige el/los modelo(s) para la tarea
+732	💾 Guardar en un dispositivo…
+733	🗜 Mensajes comprimidos ({0}) – haz clic para leerlos
+734	La conversación va al enjambre: el coordinador elige el dispositivo que mejor puede hacerlo. Si el dispositivo desaparece a mitad, la respuesta se terminará en otro.
+735	y el razonamiento del modelo
+736	(en directo)
+737	Resumen de la parte anterior de la conversación
+738	Tarea de herramienta (eliminada de la lista)
+739	(no disponible)
+740	Abrir el adjunto
+741	Respuestas de cada modelo ({0})
+742	No se pudo enviar {0} (HTTP {1})
+743	ahora no hay ningún dispositivo disponible con una copia del archivo
+745	el modelo devolvió un resumen vacío
+746	Muy pocos mensajes – los últimos {0} siempre se mantienen completos
+747	La parte más antigua de la conversación está comprimida – el original está en «🗜 Mensajes comprimidos»
+748	Compresión interrumpida
+749	La compresión falló:
+750	Analiza los archivos adjuntos.
+751	Un modelo de lenguaje describirá y analizará la imagen, pero no la cambiará. Para cambiar una imagen elige el modo «🖼 Imagen» (hace falta una herramienta: pestaña Herramientas).
+752	combinado por
+753	enviando al enjambre…
+754	comprimiendo la parte más antigua de la conversación…
+755	No se pudo comprimir la conversación:
+756	Los adjuntos de esta conversación superan el límite de 30 MB. Borra la conversación e inténtalo de nuevo.
+757	calcula en:
+758	la conversación no cabe en el contexto – comprimiendo la parte más antigua…
+759	enjambre
+760	· trasladado a mitad, terminado
+761	Envío detenido
+762	Ningún dispositivo tiene herramientas – añádelas en la pestaña Herramientas.
+763	Ejecutar una herramienta en el enjambre
+764	Herramienta
+765	Guardar los resultados en
+766	A {0} le falta el programa de esta herramienta – instala {1}:
+767	. La tarea esperará a que el programa esté instalado.
+768	{0} (modelo – se descargará si el dispositivo no lo tiene)
+769	Enviando el archivo…
+770	Error:
+771	Guardar «{0}» en un dispositivo
+772	El archivo se copiará por Wi‑Fi a la carpeta de resultados (o «Descargas») del dispositivo elegido – según su configuración.
+773	(ya lo tiene)
+774	Copia iniciada
+775	Tareas en el enjambre
+776	+ Nueva tarea de herramienta
+777	Modelo / herramienta
+778	Progreso
+779	Detalles
+780	herramienta
+781	+ RAM de {0} dispositivo(s)
+782	{0} caracteres
+783	{0} archivo(s)
+784	Reintentar
+785	Eliminar
+786	Sin tareas
+787	Finalizado
+788	Cerrar
+789	Error
+790	💭 Razonamiento del modelo
+791	({0} caracteres)
+792	Archivos del enjambre
+793	Resultados de herramientas y archivos subidos desde el navegador. Cada archivo puede tener copias en varios dispositivos – puedes descargarlo de cualquiera mientras alguna copia esté disponible.
+794	Enviando…
+795	Archivo
+796	Copias en
+797	el archivo estaba en el disco pero no en la lista del enjambre (p. ej. tras un corte de luz o un fallo de red)
+798	Sin archivos
+799	¿Quitar el archivo de la lista? (el archivo en el disco del dispositivo se queda)
+800	Dónde están los modelos
+801	● – cargado en memoria, ✓ – archivo en disco (cabe en el límite de RAM), ◐ – el archivo está, pero el modelo no cabe (puede dividirse con otros dispositivos).
+802	Descargar un modelo / archivo a un dispositivo
+803	Dirección del archivo (p. ej. un enlace a un .gguf en Hugging Face)
+804	Descargar en este dispositivo
+805	Cuando un modelo no está disponible (p. ej. el dispositivo que lo tiene está desconectado), el enjambre usa una alternativa. Formato: una línea por modelo:
+806	Modelo predeterminado para «auto»
+807	auto – el más grande que quepa
+808	Descarga iniciada
+809	Todos los modelos del enjambre – también para imágenes, música, vídeo, YuE2 Studio
+810	Archivos y carpetas de la carpeta «Modelos» de cada dispositivo (GGUF, safetensors, ONNX, carpetas de modelos). El enjambre guarda copias en varios dispositivos y descarga solo un modelo que falte – de otro dispositivo o de internet.
+811	Está en
+812	fuente conocida – se puede descargar de internet
+813	Eliminar modelo
+814	Sin modelos
+815	es el modelo de un clúster de modelo – el clúster de modelo se desactivará
+816	es un modelo alternativo – se desactivará
+817	el enjambre guarda copias de este modelo – su eliminación de un dispositivo puede reponerse
+818	Eliminar el modelo «{0}»
+819	Eliminar de todos los dispositivos
+820	¿Eliminar «
+821	» de todos los dispositivos del enjambre? Los archivos se borrarán de los discos.
+822	Parcialmente:
+823	Eliminado (
+824	El enjambre hará
+825	Modelos de lenguaje para conversar y analizar
+826	Crear y editar imágenes
+827	Generación y edición de imágenes
+828	Crear y editar textos
+829	Escritura, traducción y edición
+830	Crear y editar vídeo
+831	Generación y procesamiento de vídeos
+832	Crear y editar música
+833	Generación y edición de piezas musicales
+834	Entienden varios tipos de datos a la vez – texto, imagen, sonido, vídeo, documentos
+835	Sonido + texto → texto
+836	Búsqueda en documentos (imágenes de páginas)
+837	Qwen2.5-Omni 3B (texto, imagen, sonido)
+838	Cabe en un solo dispositivo
+839	Posible tras dividir el modelo entre dispositivos
+840	Demasiado grande para el clúster actual
+841	{0} · Potencia del clúster: {1} dispositivo(s), {2} de RAM en total, {3} como máximo en un dispositivo
+842	Disponibles localmente

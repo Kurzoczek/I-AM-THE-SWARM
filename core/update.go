@@ -36,6 +36,7 @@ import (
 var (
 	appBuild     = ""
 	appBuildTime = ""
+	llamaTag     = "" // wersja wbudowanego llama.cpp (ustawiana przy budowaniu)
 )
 
 const updateRepo = "Kurzoczek/I-AM-THE-SWARM"
@@ -84,6 +85,9 @@ type UpdateStatus struct {
 	State     string  `json:"state,omitempty"`     // downloading | installing | error
 	Progress  float64 `json:"progress,omitempty"`
 	Error     string  `json:"error,omitempty"`
+	// czy system zainstaluje aktualizację bez okna z pytaniem: silent | once (pierwszy raz trzeba potwierdzić) |
+	// permission (Android: brak zgody na instalowanie) | ask (system zawsze pyta) | "" = nie dotyczy (bez pytania)
+	Silent string `json:"silent,omitempty"`
 }
 
 func (s *State) channelRelease() *Release {
@@ -125,8 +129,8 @@ func fetchReleases(ctx context.Context) (beta, stable *Release, err error) {
 	}
 	sort.Slice(raw, func(i, j int) bool { return raw[i].Published.After(raw[j].Published) })
 	for _, r := range raw {
-		if r.Draft {
-			continue
+		if r.Draft || len(r.Assets) == 0 {
+			continue // szkic albo nieudane wydanie bez plików – nie przesłania poprzedniego
 		}
 		rel := &Release{Tag: r.Tag, Name: r.Name, Prerelease: r.Prerelease, Published: r.Published, Assets: map[string]RelAsset{}}
 		for _, a := range r.Assets {
@@ -212,14 +216,25 @@ func (a *App) autoUpdate() {
 	var mode string
 	var run UpdateRun
 	a.cl.View(func(s *State) { mode, run = s.Settings.UpdateAuto, s.UpdateRun })
-	if mode != "install" || run.Active {
+	if run.Active {
 		return
 	}
 	tag, ids := a.outdated()
+	if mode != "install" { // tylko urządzenia z „aktualizuj bez pytania”
+		var silent []string
+		a.cl.View(func(s *State) {
+			for _, id := range ids {
+				if s.Settings.UpdateSilent[id] {
+					silent = append(silent, id)
+				}
+			}
+		})
+		ids = silent
+	}
 	if len(ids) == 0 || run.Tag == tag { // ten sam tag już przerabialiśmy
 		return
 	}
-	a.startUpdateRun(tag, ids, "automatycznie")
+	a.startUpdateRun(tag, ids, map[bool]string{true: "automatycznie", false: "automatycznie – urządzenia bez pytania"}[mode == "install"])
 }
 
 func (a *App) startUpdateRun(tag string, ids []string, by string) {
@@ -233,7 +248,6 @@ func (a *App) startUpdateRun(tag string, ids []string, by string) {
 
 func (a *App) stepUpdateRun() {
 	var run UpdateRun
-	var target RelAsset
 	a.cl.View(func(s *State) { run = s.UpdateRun })
 	if !run.Active {
 		return
@@ -241,9 +255,14 @@ func (a *App) stepUpdateRun() {
 	reports := a.cl.Reports()
 	if run.Current != "" {
 		r := reports[run.Current]
-		_ = target
 		upToDate := r != nil && time.Since(r.ReceivedAt) < 20*time.Second && r.Update.Available == "" && r.Update.State == "" && time.Since(run.Started) > 15*time.Second
-		failed := (r != nil && r.Update.State == "error") || time.Since(run.Started) > 15*time.Minute
+		limit := 15 * time.Minute
+		a.cl.View(func(s *State) {
+			if s.Settings.UpdateRestart != "now" { // urządzenie najpierw kończy zadania
+				limit += time.Duration(maxInt(1, s.Settings.UpdateDrainMin)) * time.Minute
+			}
+		})
+		failed := (r != nil && r.Update.State == "error") || time.Since(run.Started) > limit
 		if !upToDate && !failed {
 			return
 		}
@@ -310,7 +329,12 @@ func (a *App) askNodeUpdate(id string) error {
 	if err != nil {
 		return err
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 400))
+		return fmt.Errorf("urządzenie odpowiedziało %s: %s", resp.Status, strings.TrimSpace(string(b)))
+	}
+	logf("Aktualizacja: polecenie instalacji wysłane do %s", addr)
 	return nil
 }
 
@@ -410,21 +434,67 @@ func coreAssetName() string {
 	return n
 }
 
+// pkgArch – nazwa architektury w paczkach Linuksa.
+func pkgArch(kind string) string {
+	deb := map[string]string{"amd64": "amd64", "arm64": "arm64", "arm": "armhf", "386": "i386", "riscv64": "riscv64"}
+	rpm := map[string]string{"amd64": "x86_64", "arm64": "aarch64", "arm": "armv7hl", "386": "i686", "riscv64": "riscv64"}
+	if kind == "rpm" {
+		return rpm[runtime.GOARCH]
+	}
+	return deb[runtime.GOARCH]
+}
+
+// linuxPkgFormat – czym zainstalowano aplikację: deb albo rpm.
+func linuxPkgFormat() string {
+	if fileExists("/var/lib/dpkg/info/iamtheswarm.list") {
+		return "deb"
+	}
+	if _, err := exec.LookPath("rpm"); err == nil {
+		if exec.Command("rpm", "-q", "iamtheswarm").Run() == nil {
+			return "rpm"
+		}
+	}
+	return "deb"
+}
+
+// linuxPkgAsset – paczka .deb/.rpm wydania dla tego komputera.
+func linuxPkgAsset(assets map[string]RelAsset) (RelAsset, bool) {
+	f := linuxPkgFormat()
+	for n, a := range assets {
+		if f == "deb" && strings.HasPrefix(n, "iamtheswarm_") && strings.HasSuffix(n, "_"+pkgArch("deb")+".deb") {
+			return a, true
+		}
+		if f == "rpm" && strings.HasPrefix(n, "iamtheswarm-") && strings.HasSuffix(n, "."+pkgArch("rpm")+".rpm") {
+			return a, true
+		}
+	}
+	return RelAsset{}, false
+}
+
+// androidAPK – APK dla architektury telefonu (z zapasowym uniwersalnym).
+func androidAPK() []string {
+	abi := map[string]string{"arm64": "arm64", "arm": "armv7", "amd64": "x86_64", "386": "x86"}[runtime.GOARCH]
+	return []string{"IamTheSwarm-android-" + abi + ".apk", "IamTheSwarm-android-universal.apk"}
+}
+
+func windowsZip() string {
+	return "IamTheSwarm-windows-" + map[string]string{"amd64": "x64", "arm64": "arm64", "386": "x86"}[runtime.GOARCH] + ".zip"
+}
+
 func (u *updater) packageAsset(rel *Release) (RelAsset, bool) {
 	switch u.kind {
 	case "android":
-		a, ok := rel.Assets["IamTheSwarm-android-arm64.apk"]
-		return a, ok
-	case "windows":
-		a, ok := rel.Assets["IamTheSwarm-windows-x64.zip"]
-		return a, ok
-	case "deb":
-		for n, a := range rel.Assets {
-			if strings.HasPrefix(n, "iamtheswarm_") && strings.HasSuffix(n, "_"+runtime.GOARCH+".deb") {
+		for _, n := range androidAPK() {
+			if a, ok := rel.Assets[n]; ok {
 				return a, true
 			}
 		}
 		return RelAsset{}, false
+	case "windows":
+		a, ok := rel.Assets[windowsZip()]
+		return a, ok
+	case "deb":
+		return linuxPkgAsset(rel.Assets)
 	}
 	a, ok := rel.Assets[coreAssetName()]
 	return a, ok
@@ -460,7 +530,23 @@ func (u *updater) status(rel *Release) UpdateStatus {
 	if u.newer(rel) {
 		s.Available = rel.Tag
 	}
+	s.Silent = u.silentCaps()
 	return s
+}
+
+// silentCaps – czy instalacja przejdzie bez pytania systemu. Linux (.deb) instaluje usługa systemowa,
+// Windows podmienia pliki w folderze użytkownika, sam plik – bez pytania; Android raportuje to w caps.json.
+func (u *updater) silentCaps() string {
+	if u.kind != "android" {
+		return "silent"
+	}
+	b, err := os.ReadFile(filepath.Join(os.Getenv("SWARM_UPDATE_DIR"), "caps.json"))
+	if err != nil {
+		return "once" // starsza aplikacja albo jeszcze nie zapisała – zakładamy jednorazowe potwierdzenie
+	}
+	var c struct{ Silent string }
+	json.Unmarshal(b, &c)
+	return c.Silent
 }
 
 func (u *updater) set(f func(s *UpdateStatus)) {
@@ -492,6 +578,12 @@ func (u *updater) install(a *App) {
 	logf("Aktualizacja do %s (%s)", rel.Tag, u.kind)
 	u.set(func(s *UpdateStatus) { s.State, s.Error, s.Progress = "downloading", "", 0 })
 
+	drain, drainMin, keepModels, services := a.updateRestartPolicy()
+	defer a.ag.draining.Store(false) // gdy aktualizacja się nie uda – wracamy do pracy
+	if drain && u.kind == "deb" {
+		u.set(func(s *UpdateStatus) { s.State = "draining" })
+		a.drainForUpdate(drainMin, nil)
+	}
 	if u.kind == "deb" {
 		// usługa systemowa (root) sama pobiera paczkę z repozytorium i ją instaluje
 		if err := os.WriteFile("/var/lib/iamtheswarm/update-request", []byte(rel.Tag+"\n"), 0o666); err != nil {
@@ -526,9 +618,13 @@ func (u *updater) install(a *App) {
 	}
 	os.MkdirAll(dir, 0o755)
 	dst := filepath.Join(dir, asset.Name)
-	if err := downloadVerified(asset, dst, func(p float64) { u.set(func(s *UpdateStatus) { s.Progress = p }) }); err != nil {
+	if err := a.downloadUpdate(asset, dst, func(p float64) { u.set(func(s *UpdateStatus) { s.Progress = p }) }); err != nil {
 		fail(err)
 		return
+	}
+	if drain {
+		u.set(func(s *UpdateStatus) { s.State = "draining" })
+		a.drainForUpdate(drainMin, nil)
 	}
 	u.set(func(s *UpdateStatus) { s.State = "installing" })
 	switch u.kind {
@@ -537,7 +633,9 @@ func (u *updater) install(a *App) {
 		os.WriteFile(filepath.Join(dir, "ready.json"), ready, 0o644)
 		logf("Pakiet %s gotowy – aplikacja go zainstaluje", rel.Tag)
 		time.Sleep(500 * time.Millisecond)
-		a.shutdown()
+		// cała aplikacja jest wymieniana (APK / folder Windows) – silnik nie może działać z plików, które znikną
+		a.shutdownAll()
+		markCleanExit()
 		os.Exit(exitUpdate)
 	default: // sam plik wykonywalny
 		exe, err := os.Executable()
@@ -555,10 +653,9 @@ func (u *updater) install(a *App) {
 			fail(fmt.Errorf("nie mogę podmienić pliku %s: %v", exe, err))
 			return
 		}
-		logf("Zaktualizowano plik rdzenia – ponowne uruchomienie")
+		logf("Zaktualizowano plik rdzenia – ponowne uruchomienie (modele i usługi: %s)", map[bool]string{true: "działają dalej", false: "uruchamiane od nowa"}[keepModels])
 		os.WriteFile(skipGateMarker(a.dataDir), []byte("update"), 0o644)
-		a.shutdown()
-		os.Exit(exitRestart)
+		a.restartKeep(exitRestart, keepModels, services)
 	}
 }
 
@@ -593,6 +690,11 @@ func downloadVerified(a RelAsset, dst string, progress func(float64)) error {
 	if resp.StatusCode != 200 {
 		return fmt.Errorf("pobieranie: %s", resp.Status)
 	}
+	return saveVerified(resp.Body, a.Size, want, dst, progress)
+}
+
+// saveVerified – zapis pobieranego pliku z kontrolą SHA-256.
+func saveVerified(body io.Reader, size int64, want, dst string, progress func(float64)) error {
 	f, err := os.Create(dst + ".part")
 	if err != nil {
 		return err
@@ -601,13 +703,13 @@ func downloadVerified(a RelAsset, dst string, progress func(float64)) error {
 	var done int64
 	buf := make([]byte, 256<<10)
 	for {
-		n, rerr := resp.Body.Read(buf)
+		n, rerr := body.Read(buf)
 		if n > 0 {
 			f.Write(buf[:n])
 			h.Write(buf[:n])
 			done += int64(n)
-			if a.Size > 0 && progress != nil {
-				progress(float64(done) / float64(a.Size))
+			if size > 0 && progress != nil {
+				progress(float64(done) / float64(size))
 			}
 		}
 		if rerr == io.EOF {
@@ -627,15 +729,6 @@ func downloadVerified(a RelAsset, dst string, progress func(float64)) error {
 }
 
 // handleLocalUpdate – /api/local/update (urządzenie): stan i „zainstaluj”.
-func (a *App) handleLocalUpdate(w http.ResponseWriter, r *http.Request) {
-	if r.Method == "POST" {
-		go a.ag.upd.install(a)
-	}
-	var rel *Release
-	a.cl.View(func(s *State) { rel = s.channelRelease() })
-	writeJSON(w, 200, a.ag.upd.status(rel))
-}
-
 // watchBinary – Linux: paczka .deb podmieniła plik rdzenia (aktualizacja z usługi albo apt) →
 // uruchamiamy się ponownie z nową wersją (systemd wznawia usługę).
 func (a *App) watchBinary() {
@@ -658,8 +751,8 @@ func (a *App) watchBinary() {
 		time.Sleep(3 * time.Second) // dpkg kończy instalację
 		logf("Zainstalowano nową wersję – ponowne uruchomienie")
 		os.WriteFile(skipGateMarker(a.dataDir), []byte("update"), 0o644)
-		a.shutdown()
-		os.Exit(exitRestart)
+		_, _, keepModels, services := a.updateRestartPolicy()
+		a.restartKeep(exitRestart, keepModels, services)
 	}
 }
 
@@ -703,14 +796,13 @@ func runSystemUpdate() int {
 	}
 	json.NewDecoder(resp.Body).Decode(&rel)
 	resp.Body.Close()
-	var asset RelAsset
+	all := map[string]RelAsset{}
 	for _, x := range rel.Assets {
-		if strings.HasPrefix(x.Name, "iamtheswarm_") && strings.HasSuffix(x.Name, "_"+runtime.GOARCH+".deb") {
-			asset = RelAsset{Name: x.Name, URL: x.URL, Digest: x.Digest, Size: x.Size}
-		}
+		all[x.Name] = RelAsset{Name: x.Name, URL: x.URL, Digest: x.Digest, Size: x.Size}
 	}
-	if asset.URL == "" {
-		status("error w wydaniu " + tag + " nie ma paczki dla " + runtime.GOARCH)
+	asset, ok := linuxPkgAsset(all)
+	if !ok {
+		status("error w wydaniu " + tag + " nie ma paczki " + linuxPkgFormat() + " dla " + runtime.GOARCH)
 		return 1
 	}
 	dst := filepath.Join("/var/lib/iamtheswarm", filepath.Base(asset.Name))
@@ -718,14 +810,18 @@ func runSystemUpdate() int {
 		status("error " + err.Error())
 		return 1
 	}
-	out, err := exec.Command("dpkg", "-i", dst).CombinedOutput()
+	inst := exec.Command("dpkg", "-i", dst)
+	if strings.HasSuffix(dst, ".rpm") {
+		inst = exec.Command("rpm", "-U", "--replacepkgs", "--oldpackage", dst)
+	}
+	out, err := inst.CombinedOutput()
 	os.Remove(dst)
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
 		if len(msg) > 300 {
 			msg = msg[len(msg)-300:]
 		}
-		status("error dpkg: " + msg)
+		status("error instalacja paczki: " + msg)
 		return 1
 	}
 	status("ok " + tag)
@@ -769,4 +865,118 @@ func cmpVersion(tag, curVer, curBuild string) int {
 		}
 	}
 	return 0
+}
+
+// ---------- pliki aktualizacji przez koordynatora (sieć lokalna, bez DNS) ----------
+// Telefon albo komputer pobiera paczkę najpierw od koordynatora (po adresie IP w sieci lokalnej –
+// nie potrzebuje DNS ani dostępu do GitHuba), a dopiero gdy się nie uda – z GitHuba.
+// Skrót SHA-256 pochodzi z opisu wydania GitHub, więc plik jest sprawdzany tak samo.
+
+var mirrorMu sync.Mutex
+
+// handleUpdateAsset – /api/update/asset/<nazwa>: koordynator oddaje plik wydania z pamięci podręcznej
+// (przy pierwszym zapytaniu pobiera go z GitHuba i sprawdza skrót).
+func (a *App) handleUpdateAsset(w http.ResponseWriter, r *http.Request) {
+	name := filepath.Base(strings.TrimPrefix(r.URL.Path, "/api/update/asset/"))
+	var rel *Release
+	a.cl.View(func(s *State) { rel = s.channelRelease() })
+	if rel == nil {
+		httpErr(w, 404, "brak wydania")
+		return
+	}
+	var asset RelAsset
+	for _, x := range rel.Assets {
+		if x.Name == name {
+			asset = x
+		}
+	}
+	if asset.Name == "" {
+		httpErr(w, 404, "brak pliku "+name+" w wydaniu "+rel.Tag)
+		return
+	}
+	dir := filepath.Join(a.dataDir, "update-cache", rel.Tag)
+	dst := filepath.Join(dir, asset.Name)
+	mirrorMu.Lock()
+	if _, err := os.Stat(dst); err != nil {
+		os.RemoveAll(filepath.Join(a.dataDir, "update-cache")) // starsze wydania
+		os.MkdirAll(dir, 0o755)
+		logf("Aktualizacja: pobieram %s dla urządzeń roju", asset.Name)
+		if err := downloadVerified(asset, dst, nil); err != nil {
+			mirrorMu.Unlock()
+			httpErr(w, 502, "koordynator nie pobrał pliku: "+err.Error())
+			return
+		}
+	}
+	mirrorMu.Unlock()
+	logf("Aktualizacja: wysyłam %s do %s", asset.Name, r.RemoteAddr)
+	w.Header().Set("Content-Type", "application/octet-stream")
+	http.ServeFile(w, r, dst)
+}
+
+// downloadUpdate – najpierw od koordynatora (sieć lokalna), potem z GitHuba.
+func (a *App) downloadUpdate(asset RelAsset, dst string, progress func(float64)) error {
+	if addr, self := a.cl.LeaderHTTP(0); addr != "" && !self {
+		err := downloadFromMirror(asset, "http://"+addr+"/api/update/asset/"+asset.Name, a.cfg.Snapshot().ClusterKey, dst, progress)
+		if err == nil {
+			logf("Aktualizacja pobrana od koordynatora (%s)", addr)
+			return nil
+		}
+		logf("Aktualizacja od koordynatora nieudana (%v) – pobieram z GitHuba", err)
+	}
+	return downloadVerified(asset, dst, progress)
+}
+
+func downloadFromMirror(a RelAsset, url, key, dst string, progress func(float64)) error {
+	want := strings.TrimPrefix(a.Digest, "sha256:")
+	if want == "" {
+		return fmt.Errorf("brak skrótu SHA-256")
+	}
+	req, _ := http.NewRequest("GET", url, nil)
+	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("X-Swarm-Node", "1")
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 400))
+		return fmt.Errorf("%s %s", resp.Status, strings.TrimSpace(string(b)))
+	}
+	return saveVerified(resp.Body, a.Size, want, dst, progress)
+}
+
+// watchInstallResult – Android: wynik instalacji zapisany przez aplikację (update/result.json) –
+// brak zgody na instalowanie, potrzebne potwierdzenie na telefonie, inny podpis, błąd instalatora.
+// Trafia do dziennika, zdarzeń i stanu aktualizacji urządzenia (widać go w panelu koordynatora).
+func (a *App) watchInstallResult() {
+	dir := os.Getenv("SWARM_UPDATE_DIR")
+	if dir == "" {
+		return
+	}
+	p := filepath.Join(dir, "result.json")
+	for {
+		if b, err := os.ReadFile(p); err == nil {
+			os.Remove(p)
+			var q struct {
+				Tag, Status, Message string
+				Notifications        *bool
+			}
+			if json.Unmarshal(b, &q) == nil && q.Message != "" {
+				msg := q.Message
+				if q.Notifications != nil && !*q.Notifications && (q.Status == "confirm" || q.Status == "permission") {
+					msg += " (powiadomienia aplikacji są wyłączone – włącz je albo otwórz aplikację na telefonie)"
+				}
+				name := a.cfg.Snapshot().Name
+				logf("Aktualizacja %s: %s", q.Tag, msg)
+				a.event(map[bool]string{true: "warn", false: "err"}[q.Status == "confirm"], name+": aktualizacja "+q.Tag+" – "+msg)
+				state := "error"
+				if q.Status == "confirm" {
+					state = "confirm"
+				}
+				a.ag.upd.set(func(s *UpdateStatus) { s.State, s.Error = state, msg })
+			}
+		}
+		time.Sleep(5 * time.Second)
+	}
 }

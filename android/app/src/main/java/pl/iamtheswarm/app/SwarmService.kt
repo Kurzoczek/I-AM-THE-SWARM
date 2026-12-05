@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
@@ -17,8 +18,11 @@ import android.os.IBinder
 import android.os.PowerManager
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import java.net.URL
+import org.json.JSONObject
 
 /**
  * Usługa pierwszoplanowa: uruchamia rdzeń roju (libswarm.so), pilnuje, by działał
@@ -30,6 +34,7 @@ class SwarmService : Service() {
     companion object {
         const val CHANNEL = "swarm"
         const val NOTIF_ID = 7700
+        const val EVENTS = "events"
         const val ACTION_STOP = "pl.iamtheswarm.app.STOP"
         const val ACTION_JOIN = "pl.iamtheswarm.app.JOIN" // „Dołącz” w powiadomieniu
         const val PORT = 7700
@@ -95,7 +100,7 @@ class SwarmService : Service() {
         // rój startuje (ręcznie, „Dołącz” albo zgoda koordynatora) – koniec pytania o zgodę
         WakeJobService.stopWake(this)
         AutoJoin.cancelNotification(this)
-        val n = buildNotification("Rój działa · panel: http://${lanIp()}:$PORT")
+        val n = buildNotification(getString(R.string.swarm_running, lanIp(), PORT))
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -116,7 +121,7 @@ class SwarmService : Service() {
         super.onDestroy()
     }
 
-    private fun buildNotification(text: String): Notification {
+    private fun buildNotification(text: String, title: String = "I am THE SWARM", details: String = ""): Notification {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -127,11 +132,13 @@ class SwarmService : Service() {
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notif)
-            .setContentTitle("I am THE SWARM")
+            .setContentTitle(title)
             .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(details.ifEmpty { text }))
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, "Zatrzymaj", stop).build())
+            .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, getString(R.string.stop), stop).build())
             .build()
     }
 
@@ -191,7 +198,19 @@ class SwarmService : Service() {
                     env["SWARM_STATUS_FILE"] = File(filesDir, "status.json").absolutePath
                     env["SWARM_DEFAULT_BASE"] = defaultBase(this)
                     env["SWARM_SHELL"] = "android"
+                    env["SWARM_LANG"] = resources.configuration.locales[0]?.language
+                        ?.lowercase()
+                        ?.replace(Regex("^(ua)$"), "uk")
+                        ?.let { if (it in listOf("pl", "en", "zh", "hi", "es", "fr", "uk")) it else "en" }
+                        ?: "en"
                     env["SWARM_UPDATE_DIR"] = Updater.updateDir(this).apply { mkdirs() }.absolutePath
+                    // serwery DNS sieci – rdzeń (Go) na Androidzie nie ma /etc/resolv.conf
+                    try {
+                        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                        val dns = cm.getLinkProperties(cm.activeNetwork)?.dnsServers?.mapNotNull { it.hostAddress }?.joinToString(",")
+                        if (!dns.isNullOrEmpty()) env["SWARM_DNS"] = dns
+                    } catch (_: Exception) {
+                    }
                     if (llama.exists()) env["SWARM_LLAMA_SERVER"] = llama.absolutePath
                     if (rpc.exists()) env["SWARM_RPC_SERVER"] = rpc.absolutePath
                     val p = pb.start()
@@ -237,7 +256,92 @@ class SwarmService : Service() {
         } catch (_: Exception) {}
     }
 
+    // ---------- stan roju w pasku powiadomień ----------
+
+    private var statusSince = ""
+    private var eventNotifId = 7800
+
+    /** Stan z rdzenia: stałe powiadomienie pokazuje rój, zadania i obciążenie; ważne zdarzenia – osobno. */
+    private fun pollStatus() {
+        try {
+            val q = if (statusSince.isNotEmpty()) "?since=" + Uri.encode(statusSince) else ""
+            val c = URL("http://127.0.0.1:$PORT/api/local/status$q").openConnection() as HttpURLConnection
+            c.connectTimeout = 2000; c.readTimeout = 3000
+            val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+            c.disconnect()
+            val first = statusSince.isEmpty()
+            statusSince = j.optString("now", statusSince)
+            val line = j.optString("line", "I am THE SWARM")
+            val jobs = j.optString("jobs", "")
+            val tip = j.optString("tooltip", line).removePrefix("I am THE SWARM\n")
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.notify(NOTIF_ID, buildNotification(jobs.ifEmpty { line }, line, tip))
+            j.optJSONObject("askUpdate")?.let { askUpdate(nm, it.optString("tag")) }
+            if (j.optBoolean("askInstallPermission")) askInstallPermission()
+            val evs = j.optJSONArray("events") ?: return
+            if (first) return
+            nm.createNotificationChannel(NotificationChannel(EVENTS, "Zdarzenia roju", NotificationManager.IMPORTANCE_DEFAULT))
+            val open = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            for (i in maxOf(0, evs.length() - 3) until evs.length()) {
+                val e = evs.getJSONObject(i)
+                val n = Notification.Builder(this, EVENTS)
+                    .setSmallIcon(R.drawable.ic_notif)
+                    .setContentTitle(e.optString("title", "I am THE SWARM"))
+                    .setContentText(e.optString("text"))
+                    .setStyle(Notification.BigTextStyle().bigText(e.optString("text")))
+                    .setContentIntent(open)
+                    .setAutoCancel(true)
+                    .build()
+                eventNotifId = if (eventNotifId >= 7899) 7800 else eventNotifId + 1
+                try { nm.notify(eventNotifId, n) } catch (_: SecurityException) {}
+            }
+        } catch (_: Exception) {}
+    }
+
+    private var askedPermission = 0L
+
+    /** Koordynator włączył „aktualizuj bez pytania”, a telefon nie ma jeszcze zgody na instalowanie –
+     *  jednorazowa prośba (powiadomienie najwyżej raz na 12 h, aż użytkownik ją da). */
+    private fun askInstallPermission() {
+        if (packageManager.canRequestPackageInstalls() || System.currentTimeMillis() - askedPermission < 12 * 3600_000L) return
+        askedPermission = System.currentTimeMillis()
+        val i = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        Updater.notify(this, "Zgoda na aktualizacje bez pytania",
+            "Koordynator roju chce aktualizować ten telefon bez pytania. Dotknij i włącz „Zezwalaj z tego źródła” – to jednorazowa zgoda (cofniesz ją w tym samym miejscu).",
+            PendingIntent.getActivity(this, 34, i, PendingIntent.FLAG_IMMUTABLE))
+    }
+
+    private var askedTag = ""
+
+    /** „Zapytaj o instalację”: powiadomienie z przyciskami (raz na wersję, dopóki działa usługa). */
+    private fun askUpdate(nm: NotificationManager, tag: String) {
+        if (tag.isEmpty() || tag == askedTag) return
+        askedTag = tag
+        nm.createNotificationChannel(NotificationChannel(EVENTS, "Zdarzenia roju", NotificationManager.IMPORTANCE_DEFAULT))
+        fun action(answer: String, label: String, code: Int): Notification.Action {
+            val i = Intent(this, UpdateAskReceiver::class.java).setAction(UpdateAskReceiver.ACTION).putExtra(UpdateAskReceiver.EXTRA, answer)
+            val pi = PendingIntent.getBroadcast(this, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            return Notification.Action.Builder(null, label, pi).build()
+        }
+        val text = "Zainstalować aktualizację na tym telefonie? Bieżące zadania zostaną najpierw dokończone."
+        val n = Notification.Builder(this, EVENTS)
+            .setSmallIcon(R.drawable.ic_notif)
+            .setContentTitle("Nowa wersja $tag")
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(PendingIntent.getActivity(this, 3, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .addAction(action("install", "Zainstaluj", 31))
+            .addAction(action("later", "Później", 32))
+            .addAction(action("skip", "Pomiń wersję", 33))
+            .setAutoCancel(true)
+            .build()
+        try { nm.notify(UpdateAskReceiver.NOTIF_ID, n) } catch (_: SecurityException) {}
+    }
+
     // ---------- stan urządzenia dla rdzenia ----------
+
+    private var capsTick = 0
 
     private fun startStatusWriter() {
         statusWriter = Thread({
@@ -263,6 +367,8 @@ class SwarmService : Service() {
                     tmp.writeText(json)
                     tmp.renameTo(out)
                 } catch (_: Exception) {}
+                pollStatus()
+                if (++capsTick % 12 == 1) Updater.writeCaps(this) // co minutę: czy aktualizacja przejdzie bez pytania
                 try { Thread.sleep(5000) } catch (_: InterruptedException) { break }
             }
         }, "swarm-status")

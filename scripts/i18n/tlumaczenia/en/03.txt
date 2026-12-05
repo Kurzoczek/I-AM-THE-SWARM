@@ -1,0 +1,120 @@
+360	on each device; what to do with files the swarm does not know about.
+361	– password login from other devices. Roles:
+362	(view only),
+363	(devices, services, tools),
+364	(everything, including installing programs and keys).
+365	Where models are stored
+366	– the models folder of each device, free disk space and how much the downloaded models take.
+367	Move to another folder
+368	opens a folder picker (on the computer itself) or shows other disks and memory cards with a path field; then you see how much has to be copied and how much space there is, and
+369	starts with progress and the button
+370	. Nothing is copied to the same disk; to another one – the copy is verified file by file and only then the app switches to it, and the old one disappears. An interrupted move leaves the models where they were.
+371	Back to the app folder
+372	restores the default folder. During the move the engine is stopped and the device takes no jobs; the move will not start while a model is downloading.
+373	– encryption of communication between devices (TLS with the swarm's certificates), encryption of model splitting, the panel without login on the device itself. You can install the swarm certificate in the browser so HTTPS does not warn.
+374	– the swarm's main secret. Changing it disconnects devices that do not know it.
+375	– your own panel background (saved only in this browser).
+376	🔔 Icon, notifications and autostart
+377	Tray icon next to the clock: hovering shows the swarm state, jobs and load; balloons inform about important events.
+378	Icon menu: open the panel, update this device / the whole swarm, disconnect from the swarm, quit.
+379	Autostart: a Task Scheduler task started after login and after connecting to the network (asking for consent, if set so).
+380	The tray icon (KDE, GNOME with the AppIndicator extension, XFCE…) requires the package
+381	; hovering shows the swarm state.
+382	Menu of the “I am THE SWARM” shortcut in the applications menu: update this device, update the whole swarm, disconnect from the swarm.
+383	User service:
+384	A permanent notification shows the swarm state, current jobs and load; expand it to see more.
+385	Separate notifications about important events (“Swarm events” channel).
+386	After connecting to a Wi‑Fi network with the swarm, the app can ask for consent to start (a notification with buttons) or start by itself – set it in Devices → Resources and behaviour.
+387	Turn off battery optimisation for the app, otherwise Android may put it to sleep.
+388	The panel opens in the browser; the app adds itself to the items opened at login.
+389	Consent notifications for starting are shown in a system window.
+390	🩺 Troubleshooting
+391	A new device does not see the swarm
+392	“llama-server not found”
+393	“This model does not understand images”
+394	The model has no file
+395	(image projector). Download a model from the Multimodal models category together with the mmproj file or choose “🧠 swarm picks the model(s)” in the chat.
+396	An “unavailable” attachment in an old conversation
+397	The file was deleted from the swarm or the conversation comes from a previous swarm. The conversation keeps working – the missing file is skipped. The “Clear” button starts over.
+398	Android: “the app may be harmful”
+399	Play Protect warning for apps from outside the Play Store with an unknown signature and permissions (installing updates, background work, file access). Choose
+400	Versions up to 0.7.0 on Android could not find internet addresses (no DNS settings for the core). Since 0.7.1 the app passes the network's DNS servers to the core. Install 0.7.1 manually once (the APK file from the QR code in “Add device” or from the releases page) – later updates will go from the panel.
+401	Android: the update does not install over the old version
+402	Versions signed with a different key require uninstalling the app once. Later updates install normally.
+403	. The app does not have a paid publisher certificate.
+404	Linux: the old version runs after installation
+405	The installer closes old processes and restarts the service. If anything remained:
+406	Program installation failed
+407	Both devices on the same network (not a guest network, no Wi‑Fi client isolation in the router).
+408	Firewall: allow the app on a private network (ports in the Network section).
+409	Enter the address manually: the join code contains the coordinator's addresses.
+410	The apps for Android, Windows x64/ARM64, Linux x64 and macOS have a built-in engine – update the app.
+411	On other architectures install llama.cpp in
+412	or point to the path in the device settings.
+413	Download error from GitHub – check the device's internet; GitHub limits the number of requests (try again in an hour).
+414	“there is no ready-made version for …” – there are no ready-made files for this architecture; use the manual command given next to the program.
+415	Linux without the app package (.deb/.rpm) has no system service – install the program with the command shown in the panel.
+416	First swarm: computer + phone
+417	Install the app on the computer (Help → Getting started) and go through the wizard – it creates a new swarm, and the computer becomes the coordinator.
+418	On the computer open
+419	and click
+420	or here
+421	In the window choose the phone's system (Android – phone) and scan
+422	with the phone's camera – the right APK will download.
+423	Install the APK, start the app and in the wizard press
+424	After a few seconds the phone appears on the
+425	. Done – both devices compute together.
+426	Downloading the first language model
+427	, in the format filter choose
+428	Click a model, check the
+429	trust rating
+430	, downloads and opinions.
+431	Choose one file – a quantisation
+432	– with a size up to ~70% of the device's free RAM (e.g. a 7–8B model ≈ 4.5–5 GB for a computer with 8 GB).
+433	Choose a device and click
+434	. You will see the progress in the downloads list; the model appears in the chat automatically.
+435	Want the model on several devices? In the table
+436	set the number of copies.
+437	A model from a chosen vendor (Google, Meta, OpenAI…)
+438	and choose the company.
+439	Next to the model you will see trust, downloads and
+440	– hover over it for details.
+441	The vendors' originals are usually in a format for graphics cards. Click
+442	to find a version that works in the swarm, and download one file (Q4_K_M).
+443	Meta and Google models require accepting the licence on the model page and
+444	(button in the Hugging Face search).
+445	Models for YuE2 Studio, HOT-Step and other music apps
+446	Choose the app (ACE-Step, acestep.cpp, audio.cpp, HOT-Step, MiniMax Music 3, YuE, HeartMuLa) and read the description – hardware requirements and licence.
+447	Download the whole repository
+448	to the computer where the app runs.
+449	In the app (e.g. YuE2 Studio) point to the folder Models/&lt;author&gt;__&lt;name&gt; or turn it into a swarm tool (
+450	A model that understands images
+451	open the category
+452	Choose a GGUF model with the file
+453	files: the model (e.g. Q4_K_M) and mmproj (e.g. f16) – preferably with the option of downloading selected files into one folder.
+454	attach an image (📎 or Ctrl+V) and ask a question. The “auto” model switches to a multimodal model by itself.
+455	To edit an image use the mode
+456	(the “Images from a description” tutorial).
+457	Images from a description and photo editing (stable-diffusion.cpp)
+458	, in the section
+459	choose a computer and click
+460	Download a model: in
+461	and download one .gguf or .safetensors file (SD 1.5 Q8 ≈ 1.7 GB – good for a start).
+462	choose the same device and the template
+463	; in the parameter
+464	set the default model and save.
+465	and describe the image (preferably in English, e.g.
+466	Editing: in 🖼 Image mode attach a photo and describe the change – the tool will use it as a starting point (edit strength 0.6).
+467	The result appears in the chat and in
+468	Turning a recording into text (whisper.cpp)
+469	(Windows: download from GitHub; Linux:
+470	, if the distribution has it, or compile from source; macOS: Homebrew).
+471	with the “base” model (fast) or “small” (more accurate).
+472	Add a tool from the template
+473	→ choose the recording file, the language
+474	Result: a .txt file and .srt subtitles in
+475	Reading text aloud (Piper)
+476	and download a voice for your language.
+477	Start it, paste the text and choose a voice – the file mowa.wav appears in Files. From the API:
+478	Music is generated by large Python models that are installed manually on a powerful computer (preferably with a graphics card).
+479	Install ACE-Step following its instructions (the ACE-Step repository on GitHub) and prepare a generating script that takes the description, lyrics, length and output folder.

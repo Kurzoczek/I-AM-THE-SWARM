@@ -8,16 +8,18 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -27,39 +29,49 @@ type ToolInfo struct {
 	Params   []ToolParam `json:"params"`
 	MinRAMMB int         `json:"minRamMb"`
 	Purpose  string      `json:"purpose"`
+	Missing  string      `json:"missing,omitempty"` // brak programu na urządzeniu (nazwa programu)
 }
 
 type Report struct {
-	ID          string               `json:"id"`
-	Name        string               `json:"name"`
-	HTTP        string               `json:"http"`
-	MAC         string               `json:"mac,omitempty"`
-	Update      UpdateStatus         `json:"update"`
-	AppVersion  string               `json:"appVersion"`
-	Metrics     Metrics              `json:"metrics"`
-	Accepting   bool                 `json:"accepting"`
-	Reason      string               `json:"reason"`
-	Threads     int                  `json:"threads"`
-	RAMBudget   uint64               `json:"ramBudget"`
-	Slots       int                  `json:"slots"`
-	Running     []string             `json:"running"`
-	Models      []ModelInfo          `json:"models"`
-	LoadedModel string               `json:"loadedModel"`
-	Tools       []ToolInfo           `json:"tools"`
-	RPC         string               `json:"rpc,omitempty"`
-	RPCMemMB    int                  `json:"rpcMemMb,omitempty"`
-	Bench       *BenchResult         `json:"bench,omitempty"`
-	RTT         map[string]float64   `json:"rtt"`
-	Limits      Limits               `json:"limits"`
-	Dirs        Dirs                 `json:"dirs"`
-	Downloads   []*DownloadInfo      `json:"downloads,omitempty"`
-	Suitability float64              `json:"suitability"`
-	Caps        []string             `json:"caps"`
-	NativeOK    []string             `json:"nativeOk"`
-	Services    map[string]SvcStatus `json:"services"`
-	Web         WebStatus            `json:"web"`
-	ModelFiles  []ModelFile          `json:"modelFiles"`
-	ReceivedAt  time.Time            `json:"receivedAt"`
+	ID           string               `json:"id"`
+	Name         string               `json:"name"`
+	HTTP         string               `json:"http"`
+	MAC          string               `json:"mac,omitempty"`
+	Update       UpdateStatus         `json:"update"`
+	AppVersion   string               `json:"appVersion"`
+	Metrics      Metrics              `json:"metrics"`
+	Accepting    bool                 `json:"accepting"`
+	Reason       string               `json:"reason"`
+	Threads      int                  `json:"threads"`
+	RAMBudget    uint64               `json:"ramBudget"`
+	RAMLimit     uint64               `json:"ramLimit,omitempty"`
+	RAMNote      string               `json:"ramNote,omitempty"`
+	SwapBudget   uint64               `json:"swapBudget,omitempty"` // swap, z którego rój skorzysta, gdy zabraknie RAM
+	ForceStep    int                  `json:"forceStep,omitempty"`  // tryb Wymuś: o ile kroków złagodzony
+	RPCSplit     []float64            `json:"rpcSplit,omitempty"`   // udziały urządzeń z RPCUse w wczytanym modelu
+	Slots        int                  `json:"slots"`
+	Running      []string             `json:"running"`
+	Models       []ModelInfo          `json:"models"`
+	LoadedModel  string               `json:"loadedModel"`
+	Tools        []ToolInfo           `json:"tools"`
+	RPC          string               `json:"rpc,omitempty"`
+	RPCMemMB     int                  `json:"rpcMemMb,omitempty"`
+	RPCUse       []string             `json:"rpcUse,omitempty"`       // rpc-servery innych urządzeń z częścią wczytanego tu modelu
+	LoadingModel string               `json:"loadingModel,omitempty"` // model właśnie wczytywany do pamięci
+	LoadingPct   int                  `json:"loadingPct,omitempty"`
+	LoadingSec   int                  `json:"loadingSec,omitempty"`
+	Bench        *BenchResult         `json:"bench,omitempty"`
+	RTT          map[string]float64   `json:"rtt"`
+	Limits       Limits               `json:"limits"`
+	Dirs         Dirs                 `json:"dirs"`
+	Downloads    []*DownloadInfo      `json:"downloads,omitempty"`
+	Suitability  float64              `json:"suitability"`
+	Caps         []string             `json:"caps"`
+	NativeOK     []string             `json:"nativeOk"`
+	Services     map[string]SvcStatus `json:"services"`
+	Web          WebStatus            `json:"web"`
+	ModelFiles   []ModelFile          `json:"modelFiles"`
+	ReceivedAt   time.Time            `json:"receivedAt"`
 }
 
 type Agent struct {
@@ -72,12 +84,16 @@ type Agent struct {
 	web  *WebHost
 	self NodeInfo
 
+	draining atomic.Bool // przed aktualizacją: nie przyjmuje nowych zadań
+
 	mu             sync.Mutex
 	active         map[string]context.CancelFunc
 	threads        int
 	accepting      bool
 	reason         string
 	ramBudget      uint64
+	ramLimit       uint64 // ustawiony limit (procent RAM) – budżet bywa mniejszy w trybie automatycznym
+	ramNote        string
 	lastM          Metrics
 	rtt            map[string]float64
 	pulling        map[string]bool
@@ -90,6 +106,11 @@ func newAgent(cfg *Config, cl *Cluster, self NodeInfo) *Agent {
 		active: map[string]context.CancelFunc{}, rtt: map[string]float64{}, pulling: map[string]bool{}, accepting: true}
 	a.dl = newDownloader(cfg, a.be)
 	a.svc = newServiceRunner(a)
+	a.dl.hfToken = func() string {
+		var t string
+		a.cl.View(func(s *State) { t = s.Settings.HFToken })
+		return t
+	}
 	a.dl.onModel = func(name, u string) {
 		a.cl.forwardJSON("/internal/model-source", map[string]string{"name": name, "url": u}, nil)
 	}
@@ -151,8 +172,18 @@ func (a *Agent) adapt() {
 	if isAndroid() {
 		threads = maxInt(1, cores/2) // zwykle połowa to szybkie rdzenie
 	}
-	if L.Mode == "manual" && L.MaxThreads > 0 {
+	fixed := L.Mode == "manual" || L.Mode == "force" // stałe wartości, bez dopasowywania do baterii i obciążenia
+	if L.MaxThreads > 0 {                            // ustawione w panelu – w trybie automatycznym i ręcznym, najwyżej tyle, ile rdzeni
 		threads = minInt(L.MaxThreads, cores)
+	}
+	autoThreads := threads
+	step := forceStep(L)
+	if L.Mode == "force" { // Wymuś: dokładnie ustawiona liczba (także więcej niż rdzeni), 0 – wszystkie rdzenie
+		want := cores
+		if L.MaxThreads > 0 {
+			want = L.MaxThreads
+		}
+		threads = maxInt(autoThreads, want-step) // po siłowym zamknięciu procesu – o krok lżej
 	}
 	threads = maxInt(1, threads)
 	pct := L.MaxRAMPercent
@@ -162,13 +193,32 @@ func (a *Agent) adapt() {
 	budget := m.RAMTotal * uint64(pct) / 100
 	// nie zabieraj więcej niż realnie wolne (+ to, co już trzyma nasz model)
 	held := uint64(0)
-	if lm := a.be.Loaded(); lm != "" {
+	if lm := a.be.Current(); lm != "" { // wczytany albo właśnie wczytywany – jego pamięć to nie „inne programy”
 		if mi, ok := a.be.find(lm); ok {
 			held = uint64(mi.Size)
 		}
 	}
-	if avail := m.RAMAvail + held; L.Mode != "manual" && avail < budget {
-		budget = avail
+	limit := budget
+	ramNote := ""
+	autoBudget := budget
+	if avail := m.RAMAvail + held; avail < budget {
+		autoBudget = avail
+	}
+	if !fixed && autoBudget < budget {
+		budget = autoBudget // tryb automatyczny: nie więcej, niż jest teraz wolne (resztę zajmują inne programy)
+		ramNote = "ograniczone wolną pamięcią"
+	}
+	if L.Mode == "force" && step > 0 {
+		cut := uint64(step) << 30
+		if budget > autoBudget+cut {
+			budget -= cut
+		} else {
+			budget = autoBudget
+		}
+		ramNote = fmt.Sprintf("tryb Wymuś złagodzony po siłowym zamknięciu procesu (krok %d)", step)
+		forceAtFloor = budget <= autoBudget && threads <= autoThreads
+	} else {
+		forceAtFloor = false
 	}
 	accepting, reason := true, ""
 	onBattery := m.Battery >= 0 && !m.Charging
@@ -183,8 +233,12 @@ func (a *Agent) adapt() {
 		accepting, reason = false, "system zgłasza przegrzanie"
 	case cfg.Paused:
 		accepting, reason = false, "praca wstrzymana zdalnie"
+	case a.draining.Load():
+		accepting, reason = false, "aktualizacja – kończy bieżące zadania"
+	case modelsMoving.Load():
+		accepting, reason = false, "przenosi modele do nowego folderu"
 	}
-	if L.Mode != "manual" && accepting {
+	if !fixed && accepting {
 		if onBattery && m.Battery < L.MinBattery+20 {
 			threads, reason = maxInt(1, threads/2), "oszczędzanie baterii"
 		}
@@ -194,7 +248,8 @@ func (a *Agent) adapt() {
 		a.mu.Lock()
 		busy := len(a.active) > 0
 		a.mu.Unlock()
-		if !busy && m.CPUPercent > 85 {
+		// obciążenie od własnego silnika albo rpc-servera liczącego dla innych urządzeń to nie „inne programy”
+		if !busy && m.CPUPercent > 85 && !a.rpcNeeded(cfg) && !a.be.UsedWithin(time.Minute) {
 			threads, reason = maxInt(1, threads/2), "urządzenie zajęte przez inne programy"
 		}
 	}
@@ -204,11 +259,63 @@ func (a *Agent) adapt() {
 		threads = a.threads
 	}
 	a.threads, a.accepting, a.reason, a.ramBudget, a.lastM = threads, accepting, reason, budget, m
+	a.ramLimit, a.ramNote = limit, ramNote
 	busy := len(a.active) > 0
 	a.mu.Unlock()
 	a.be.IdleCheck(busy)
+	a.be.SetRAMBudget(budget)
+	if !busy {
+		a.releaseRPCPeers()
+	}
 	a.be.rpcThreads = threads
-	a.be.EnsureRPC(accepting && cfg.SetupDone)
+	// rpc-server zatrzymany w chwili, gdy inne urządzenie trzyma w nim część modelu, wywraca tamten
+	// silnik (llama-server: ggml_backend_rpc_buffer_set_tensor) – zostaje, dopóki model go używa
+	a.be.EnsureRPC(cfg.SetupDone && (accepting || a.rpcNeeded(cfg)))
+}
+
+// swapBudget – wolny swap (z zapasem 20%), gdy urządzenie pozwala z niego korzystać.
+func swapBudget(L Limits, m Metrics) uint64 {
+	if L.NoSwap {
+		return 0
+	}
+	return m.SwapFree / 5 * 4
+}
+
+func (a *Agent) rpcEndpoint(cfg Config) string {
+	return fmt.Sprintf("%s:%d", strings.Split(selfHTTP(), ":")[0], cfg.Llama.RPCPort)
+}
+
+// rpcNeeded – czy któreś urządzenie ma wczytany model z częścią w rpc-serverze tego urządzenia.
+func (a *Agent) rpcNeeded(cfg Config) bool {
+	me := a.rpcEndpoint(cfg)
+	if containsStr(a.be.RPCInUse(), me) { // model prowadzony przez to urządzenie trzyma część we własnym rpc-serverze
+		return true
+	}
+	for id, r := range a.cl.Reports() {
+		if id != a.self.ID && time.Since(r.ReceivedAt) < 30*time.Second && containsStr(r.RPCUse, me) {
+			return true
+		}
+	}
+	return false
+}
+
+// releaseRPCPeers – bezczynny model podzielony między urządzenia jest zwalniany, gdy któreś z nich
+// przestało udostępniać pamięć (bateria, temperatura, wstrzymanie) – wtedy może zatrzymać rpc-server.
+func (a *Agent) releaseRPCPeers() {
+	use := a.be.RPCInUse()
+	if len(use) == 0 {
+		return
+	}
+	for id, r := range a.cl.Reports() {
+		if id == a.self.ID || r.Accepting || time.Since(r.ReceivedAt) > 30*time.Second {
+			continue
+		}
+		if r.RPC != "" && containsStr(use, r.RPC) {
+			logf("Zwalniam model %s – urządzenie %s przestało udostępniać pamięć (%s)", a.be.Loaded(), r.Name, r.Reason)
+			a.be.Stop()
+			return
+		}
+	}
 }
 
 // suitability – jak dobrze urządzenie nadaje się na koordynatora / do pracy (0..1).
@@ -259,7 +366,8 @@ func (a *Agent) buildReport() *Report {
 	cfg := a.cfg.Snapshot()
 	a.mu.Lock()
 	r := &Report{ID: a.self.ID, Name: cfg.Name, HTTP: selfHTTP(), MAC: localMAC(), AppVersion: appVersion, Metrics: a.lastM,
-		Accepting: a.accepting, Reason: a.reason, Threads: a.threads, RAMBudget: a.ramBudget,
+		Accepting: a.accepting, Reason: a.reason, Threads: a.threads, RAMBudget: a.ramBudget, RAMLimit: a.ramLimit, RAMNote: a.ramNote,
+		ForceStep: forceStep(cfg.Limits), SwapBudget: swapBudget(cfg.Limits, a.lastM),
 		Slots: maxInt(1, cfg.Limits.Slots), RTT: map[string]float64{}, Limits: cfg.Limits, Dirs: cfg.Dirs, Bench: cfg.Bench}
 	for id := range a.active {
 		r.Running = append(r.Running, id)
@@ -270,12 +378,19 @@ func (a *Agent) buildReport() *Report {
 	a.mu.Unlock()
 	r.Models = a.be.Models()
 	r.LoadedModel = a.be.Loaded()
-	for _, t := range cfg.Tools {
-		r.Tools = append(r.Tools, ToolInfo{Name: t.Name, Title: t.Title, Params: t.Params, MinRAMMB: t.MinRAMMB, Purpose: t.Purpose})
+	if lm, frac, took := a.be.Loading(); lm != "" {
+		r.LoadingModel, r.LoadingPct, r.LoadingSec = lm, int(frac*100), int(took.Seconds())
 	}
+	for _, t := range cfg.Tools {
+		ti := ToolInfo{Name: t.Name, Title: t.Title, Params: t.Params, MinRAMMB: t.MinRAMMB, Purpose: t.Purpose}
+		if _, ok := toolCommand(t); !ok {
+			ti.Missing = missingName(t)
+		}
+		r.Tools = append(r.Tools, ti)
+	}
+	r.RPCUse, r.RPCSplit = a.be.RPCInUse(), a.be.RPCShares()
 	if a.be.RPCRunning() {
-		host := strings.Split(selfHTTP(), ":")[0]
-		r.RPC = fmt.Sprintf("%s:%d", host, cfg.Llama.RPCPort)
+		r.RPC = a.rpcEndpoint(cfg)
 		r.RPCMemMB = cfg.Llama.ShareRAMMB
 		if r.RPCMemMB == 0 {
 			r.RPCMemMB = int(a.ramBudget >> 20)
@@ -386,20 +501,24 @@ type progressReq struct {
 	Job      string  `json:"job"`
 	Node     string  `json:"node"`
 	Partial  string  `json:"partial,omitempty"`
+	Thinking string  `json:"thinking,omitempty"`
 	Log      string  `json:"log,omitempty"`
 	Progress float64 `json:"progress"`
 	Note     string  `json:"note,omitempty"`
 }
 
 type doneReq struct {
-	Job    string     `json:"job"`
-	Node   string     `json:"node"`
-	Result string     `json:"result"`
-	Finish string     `json:"finish"`
-	Error  string     `json:"error,omitempty"`
-	Retry  bool       `json:"retry,omitempty"`
-	Log    string     `json:"log,omitempty"`
-	Files  []doneFile `json:"files,omitempty"`
+	Job      string     `json:"job"`
+	Node     string     `json:"node"`
+	Result   string     `json:"result"`
+	Thinking string     `json:"thinking,omitempty"`
+	Finish   string     `json:"finish"`
+	Error    string     `json:"error,omitempty"`
+	Retry    bool       `json:"retry,omitempty"`
+	Log      string     `json:"log,omitempty"`
+	Files    []doneFile `json:"files,omitempty"`
+	Ctx      int        `json:"ctx,omitempty"`    // kontekst modelu (tokeny)
+	Tokens   int        `json:"tokens,omitempty"` // rozmowa razem z odpowiedzią (tokeny)
 }
 
 type doneFile struct {
@@ -419,6 +538,25 @@ func (a *Agent) finishJob(id string) {
 
 // sendDone – wynik musi dotrzeć do koordynatora (ponawiamy także po zmianie koordynatora).
 func (a *Agent) sendDone(d doneReq) {
+	id := d.Job
+	if len(id) > 6 {
+		id = id[:6]
+	}
+	switch {
+	case d.Error != "" && d.Retry:
+		logf("Zadanie %s – błąd (do ponowienia): %s", id, shorten(d.Error, 300))
+	case d.Error != "":
+		logf("Zadanie %s – błąd: %s", id, shorten(d.Error, 300))
+	default:
+		info := ""
+		if d.Tokens > 0 {
+			info = fmt.Sprintf(", %d tokenów z %d", d.Tokens, d.Ctx)
+		}
+		if len(d.Files) > 0 {
+			info += fmt.Sprintf(", plików: %d", len(d.Files))
+		}
+		logf("Zadanie %s – gotowe (%s%s)", id, d.Finish, info)
+	}
 	for i := 0; i < 120; i++ {
 		err := a.cl.forwardJSON("/internal/done", d, nil)
 		if err == nil {
@@ -433,6 +571,21 @@ func (a *Agent) sendDone(d doneReq) {
 
 func (a *Agent) runJob(ctx context.Context, j *Job) {
 	defer a.finishJob(j.ID)
+	started := time.Now()
+	what := j.RunModel
+	if j.Kind == "tool" {
+		what = "narzędzie " + j.Tool
+	}
+	extra := ""
+	if len(j.RPC) > 0 {
+		extra = fmt.Sprintf(", model podzielony: %d urządzeń pomocniczych", len(j.RPC))
+	}
+	logf("Zadanie %s „%s” – start (%s%s)", j.ID[:6], shorten(j.Title, 80), what, extra)
+	defer func() {
+		if ctx.Err() != nil {
+			logf("Zadanie %s – przerwane po %s (anulowane albo przejęte przez inne urządzenie)", j.ID[:6], time.Since(started).Round(time.Second))
+		}
+	}()
 	switch j.Kind {
 	case "chat":
 		a.runChat(ctx, j)
@@ -455,12 +608,44 @@ func (a *Agent) runChat(ctx context.Context, j *Job) {
 	threads := a.threads
 	a.mu.Unlock()
 	statusMsg := func(s string) { a.progress(ctx, progressReq{Job: j.ID, Partial: j.Partial, Log: s}) }
+	// Wczytywanie dużego modelu (np. z pamięci USB albo z wysyłaniem części przez Wi‑Fi) trwa minutami –
+	// co 10 s zgłaszamy postęp, żeby rój nie uznał zadania za zawieszone i nie zaczynał wczytywania od nowa.
+	loadDone := make(chan struct{})
+	var loadSeen atomic.Value // nazwa modelu, jeśli wczytywanie było widoczne
+	go func() {
+		t := time.NewTicker(10 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-loadDone:
+				return
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if m, frac, took := a.be.Loading(); m != "" {
+					note := fmt.Sprintf("wczytuję model %s do pamięci – %s", m, took.Round(time.Second))
+					if frac > 0 {
+						note = fmt.Sprintf("wczytuję model %s do pamięci – %d%% (%s)", m, int(frac*100), took.Round(time.Second))
+					}
+					loadSeen.Store(m)
+					a.progress(ctx, progressReq{Job: j.ID, Partial: j.Partial, Note: note, Log: note, Progress: math.Max(1, frac*100)})
+				}
+			}
+		}
+	}()
+	loadStart := time.Now()
 	base, key, err := a.be.EnsureFull(ctx, j.RunModel, j.RPC, j.Split, threads, false, statusMsg)
+	close(loadDone)
+	if m, _ := loadSeen.Load().(string); m != "" && err == nil {
+		note := fmt.Sprintf("wczytano model %s w %s", m, time.Since(loadStart).Round(time.Second))
+		a.progress(ctx, progressReq{Job: j.ID, Partial: j.Partial, Note: note, Log: note, Progress: 100})
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return
 		}
-		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: true})
+		var rejected requestError // np. silnik nie zna architektury modelu – ponawianie nic nie da
+		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: !errors.As(err, &rejected)})
 		return
 	}
 	var body map[string]any
@@ -480,6 +665,7 @@ func (a *Agent) runChat(ctx context.Context, j *Job) {
 		body["messages"] = msgs
 	}
 	var mu sync.Mutex
+	think := j.Thinking
 	lastSent := time.Now()
 	stop := make(chan struct{})
 	go func() { // okresowe raporty postępu
@@ -493,9 +679,9 @@ func (a *Agent) runChat(ctx context.Context, j *Job) {
 				return
 			case <-t.C:
 				mu.Lock()
-				cur := text
+				cur, curThink := text, think
 				mu.Unlock()
-				if !a.progress(ctx, progressReq{Job: j.ID, Partial: cur}) {
+				if !a.progress(ctx, progressReq{Job: j.ID, Partial: cur, Thinking: curThink}) {
 					a.finishJob(j.ID)
 					return
 				}
@@ -503,25 +689,35 @@ func (a *Agent) runChat(ctx context.Context, j *Job) {
 			}
 		}
 	}()
+	var usage chatUsage
+	if strings.Contains(base, "127.0.0.1") {
+		body["stream_options"] = map[string]any{"include_usage": true}
+	}
 	finish, err := streamChat(ctx, base, key, body, func(s string) {
 		mu.Lock()
 		text += s
 		mu.Unlock()
-	})
+	}, func(s string) {
+		mu.Lock()
+		think += s
+		mu.Unlock()
+	}, &usage)
 	close(stop)
 	_ = lastSent
 	if ctx.Err() != nil {
 		return
 	}
 	mu.Lock()
-	final := text
+	final, finalThink := text, think
 	mu.Unlock()
 	if err != nil {
-		a.progress(ctx, progressReq{Job: j.ID, Partial: final})
-		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: true})
+		a.progress(ctx, progressReq{Job: j.ID, Partial: final, Thinking: finalThink})
+		var rejected requestError
+		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: !errors.As(err, &rejected)})
 		return
 	}
-	a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Result: final, Finish: finish, Files: a.saveRoutineFile(j, final)})
+	a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Result: final, Thinking: finalThink, Finish: finish, Files: a.saveRoutineFile(j, final),
+		Ctx: a.be.Ctx(), Tokens: usage.Prompt + usage.Completion})
 }
 
 var rePercent = regexp.MustCompile(`(\d{1,3}(?:[.,]\d+)?)\s*%`)
@@ -551,7 +747,8 @@ func (a *Agent) runTool(ctx context.Context, j *Job) {
 	a.mu.Unlock()
 
 	pool := a.poolEndpoints()
-	vals := map[string]string{"out": outDir, "threads": fmt.Sprint(threads), "job": j.ID, "rpc": strings.Join(pool, ",")}
+	vals := map[string]string{"out": outDir, "threads": fmt.Sprint(threads), "job": j.ID, "rpc": strings.Join(pool, ","),
+		"models": cfg.Dirs.Models, "tools": toolsRoot(cfg)}
 	for k, v := range j.Params { // także parametry spoza definicji (np. z API)
 		if _, ok := vals[k]; !ok {
 			vals[k] = v
@@ -581,28 +778,36 @@ func (a *Agent) runTool(ctx context.Context, j *Job) {
 		vals[p.Name] = v
 	}
 	subst := func(s string) string {
-		for k, v := range vals {
-			s = strings.ReplaceAll(s, "{"+k+"}", v)
+		for pass := 0; pass < 2; pass++ { // drugi przebieg: {models} itp. wewnątrz wartości parametrów
+			for k, v := range vals {
+				s = strings.ReplaceAll(s, "{"+k+"}", v)
+			}
 		}
 		return s
 	}
-	var args []string
-	for _, x := range tool.Args {
-		args = append(args, subst(x))
-	}
+	args := toolArgs(tool.Args, vals, subst)
 	timeout := time.Duration(maxInt(1, tool.TimeoutMin)) * time.Minute
 	if tool.TimeoutMin == 0 {
 		timeout = 6 * time.Hour
 	}
 	tctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(tctx, subst(tool.Command), args...)
+	bin, ok := toolCommand(*tool)
+	if !ok {
+		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Retry: true,
+			Error: "na urządzeniu " + cfg.Name + " brakuje programu „" + tool.Command + "” – zainstaluj " + missingName(*tool) + " (Narzędzia → Programy)"})
+		return
+	}
+	cmd := exec.CommandContext(tctx, subst(bin), args...)
 	if tool.WorkDir != "" {
 		cmd.Dir = subst(tool.WorkDir)
 	}
 	cmd.Env = append(os.Environ(),
 		"SWARM_OUT="+outDir, "SWARM_THREADS="+fmt.Sprint(threads), "SWARM_RAM_MB="+fmt.Sprint(ram>>20),
 		"SWARM_JOB="+j.ID, "SWARM_RPC="+strings.Join(pool, ","), fmt.Sprintf("SWARM_RESUME=%v", resume), "OMP_NUM_THREADS="+fmt.Sprint(threads))
+	if tool.Stdin != "" {
+		cmd.Stdin = strings.NewReader(subst(tool.Stdin))
+	}
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw
 	hideWindow(cmd)
@@ -667,6 +872,9 @@ loop:
 		return
 	}
 	if err != nil {
+		if tctx.Err() == nil && killedBySystem(err) {
+			forceKilled("narzędzie „" + tool.Title + "”")
+		}
 		retry := tctx.Err() == nil // przekroczenie czasu = bez ponawiania
 		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: "program zakończył się błędem: " + err.Error(), Log: lg, Retry: retry})
 		return
@@ -861,8 +1069,6 @@ func uniquePath(p string) string {
 	return p
 }
 
-var _ = runtime.GOOS
-
 // poolEndpoints – urządzenia z puli mocy (rpc-server ggml), z których mogą korzystać
 // silniki oparte na ggml (llama.cpp, stable-diffusion.cpp, acestep.cpp…).
 func (a *Agent) poolEndpoints() []string {
@@ -873,4 +1079,31 @@ func (a *Agent) poolEndpoints() []string {
 		}
 	}
 	return out
+}
+
+var rePlaceholder = regexp.MustCompile(`\{([A-Za-z0-9_]+)\}`)
+
+// toolArgs – argumenty narzędzia. Fragment w nawiasach kwadratowych, np. „[-i {image}]”,
+// jest opcjonalny: trafia do polecenia tylko wtedy, gdy wszystkie jego parametry mają wartość.
+func toolArgs(tmpl []string, vals map[string]string, subst func(string) string) []string {
+	var args []string
+	for _, x := range tmpl {
+		if len(x) > 2 && strings.HasPrefix(x, "[") && strings.HasSuffix(x, "]") {
+			inner := x[1 : len(x)-1]
+			ok := true
+			for _, m := range rePlaceholder.FindAllStringSubmatch(inner, -1) {
+				if strings.TrimSpace(vals[m[1]]) == "" {
+					ok = false
+				}
+			}
+			if ok {
+				for _, part := range strings.Fields(inner) {
+					args = append(args, subst(part))
+				}
+			}
+			continue
+		}
+		args = append(args, subst(x))
+	}
+	return args
 }

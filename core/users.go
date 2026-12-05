@@ -512,6 +512,7 @@ func sanitizeState(st *State, level int) {
 	}
 	st.Sessions = nil
 	if level < lvlAdmin {
+		st.Settings.HFToken = ""
 		for i := range st.Settings.APIKeys {
 			k := st.Settings.APIKeys[i].Key
 			if len(k) > 8 {

@@ -1,0 +1,107 @@
+1980	Programs for tools and services –
+1981	Cannot fetch the settings:
+1982	','resume')">▶ Resume work
+1983	','pause')">⏸ Pause work
+1984	','lead')">👑 Make coordinator
+1986	GFLOPS · memory
+1987	Mode
+1989	Management:
+1990	','restart')" title="model w pamięci i usługi działają dalej">↻ Restart the app
+1991	','restart-services')">↻ Restart services
+1992	','quit')">⏹ Quit the app
+1993	')">⛓ Disconnect from the swarm…
+1994	>Automatic – the app adapts itself to battery, temperature and load
+1995	>Manual – fixed values below (threads at most as many as cores)
+1996	>⚠ Force – exactly the set values, without any limits
+1997	> Work only while charging
+1998	threads,
+2000	> Keep the model in memory (faster answers, takes RAM)
+2001	> Share RAM with others (rpc-server)
+2002	');goTab('narzedzia');return false">Manage in the Tools tab →
+2003	Released
+2004	{0} Turn on “Force” mode on the device
+2005	{0} Turn on “Force” mode on the device {1}?
+2006	Disconnected devices (
+2007	) can be changed when they come back to the network.
+2008	Free
+2009	on this disk · downloaded models take
+2010	⏳ Moving models:
+2011	Models will go to
+2012	: to copy
+2013	: it is the same disk, so nothing is copied.
+2014	'].picked.path)">Move
+2015	Next
+2016	',null)">↩ Back to the app folder
+2017	The models stayed in place:
+2018	Automatic
+2019	eased by
+2020	steps after a process was force-killed
+2021	% RAM – change it in the device settings (Devices → ⚙)
+2022	{0} Turn on “Force” mode
+2023	{0} Turn on “Force” mode {1}?
+2024	Term
+2025	Council
+2026	>on the device the job was ordered from
+2027	>where it was computed (no copying)
+2028	>always on the chosen device (e.g. a server)
+2029	> Emergency takeover (when the council is unavailable, any running device takes over the role)
+2030	> Split large models between devices (llama.cpp RPC)
+2031	> Fallback model on every device (when only weak devices remain)
+2032	) will fit on
+2033	devices · memory
+2034	● The cluster is running – the chat, the API and other apps use the model
+2039	can run on:
+2040	Service “
+2041	” is already on the list. Add a second one?
+2042	Tutorial
+2043	· panel on port
+2044	no device with
+2045	">Open
+2046	')" title="Opis i samouczek">?
+2048	Subfolder
+2049	> Enable the website on this device
+2050	" placeholder="default: Swarm/www">
+2051	Command
+2052	> Turned on
+2054	Route
+2055	Scan
+2056	Test
+2057	Browse folders on any swarm device. Free space:
+2058	Delete “{0}”?
+2059	> full model only
+2060	Images
+2061	Transcription
+2062	Any
+2063	> Allow the AI API without a key from the home network (for apps that cannot send a key – e.g. some Ollama clients)
+2065	App
+2067	). This device will join it as a member – the swarm code is needed.
+2069	Folders
+2070	Resources
+2071	Engine
+2072	· network address:
+2073	Automatically
+2074	> Manual – fixed values
+2075	> ⚠ Force – exactly the set values, without limits
+2076	llama-server path
+2077	> Share RAM for splitting large models (rpc-server)
+2078	for your architecture (amd64 – regular PC, arm64 – Raspberry Pi 4/5 64-bit, armhf – Raspberry Pi 32-bit, i386, riscv64) and install:
+2079	– unpack and run
+2080	(installs in your home folder, no sudo).
+2081	Installation on this system (
+2082	for the chosen system.
+2083	– a job for the swarm tool with this purpose. ⚠ next to the mode means that no device has such a tool – add it in the tab {0}.
+2084	Arguments
+2085	– one per line. Variables:
+2086	– output folder,
+2087	– assigned threads,
+2088	– programs folder,
+2089	– devices from the power pool.
+2090	goes into the command only when the user attaches an image.
+2091	Adding
+2092	Containers
+2093	Button
+2094	In folder paths you can use
+2095	(service data),
+2096	– name, folders for results, downloaded files and cache. You change the models folder in {0} (the button
+2098	– automatic mode (the app adapts itself to battery and temperature) or manual limits; the set number of threads applies in both modes (in automatic mode the swarm reduces it on battery, heat and load), the RAM limit in automatic mode covers only free memory. You can also change the mode with the buttons in {0} (each device or all at once). The mode
+2099	Card

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">I am THE SWARM</string>
+    <string name="notification_channel">Рій у фоновому режимі</string>
+    <string name="swarm_running">Рій працює · панель: http://%1$s:%2$d</string>
+    <string name="stop">Зупинити</string>
+    <string name="wake_status_setup">Цей пристрій ще не належить до рою</string>
+    <string name="wake_status_auto">Приєднання без підтвердження</string>
+    <string name="wake_status_off">Автоматичний запуск вимкнено</string>
+    <string name="wake_status_asked">Очікується підтвердження координатора</string>
+    <string name="wake_status_alone">Координатор не відповідає</string>
+    <string name="wake_status_unknown">Невідомий стан з’єднання</string>
+</resources>

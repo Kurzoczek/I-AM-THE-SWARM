@@ -238,7 +238,7 @@ func (a *Agent) computeWanted() []wantedModel {
 
 // syncModels – pętla agenta: pobiera kopie modeli, które powinny być na tym urządzeniu.
 func (a *Agent) syncModels() {
-	if !a.cfg.Snapshot().SetupDone {
+	if !a.cfg.Snapshot().SetupDone || modelsMoving.Load() {
 		return
 	}
 	for _, wm := range a.computeWanted() {

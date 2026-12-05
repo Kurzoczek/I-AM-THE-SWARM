@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">I am THE SWARM</string>
+    <string name="notification_channel">Essaim en arrière-plan</string>
+    <string name="swarm_running">L’essaim fonctionne · panneau : http://%1$s:%2$d</string>
+    <string name="stop">Arrêter</string>
+    <string name="wake_status_setup">Cet appareil ne rejoint pas encore l’essaim</string>
+    <string name="wake_status_auto">Rejoindre sans confirmation</string>
+    <string name="wake_status_off">Le démarrage automatique est désactivé</string>
+    <string name="wake_status_asked">En attente de l’approbation du coordinateur</string>
+    <string name="wake_status_alone">Le coordinateur ne répond pas</string>
+    <string name="wake_status_unknown">État de connexion inconnu</string>
+</resources>

@@ -9,7 +9,6 @@ package main
 // Zapytania idą przez rój: wybór urządzenia, modele zapasowe, przenoszenie pracy.
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -221,6 +220,7 @@ func (a *App) handleCompletionsLegacy(w http.ResponseWriter, r *http.Request) {
 	}
 	prompt, _ := q["prompt"].(string)
 	body := map[string]any{"model": q["model"], "messages": []any{map[string]any{"role": "user", "content": prompt}}}
+	addChatResponseLanguage(body, a.deviceLang())
 	for _, k := range []string{"temperature", "max_tokens", "top_p", "stop", "seed"} {
 		if v, ok := q[k]; ok {
 			body[k] = v
@@ -415,6 +415,57 @@ func ollamaMessages(in []any) []any {
 	return out
 }
 
+func languageName(code string) string {
+	switch normLang(code) {
+	case "pl":
+		return "Polish"
+	case "en":
+		return "English"
+	case "zh":
+		return "Simplified Chinese"
+	case "hi":
+		return "Hindi"
+	case "es":
+		return "Spanish"
+	case "fr":
+		return "French"
+	case "uk":
+		return "Ukrainian"
+	default:
+		return "English"
+	}
+}
+
+// addChatResponseLanguage adds the application language as a default answer language.
+// An explicit language request from the user takes precedence.
+func addChatResponseLanguage(body map[string]any, defaultLang string) {
+	code := normLang(defaultLang)
+	if swarm, ok := body["swarm"].(map[string]any); ok {
+		if requested := normLang(fmt.Sprint(swarm["lang"])); requested != "" {
+			code = requested
+		}
+	}
+	if code == "" {
+		code = "en"
+	}
+	instruction := fmt.Sprintf("Answer in %s by default, because it is the language selected in the application. If the user explicitly asks for another language in the current conversation, answer in the explicitly requested language instead.", languageName(code))
+	messages, _ := body["messages"].([]any)
+	inserted := false
+	for _, item := range messages {
+		message, ok := item.(map[string]any)
+		if ok && message["role"] == "system" {
+			if text, ok := message["content"].(string); ok {
+				message["content"] = instruction + "\n\n" + text
+				inserted = true
+			}
+			break
+		}
+	}
+	if !inserted {
+		body["messages"] = append([]any{map[string]any{"role": "system", "content": instruction}}, messages...)
+	}
+}
+
 type ndjson struct {
 	w  http.ResponseWriter
 	f  http.Flusher
@@ -511,6 +562,7 @@ func (a *App) handleOllamaChat(w http.ResponseWriter, r *http.Request) {
 	}
 	msgs, _ := q["messages"].([]any)
 	body := map[string]any{"model": q["model"], "messages": ollamaMessages(msgs)}
+	addChatResponseLanguage(body, a.deviceLang())
 	opts, _ := q["options"].(map[string]any)
 	ollamaOptions(body, opts)
 	if f, ok := q["format"].(string); ok && f == "json" {
@@ -541,6 +593,7 @@ func (a *App) handleOllamaGenerate(w http.ResponseWriter, r *http.Request) {
 	}
 	msgs = append(msgs, user)
 	body := map[string]any{"model": q["model"], "messages": ollamaMessages(msgs)}
+	addChatResponseLanguage(body, a.deviceLang())
 	opts, _ := q["options"].(map[string]any)
 	ollamaOptions(body, opts)
 	a.ollamaRun(w, r, body, boolDefault(q["stream"], true), false)
@@ -640,8 +693,6 @@ func (a *App) handleOllamaEmbeddingsOld(w http.ResponseWriter, r *http.Request) 
 	}
 	writeJSON(w, 200, map[string]any{"embedding": vecs[0]})
 }
-
-var _ = bufio.NewReader
 
 // ---------- polityka: tylko pełny model / czas czekania ----------
 

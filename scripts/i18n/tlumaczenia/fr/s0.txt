@@ -1,0 +1,280 @@
+0	limité par la mémoire libre
+1	Mode Forcer assoupli après l'arrêt forcé du processus (étape {0})
+2	en attente d'un chargeur
+3	trop chaud ({0}°C)
+4	le système signale une surchauffe
+5	mise à jour – fin des tâches en cours
+6	déplacement des modèles vers un nouveau dossier
+7	économie de batterie
+8	refroidissement
+9	appareil occupé par d'autres programmes
+10	Libération du modèle {0} – l'appareil {1} a cessé de partager la mémoire ({2})
+11	Tâche {0} – erreur (sera relancée) : {1}
+12	Tâche {0} – erreur : {1}
+13	, {0} jetons sur {1}
+14	, fichiers : {0}
+15	outil {0}
+16	, modèle réparti : {0} appareils auxiliaires
+17	Tâche {0} – interrompue après {1} (annulée ou reprise par un autre appareil)
+18	chargement du modèle {0} en mémoire – {1}
+19	chargement du modèle {0} en mémoire – {1}% ({2})
+20	modèle {0} chargé en {1}
+21	requête incorrecte : {0}
+22	l'outil {0} n'est pas sur cet appareil
+23	impossible de télécharger le fichier d'entrée : {0}
+24	il manque le programme « {1} » sur l'appareil {0} – installez {2} (Outils → Programmes)
+25	impossible de démarrer : {0}
+26	repris dans le même dossier
+27	outil « {0} »
+28	le programme s'est terminé avec une erreur : {0}
+29	Terminé : {0} fichier(s) dans {1}
+30	le fichier {0} n'existe pas
+31	Historique des événements effacé ({0} entrées) – {1}
+32	externes
+33	outils
+34	partages
+35	aucun changement
+36	indisponible
+37	L'essaim exige le chiffrement – mettez à jour l'application sur cet appareil
+38	L'assistant n'est disponible que sur cet appareil (http://127.0.0.1)
+39	Clé du cluster manquante ou incorrecte
+40	Code QR uniquement pour les adresses https:// (jusqu'à 600 caractères)
+41	Pour lire la batterie et le Wi‑Fi : installez l'application Termux:API et lancez pkg install termux-api
+42	llama-server introuvable – indiquez son chemin ou ajoutez un serveur externe (p. ex. Ollama)
+43	Code d'adhésion non valide
+44	Saisissez le code d'adhésion (QR) ou l'adresse et la clé de l'essaim
+45	clé de l'essaim incorrecte
+46	Impossible de rejoindre : {0}
+47	Paramètres de l'appareil modifiés ({0}) : {1}
+48	L'appareil ne répond pas : {0}
+49	impossible de reprendre le rôle
+50	Nouvelle tâche : « {0} »
+51	Mises à jour sans demander {0} pour {1} ({2})
+52	ACTIVÉES
+53	désactivées
+54	impossible de supprimer le coordinateur
+55	Appareil supprimé {0}
+56	Copie de « {0} » vers {1}
+57	ce fichier n'existe pas dans l'essaim (supprimé ou d'un autre essaim)
+58	le fichier « {0} » a disparu du disque de cet appareil et il n'y a pas d'autres copies
+59	aucun appareil disposant d'une copie du fichier n'est disponible
+60	Aucun modèle de l'essaim ne comprend les images. Téléchargez un modèle multimodal avec son fichier mmproj : Modèles → Modèles multimodaux (p. ex. Gemma 3, Qwen2.5-VL, SmolVLM).
+61	le modèle choisi ne comprend pas les images – un modèle multimodal a été utilisé
+62	Impossible de confier la tâche : {0}
+63	données de l'appareil incorrectes
+64	L'appareil {0} a rejoint ({1})
+65	« {0} » enregistré sur {1}
+66	l'appareil n'est pas encore dans l'essaim
+67	Clé API manquante ou incorrecte (Paramètres → API dans le panneau de l'essaim)
+68	Les modèles se téléchargent dans le panneau de l'essaim (onglet Modèles)
+69	Port compatible Ollama {0} indisponible ({1}) – un vrai Ollama tourne-t-il ici ? Changez le port dans Paramètres → API
+70	API compatible Ollama sur le port {0}
+71	impossible de confier la tâche : {0}
+72	aucun appareil disponible n'a le modèle d'embeddings {0}
+73	aucun résultat
+74	aucun appareil disponible n'a l'outil {0}
+75	aucun outil dans l'essaim pour : {0} (ajoutez-le dans le panneau : Appareils → Paramètres → Outils)
+76	autres tâches
+77	images
+78	tâche échouée
+79	délai d'attente dépassé – vérifiez la tâche plus tard
+80	l'outil n'a pas créé de fichier audio
+81	multipart/form-data avec un champ file attendu
+82	aucun fichier
+83	JSON incorrect
+84	cette tâche n'existe pas
+85	la tâche n'a pas encore de fichier de résultat
+86	Application (cœur)
+87	Moteur de modèles (llama-server)
+88	Partage de mémoire (rpc-server)
+89	Service : {0}
+90	ce journal n'existe pas
+91	le modèle {0} n'est pas disponible sur cet appareil
+92	impossible de démarrer llama-server : {0}
+93	moteur de modèles (llama-server, {0})
+94	Chargement du modèle {0} ({1}, {2} threads)…
+95	le moteur intégré (llama.cpp {0}) ne connaît pas l'architecture du modèle « {1} » – une version plus récente de l'application ou du moteur est nécessaire (Outils → Programmes → llama.cpp)
+96	llama-server s'est arrêté :\n{0}
+97	délai de chargement du modèle dépassé
+98	Libération du modèle {0} (inactif)
+99	contexte de {0} jetons (réglé à {1} – ce que permettent le modèle et la mémoire libre)
+100	l'appareil ne partage pas de mémoire en ce moment
+101	rpc-server s'est arrêté de manière inattendue ({0}) : {1}
+102	rpc-server (partage de mémoire)
+103	rpc-server démarré sur le port {0} (partage de RAM)
+105	ce modèle ne comprend pas les images (pas de fichier mmproj). Dans le chat, choisissez « 🧠 l'essaim choisit le(s) modèle(s) » ou téléchargez un modèle multimodal avec son fichier mmproj : Modèles → Modèles multimodaux
+106	la conversation est trop longue pour ce modèle (contexte : {0} jetons). Le panneau va compresser la partie la plus ancienne de la conversation ; vous pouvez aussi augmenter « Contexte (jetons) » dans les paramètres de l'appareil
+107	la conversation est trop longue pour ce modèle (contexte). Le panneau va compresser la partie la plus ancienne de la conversation ; vous pouvez aussi augmenter « Contexte (jetons) » dans les paramètres de l'appareil
+108	ce modèle ne comprend pas le son – choisissez un modèle audio avec un fichier mmproj (Modèles → Modèles multimodaux → audio)
+109	le moteur a renvoyé {0} : {1}
+110	petits modèles 0,5–1B (p. ex. Qwen3‑0.6B, Llama‑3.2‑1B en Q4_K_M) ou tâches auxiliaires (embeddings, Whisper tiny/base)
+111	modèles 1–2B en Q4_K_M (p. ex. Qwen3‑1.7B, Llama‑3.2‑1B Q8)
+112	modèles 3–4B en Q4_K_M (p. ex. Qwen3‑4B, Llama‑3.2‑3B)
+113	modèles 7–8B en Q4_K_M (p. ex. Qwen3‑8B, Llama‑3.1‑8B)
+114	modèles 12–14B en Q4_K_M (p. ex. Qwen3‑14B)
+115	modèles 30B+ en Q4 (ou répartition de modèles plus grands avec d'autres)
+116	Recommandé : fichier de modèle jusqu'à ~{0} Go → {1}. Vitesse estimée : ~{2} tok/s.
+117	cet appareil n'est pas le coordinateur en ce moment
+118	Reprise d'urgence : le coordinateur est {0} (votants habituels indisponibles)
+119	Le coordinateur est désormais {0}
+120	Je suis devenu coordinateur (mandat {0})
+121	Majorité des votants perdue – j'abandonne le rôle de coordinateur
+122	Second groupe d'appareils détecté après une panne réseau – fusion des essaims
+123	Pas de coordinateur – élection en cours, réessayez dans un instant
+124	erreur interne de transfert
+125	Le coordinateur ne répond pas : {0}
+126	pas de coordinateur
+127	Transfert du rôle de coordinateur à l'appareil {0}
+128	Découverte UDP indisponible ({0}) – utilisez une adresse manuelle
+129	mDNS indisponible ({0}) – ouvrez le panneau par l'adresse IP
+130	repris après redémarrage
+131	les modèles sont en cours de déplacement vers un nouveau dossier sur cet appareil – réessayez dans un instant
+132	adresse non valide
+133	Supprimé du disque : {0}
+134	Fichier orphelin supprimé : {0}
+135	Fichier « {0} » trouvé sur {1} (il n'était pas dans la liste – p. ex. après une coupure de courant)
+136	Mode Forcer : le système a arrêté {0} – les réglages sont déjà au niveau du mode automatique
+137	Mode Forcer : le système a arrêté de force {0} – réglages plus légers (étape {1} : threads −{2}, RAM −{3} Go)
+138	ce n'est pas un fichier GGUF
+139	en-tête GGUF endommagé
+140	texte trop long dans le GGUF
+141	type de tableau inconnu dans le GGUF
+142	type inconnu dans le GGUF
+143	services {0}
+144	Processus orphelin {0} fermé (PID {1})
+145	Le modèle {0} continue de tourner – moteur repris après redémarrage (PID {1})
+146	rpc-server continue de tourner (repris après redémarrage)
+147	en attente de la fin de {0} tâches
+148	Mise à jour : l'attente des tâches a expiré – un autre appareil les terminera
+149	I am THE SWARM réunit vos appareils (ordinateurs, téléphones) en un seul
+150	, qui calcule ensemble des tâches d'IA : conversations, images, voix, musique et services domestiques. Chaque appareil peut être
+151	(répartit le travail) ou
+152	(calcule). L'essaim choisit le rôle lui-même – et le transmet quand le coordinateur disparaît.
+153	Installation sur ce système ({0})
+154	Autres appareils
+155	code QR de l'essaim
+156	(le téléphone le scanne avec l'appareil photo) et le
+157	code QR pour télécharger l'application
+158	(ordinateurs avec processeur ARM :
+159	Décompressez dans un dossier permanent (p. ex. Documents\IamTheSwarm) et lancez
+160	Au premier lancement, Windows SmartScreen peut signaler un éditeur inconnu :
+161	Informations complémentaires → Exécuter quand même
+162	Le pare-feu Windows demandera l'accès au réseau – autorisez-le pour
+163	Suivez l'assistant : il crée un nouvel essaim ou rejoint un essaim existant sur le réseau.
+164	Debian/Ubuntu/Mint : téléchargez le paquet
+165	– décompressez et lancez {0} (installation dans le dossier personnel, sans sudo).
+166	Lancez « I am THE SWARM » depuis le menu des applications. L'application fonctionne comme service utilisateur (systemd) et démarre après la connexion ; l'icône apparaît dans la zone de notification.
+167	Suivez l'assistant dans le navigateur ouvert.
+168	Téléchargez l'APK : la plupart des téléphones –
+169	; Chromebooks et émulateurs –
+170	; vous ne savez pas –
+171	(plus gros, fonctionne partout).
+172	Ouvrez le fichier et autorisez le navigateur/gestionnaire de fichiers à installer depuis des sources inconnues.
+173	Play Protect peut signaler que l'application est inconnue :
+174	Plus de détails → Installer quand même
+175	. L'application ne vient pas du Play Store, l'avertissement est donc normal.
+176	Lancez l'application, autorisez les notifications et le travail en arrière-plan (sans optimisation de la batterie).
+177	Dans l'assistant, appuyez sur
+178	et scannez le code depuis le panneau d'un autre appareil – ou créez un nouvel essaim.
+179	Décompressez et faites glisser
+180	dans le dossier Applications.
+181	L'application n'est pas signée par Apple : au premier lancement, faites un clic droit dessus →
+182	. Si macOS bloque toujours : Réglages système → Confidentialité et sécurité →
+183	Ouvrir quand même
+184	Le panneau s'ouvre dans le navigateur. Démarrage automatique : l'application s'ajoute aux éléments ouverts à la connexion.
+185	Afficher maintenant
+186	Tous les appareils doivent être sur le même réseau Wi‑Fi/LAN. L'essaim se trouve tout seul (diffusion UDP sur le port 7701).
+187	🏠 Tableau de bord
+188	Résumé de l'essaim : la barre d'état (vert – tout fonctionne, jaune – il manque quelque chose, rouge – pas de coordinateur), les cartes des appareils avec charge CPU, RAM, température et batterie, et les derniers événements.
+189	Chaque onglet a sa propre adresse (p. ex.
+190	) – ouvrez-le dans un autre onglet ou une autre fenêtre du navigateur avec Ctrl+clic, le bouton du milieu de la souris ou le menu « Ouvrir dans un nouvel onglet ».
+191	– appareils qui votent lors de l'élection d'un nouveau coordinateur.
+192	– l'appareil n'accepte temporairement pas de travail (batterie, température, pause manuelle).
+193	– l'appareil partage sa mémoire pour répartir un grand modèle.
+194	– le modèle chargé et le pourcentage du modèle que détient l'appareil : 100% – tout le modèle est ici ; pour un modèle réparti entre appareils – la part de chacun et l'appareil qui le pilote.
+195	RAM pour le cluster
+196	threads pour le cluster
+197	– ce que l'essaim obtient réellement. Quand c'est moins que réglé, la raison s'affiche entre parenthèses : en mode automatique l'essaim ne prend que la mémoire non utilisée par d'autres programmes et réduit les threads en économie de batterie, en refroidissement ou quand d'autres programmes chargent l'appareil ; le nombre de threads ne dépasse jamais le nombre de cœurs (exception : mode ⚠ Forcer, signalé sur la carte par le badge « limites forcées »).
+198	Un clic sur la carte d'un appareil ouvre ses paramètres.
+199	💬 Chat
+200	Conversation avec les modèles d'IA de l'essaim. Le coordinateur choisit l'appareil le plus apte ; s'il disparaît en cours de route, la réponse est terminée sur un autre.
+201	Mémoire de la conversation et compression
+202	Pièces jointes
+203	Choix du modèle
+204	– conversation et analyse (modèle de langage).
+205	– écrire, corriger, traduire et résumer des textes.
+206	– questions sur des images, captures d'écran et documents (un modèle avec le fichier
+207	– une tâche pour l'outil de l'essaim ayant cet usage. ⚠ à côté du mode signifie qu'aucun appareil n'a cet outil – ajoutez-le dans l'onglet
+208	À chaque question, le modèle reçoit toute la conversation – y compris les erreurs du modèle et les résultats des outils. Toute la conversation est enregistrée dans le navigateur (sans limite de messages) ; « Effacer » recommence à zéro.
+209	Quand la conversation occupe environ 70% du contexte du modèle (visible sous la réponse : « contexte X% de N ») ou ne tient plus, le panneau
+210	la partie la plus ancienne : le modèle en écrit un résumé et les quatre derniers messages restent entiers. Le bouton
+211	le fait à la demande.
+212	Les messages compressés ne disparaissent pas – ils sont sous « 🗜 Messages compressés » pour être lus, avec les résumés précédents.
+213	Le contexte se règle dans les paramètres de l'appareil (« Contexte (jetons) », 16 384 par défaut, 8 192 sur un téléphone). Le cœur le réduit lui-même quand le modèle a été entraîné sur un contexte plus court ou quand le cache de contexte ne tient pas en RAM à côté du modèle.
+214	📎 joint des fichiers ; vous pouvez aussi
+215	coller
+216	(Ctrl+V) une image ou un fichier depuis le presse-papiers ou le glisser sur la fenêtre.
+217	Les images vont à un modèle multimodal ; les fichiers texte sont collés dans la conversation ; l'audio et la vidéo – aux outils.
+218	choisissez le mode 🖼 Image – un modèle de langage décrira l'image mais ne la modifiera pas.
+219	« La pièce jointe n'est plus disponible » – le fichier a été supprimé de l'essaim (onglet Fichiers) ou la conversation vient d'un autre essaim. Effacez la conversation (bouton « Effacer »).
+220	– le meilleur modèle disponible pour la conversation.
+221	🧠 l'essaim choisit le(s) modèle(s)
+222	– l'essaim choisit le modèle pour la tâche (code, images, conversation) ; si le message contient des images, un modèle multimodal les décrit d'abord et un modèle texte plus puissant répond.
+223	– la même question va à plusieurs modèles en parallèle (aussi sur différents appareils), et l'un d'eux combine les réponses. Dépliez les détails de chaque réponse sous le message.
+224	(mode strict) – ne pas passer à un modèle plus petit quand les appareils puissants sont occupés ; attendre.
+225	L'erreur « ce modèle ne comprend pas les images » indique un modèle sans fichier mmproj. Téléchargez un modèle dans Modèles → Modèles multimodaux.
+226	Liste de toutes les tâches : conversations, outils, routines. États :
+227	(pas d'appareil – l'essaim attendra et réessaiera),
+228	Cliquez sur une tâche pour voir son résultat, ses fichiers, ses paramètres et le journal du programme.
+229	Une tâche interrompue par la disparition d'un appareil est automatiquement déplacée vers un autre (les outils qui prennent en charge la reprise continuent là où ils s'étaient arrêtés).
+230	– lance n'importe quel outil avec un formulaire de paramètres.
+231	📁 Fichiers et partages
+232	Résultats des outils et fichiers envoyés depuis le navigateur. Un fichier peut avoir des copies sur plusieurs appareils – vous pouvez le télécharger tant qu'une copie est disponible.
+233	– le fichier va sur cet appareil et est visible dans tout l'essaim.
+234	– copie le fichier par Wi‑Fi vers l'appareil choisi.
+235	– parcourir, envoyer et télécharger des fichiers dans les dossiers partagés par les appareils (réglés dans la configuration de l'appareil).
+236	Supprimer un fichier l'efface des disques de tous les appareils – y compris ceux qui reviendront plus tard sur le réseau.
+237	Tous les modèles visibles dans l'essaim et les sources de nouveaux modèles.
+238	Catégories et Hugging Face
+239	Gestion
+240	– modèles regroupés par usage (chat, code, images, voix, musique, vidéo,
+241	par types).
+242	– une recherche avec toutes les catégories Hugging Face, des filtres (tri, bibliothèque/format, langue, licence, auteur) et l'option
+243	non censurés uniquement
+244	Pour chaque modèle : nombre de téléchargements, « j'aime », discussions des utilisateurs (avis) et
+245	: Fiable / Plutôt fiable / Prudence / Non fiable – avec les raisons (auteur, popularité, ancienneté, format de fichier sûr, licence, analyse Hugging Face).
+246	Téléchargement : choisissez des fichiers ou tout le dépôt et l'appareil cible. Pour les modèles GGUF, choisissez une seule quantification –
+247	est un bon compromis ; le modèle devrait occuper au plus ~70% de la RAM libre de l'appareil.
+248	Certains modèles exigent l'acceptation d'une licence – ajoutez alors
+249	(bouton dans la recherche).
+250	: Google (Gemma), OpenAI (gpt-oss, Whisper), Meta (Llama), Mistral AI, Cohere (Command, Aya), DeepSeek – modèles officiels de Hugging Face ; le bouton
+251	cherche des versions qui fonctionnent dans l'essaim.
+252	ne publient pas les poids de leurs modèles – il n'y a rien à télécharger. Vous pouvez parcourir des dépôts d'autres auteurs portant leur nom (marqués ⚠ NON OFFICIEL).
+253	n'a publié aucun modèle. L'option expérimentale montre des dépôts se présentant comme SSI – ils ne viennent pas de SSI, peuvent être faux ou nuisibles ; à vos risques.
+254	: modèles pour ACE-Step, acestep.cpp, audio.cpp, HOT-Step, MiniMax Music 3, YuE (YuE2 Studio) et HeartMuLa. Le dépôt téléchargé va dans Modèles/<auteur>__<nom> – indiquez ce dossier dans l'application.
+255	Chaque modèle téléchargeable a un badge :
+256	(filtre de refus supprimé – abliterated/uncensored),
+257	(modèle de chat officiel, refuse certaines demandes ; les modèles de Chine évitent en plus les sujets politiques),
+258	(non ajusté pour la conversation),
+259	C'est une évaluation automatique d'après le nom et les étiquettes – survolez le badge pour voir la raison. Dans la recherche, le filtre
+260	n'affiche que le type choisi.
+261	Les modèles non censurés répondent aussi aux demandes de contenus nuisibles – vous les utilisez à vos risques.
+262	Tous les modèles de l'essaim
+263	– un tableau : quel modèle est sur quel appareil ; réglez le nombre de copies (l'essaim copie le modèle sur d'autres appareils lui-même) et supprimez un modèle (🗑) d'un appareil ou de tout l'essaim.
+264	🐝 Cluster de modèle
+265	– un grand modèle calculé sur plusieurs appareils à la fois (appareil principal + assistants partageant la RAM).
+266	– que faire quand un appareil puissant manque : l'essaim attend un nombre de secondes (Paramètres → Continuité du travail), puis utilise un modèle plus petit.
+267	(onglet API) – indiquer manuellement l'usage d'un modèle quand l'essaim l'a mal reconnu d'après son nom.
+268	🛠 Outils
+269	Les outils sont des programmes lancés par l'essaim : génération d'images, transcription, lecture de texte, musique, vidéo, conversions. Chaque appareil a sa propre liste – la tâche va à l'appareil qui a un outil avec l'usage requis et assez de mémoire.
+270	Formulaire de l'outil
+271	choisissez un appareil et installez le programme nécessaire (p. ex. stable-diffusion.cpp) – l'essaim le télécharge lui-même.
+272	choisissez un appareil et un modèle de configuration, cliquez sur
+273	Dans le formulaire, vérifiez le programme et les paramètres, enregistrez. Le tableau affiche ✓ quand le programme est disponible.
+274	L'outil fonctionne aussitôt dans le chat (modes 🖼 🎬 🎵) et dans l'API.
+275	– la commande (p. ex. sd-cli) ou le chemin complet.
+276	– un par ligne. Variables : {0}, {1} – dossier des résultats, {2} – threads attribués, {3} – dossier des modèles, {4} – dossier des programmes, {5}, {6} – appareils du réservoir de puissance.
+277	Une ligne entre crochets est
+278	– p. ex. {0} n'entre dans la commande que si l'utilisateur joint une image.
+279	Texte d'entrée
+280	– contenu transmis au programme sur l'entrée standard (p. ex. texte pour Piper).

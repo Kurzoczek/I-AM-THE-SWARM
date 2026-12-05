@@ -48,8 +48,17 @@ class WakeJobService : JobService() {
                     lines.forEach { l ->
                         if (l.startsWith("STATUS ")) {
                             val parts = l.split(" ", limit = 3)
-                            val msg = parts.getOrElse(2) { "" }
-                            if (parts.getOrNull(1) in setOf("asked", "alone", "unknown")) AutoJoin.notify(this, msg, cluster)
+                            val code = parts.getOrNull(1) ?: ""
+                            val msg = when(code){
+                                "setup" -> getString(R.string.wake_status_setup)
+                                "auto" -> getString(R.string.wake_status_auto)
+                                "off" -> getString(R.string.wake_status_off)
+                                "asked" -> getString(R.string.wake_status_asked)
+                                "alone" -> getString(R.string.wake_status_alone)
+                                "unknown" -> getString(R.string.wake_status_unknown)
+                                else -> parts.getOrElse(2) { "" }
+                            }
+                            if (code in setOf("asked","alone","unknown")) AutoJoin.notify(this,msg,cluster)
                         }
                     }
                 }

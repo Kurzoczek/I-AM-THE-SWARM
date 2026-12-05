@@ -1,0 +1,119 @@
+0	limited by free memory
+1	Force mode eased after the process was killed (step {0})
+2	waiting for a charger
+3	too hot ({0}°C)
+4	the system reports overheating
+5	update – finishing current jobs
+6	moving models to a new folder
+7	battery saving
+8	cooling down
+9	device busy with other programs
+10	Releasing model {0} – device {1} stopped sharing memory ({2})
+11	Job {0} – error (will retry): {1}
+12	Job {0} – error: {1}
+13	, {0} tokens of {1}
+14	, files: {0}
+15	tool {0}
+16	, model split: {0} helper devices
+17	Job {0} – interrupted after {1} (cancelled or taken over by another device)
+18	loading model {0} into memory – {1}
+19	loading model {0} into memory – {1}% ({2})
+20	loaded model {0} in {1}
+21	bad request: {0}
+22	tool {0} is not on this device
+23	could not download the input file: {0}
+24	device {0} is missing the program “{1}” – install {2} (Tools → Programs)
+25	cannot start: {0}
+26	resumed in the same folder
+27	tool “{0}”
+28	the program ended with an error: {0}
+29	Done: {0} file(s) in {1}
+30	file {0} does not exist
+31	Event history cleared ({0} entries) – {1}
+32	external
+33	tools
+34	shares
+35	no changes
+36	unavailable
+37	The swarm requires encryption – update the app on this device
+38	The wizard is only available on this device (http://127.0.0.1)
+39	Missing or wrong cluster key
+40	QR code only for https:// addresses (up to 600 characters)
+41	For battery and Wi‑Fi readings: install the Termux:API app and run pkg install termux-api
+42	llama-server not found – enter its path or add an external server (e.g. Ollama)
+43	Invalid join code
+44	Enter the join code (QR) or the swarm address and key
+45	wrong swarm key
+46	Could not join: {0}
+47	Device settings changed ({0}): {1}
+48	Device does not respond: {0}
+49	cannot take over the role
+50	New job: “{0}”
+51	Updates without asking {0} for {1} ({2})
+52	ENABLED
+53	disabled
+54	the coordinator cannot be removed
+55	Removed device {0}
+56	Copying “{0}” to {1}
+57	no such file in the swarm (deleted or from another swarm)
+58	file “{0}” disappeared from this device's disk and there are no other copies
+59	no device with a copy of the file is available
+60	No model in the swarm understands images. Download a multimodal model together with its mmproj file: Models → Multimodal models (e.g. Gemma 3, Qwen2.5-VL, SmolVLM).
+61	the chosen model does not understand images – a multimodal model was used
+62	Could not submit the job: {0}
+63	bad device data
+64	Device {0} joined ({1})
+65	Saved “{0}” on {1}
+66	the device is not in the swarm yet
+67	Missing or wrong API key (Settings → API in the swarm panel)
+68	Download models in the swarm panel (Models tab)
+69	Ollama-compatible port {0} unavailable ({1}) – maybe a real Ollama runs here? Change the port in Settings → API
+70	Ollama-compatible API on port {0}
+71	could not submit the job: {0}
+72	no available device has the embedding model {0}
+73	no result
+74	no available device has the tool {0}
+75	there is no tool in the swarm for: {0} (add it in the panel: Devices → Settings → Tools)
+76	other jobs
+77	images
+78	job failed
+79	waiting time exceeded – check the job later
+80	the tool did not create an audio file
+81	expected multipart/form-data with a file field
+82	no file
+83	bad JSON
+84	no such job
+85	the job has no result file yet
+86	Application (core)
+87	Model engine (llama-server)
+88	Memory sharing (rpc-server)
+89	Service: {0}
+90	no such log
+91	model {0} is not available on this device
+92	cannot start llama-server: {0}
+93	model engine (llama-server, {0})
+94	Loading model {0} ({1}, {2} threads)…
+95	the built-in engine (llama.cpp {0}) does not know the model architecture “{1}” – a newer version of the app or engine is needed (Tools → Programs → llama.cpp)
+96	llama-server stopped:\n{0}
+97	model loading timed out
+98	Releasing model {0} (idle)
+99	context {0} tokens (set to {1} – that is what the model and free memory allow)
+100	the device is not sharing memory right now
+101	rpc-server ended unexpectedly ({0}): {1}
+102	rpc-server (memory sharing)
+103	rpc-server started on port {0} (RAM sharing)
+105	this model does not understand images (no mmproj file). In the chat choose “🧠 swarm picks the model(s)” or download a multimodal model with its mmproj file: Models → Multimodal models
+106	the conversation is too long for this model (context: {0} tokens). The panel will compress the older part of the conversation; you can also increase “Context (tokens)” in the device settings
+107	the conversation is too long for this model (context). The panel will compress the older part of the conversation; you can also increase “Context (tokens)” in the device settings
+108	this model does not understand sound – choose an audio model with an mmproj file (Models → Multimodal models → audio)
+109	the engine returned {0}: {1}
+110	small 0.5–1B models (e.g. Qwen3‑0.6B, Llama‑3.2‑1B in Q4_K_M) or helper jobs (embeddings, Whisper tiny/base)
+111	1–2B models in Q4_K_M (e.g. Qwen3‑1.7B, Llama‑3.2‑1B Q8)
+112	3–4B models in Q4_K_M (e.g. Qwen3‑4B, Llama‑3.2‑3B)
+113	7–8B models in Q4_K_M (e.g. Qwen3‑8B, Llama‑3.1‑8B)
+114	12–14B models in Q4_K_M (e.g. Qwen3‑14B)
+115	30B+ models in Q4 (or splitting bigger models with others)
+116	Recommended: model file up to ~{0} GB → {1}. Estimated speed: ~{2} tok/s.
+117	this device is not the coordinator right now
+118	Emergency takeover: the coordinator is {0} (regular voters unavailable)
+119	The coordinator is now {0}

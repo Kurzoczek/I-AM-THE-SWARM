@@ -1,0 +1,120 @@
+120	I became the coordinator (term {0})
+121	Lost the majority of voters – giving up the coordinator role
+122	Detected a second group of devices after a network failure – merging the swarms
+123	No coordinator – election in progress, try again in a moment
+124	internal forwarding error
+125	The coordinator does not respond: {0}
+126	no coordinator
+127	Handing the coordinator role over to device {0}
+128	UDP discovery unavailable ({0}) – use a manual address
+129	mDNS unavailable ({0}) – open the panel by IP address
+130	resumed after restart
+131	models are being moved to a new folder on this device – try again in a moment
+132	invalid address
+133	Deleted from disk: {0}
+134	Deleted orphaned file: {0}
+135	Found file “{0}” on {1} (it was not in the list – e.g. after a power cut)
+136	Force mode: the system killed {0} – the settings are already at the automatic mode level
+137	Force mode: the system force-killed {0} – lighter settings (step {1}: threads −{2}, RAM −{3} GB)
+138	this is not a GGUF file
+139	damaged GGUF header
+140	text too long in GGUF
+141	unknown array type in GGUF
+142	unknown type in GGUF
+143	services {0}
+144	Closed orphaned process {0} (PID {1})
+145	Model {0} keeps running – engine taken over after restart (PID {1})
+146	rpc-server keeps running (taken over after restart)
+147	waiting for {0} jobs to finish
+148	Update: the wait for jobs has expired – another device will finish them
+149	I am THE SWARM joins your devices (computers, phones) into one
+150	, which computes AI jobs together: conversations, images, speech, music and home services. Each device can be a
+151	(distributes the work) or an
+152	(computes). The swarm chooses the role itself – and hands it over when the coordinator disappears.
+153	Installation on this system ({0})
+154	More devices
+155	swarm QR code
+156	(the phone scans it with the camera) and the
+157	QR code for downloading the app
+158	(computers with an ARM processor:
+159	Unpack to a permanent folder (e.g. Documents\IamTheSwarm) and run
+160	On first launch Windows SmartScreen may warn about an unknown publisher:
+161	More info → Run anyway
+162	Windows Firewall will ask for network access – allow it for
+163	Go through the wizard: it creates a new swarm or joins an existing one on the network.
+164	Debian/Ubuntu/Mint: download the package
+165	– unpack and run {0} (installs in your home folder, no sudo).
+166	Start “I am THE SWARM” from the applications menu. The app runs as a user service (systemd) and starts after login; the icon appears in the tray.
+167	Go through the wizard in the opened browser.
+168	Download the APK: most phones –
+169	; Chromebooks and emulators –
+170	; not sure –
+171	(bigger, works everywhere).
+172	Open the file and allow the browser/file manager to install from unknown sources.
+173	Play Protect may warn that the app is unknown:
+174	More details → Install anyway
+175	. The app does not come from the Play Store, so the warning is normal.
+176	Start the app, allow notifications and background work (no battery optimisation).
+177	In the wizard press
+178	and scan the code from the panel of another device – or create a new swarm.
+179	Unpack and drag
+180	to the Applications folder.
+181	The app is not signed by Apple: on first launch right-click it →
+182	. If macOS still blocks it: System Settings → Privacy & Security →
+183	Open anyway
+184	The panel opens in the browser. Autostart: the app adds itself to the items opened at login.
+185	Show now
+186	All devices must be on the same Wi‑Fi/LAN network. The swarm finds itself (UDP broadcasts on port 7701).
+187	🏠 Dashboard
+188	Swarm summary: the status bar (green – everything works, yellow – something is missing, red – no coordinator), device cards with CPU load, RAM, temperature and battery, and the latest events.
+189	Each tab has its own address (e.g.
+190	) – open it in a separate browser tab or window with Ctrl+click, the middle mouse button or the “Open in new tab” menu.
+191	– devices that vote when a new coordinator is elected.
+192	– the device temporarily does not accept work (battery, temperature, manual pause).
+193	– the device shares memory for splitting a large model.
+194	– the loaded model and what percentage of it the device holds: 100% – the whole model is here; for a model split between devices – the share of each of them and the device that runs it.
+195	RAM for the cluster
+196	threads for the cluster
+197	– how much the swarm really gets. When it is less than set, the reason is shown in brackets: in automatic mode the swarm takes only memory not used by other programs, and reduces threads when saving battery, cooling down or when other programs load the device; the number of threads never exceeds the number of cores (exception: ⚠ Force mode, marked on the card with the “forced limits” badge).
+198	Clicking a device card opens its settings.
+199	💬 Chat
+200	Conversation with the swarm's AI models. The coordinator picks the device that can do it best; if it disappears midway, the answer is finished on another one.
+201	Conversation memory and compression
+202	Attachments
+203	Model choice
+204	– conversation and analysis (language model).
+205	– writing, correcting, translating and summarising texts.
+206	– questions about images, screenshots and documents (a model with the file
+207	– a job for the swarm tool with this purpose. ⚠ next to the mode means that no device has such a tool – add it in the tab
+208	With every question the model gets the whole conversation – including model errors and tool job results. The whole conversation is saved in the browser (no message limit); “Clear” starts over.
+209	When the conversation takes about 70% of the model's context (shown under the answer: “context X% of N”) or stops fitting, the panel
+210	the older part: the model writes a summary of it, and the last four messages stay whole. The button
+211	does it on demand.
+212	Compressed messages do not disappear – they are under “🗜 Compressed messages” to read, together with the earlier summaries.
+213	You set the context in the device settings (“Context (tokens)”, 16,384 by default, 8,192 on a phone). The core reduces it itself when the model was trained on a shorter one or when the context cache does not fit in RAM next to the model.
+214	📎 attaches files; you can also
+215	paste
+216	(Ctrl+V) an image or file from the clipboard or drag it onto the window.
+217	Images go to a multimodal model; text files are pasted into the conversation; audio and video – to tools.
+218	choose the 🖼 Image mode – a language model will describe the image but will not change it.
+219	“The attachment is no longer available” – the file was deleted from the swarm (Files tab) or the conversation comes from another swarm. Clear the conversation (the “Clear” button).
+220	– the best available model for conversation.
+221	🧠 swarm picks the model(s)
+222	– the swarm picks the model for the job (code, images, conversation); when the message contains images, a multimodal model describes them first and a stronger text model answers.
+223	– the same question goes to several models in parallel (also on different devices), and one of them combines the answers. Expand the details of each answer under the message.
+224	(strict mode) – do not fall back to a smaller model when stronger devices are busy; wait instead.
+225	The error “this model does not understand images” means a model without an mmproj file. Download a model from Models → Multimodal models.
+226	List of all jobs: conversations, tools, routines. States:
+227	(no device – the swarm will wait and try again),
+228	Click a job to see its result, files, parameters and the program log.
+229	A job interrupted because a device disappeared is automatically moved to another one (tools that support resuming continue where they stopped).
+230	– runs any tool with a parameter form.
+231	📁 Files and shares
+232	Tool results and files uploaded from the browser. A file can have copies on several devices – you can download it as long as one copy is available.
+233	– the file goes to this device and is visible in the whole swarm.
+234	– copies the file over Wi‑Fi to the chosen device.
+235	– browsing, uploading and downloading files in folders shared by the devices (set in the device configuration).
+236	Deleting a file erases it from the disks of all devices – including those that come back to the network later.
+237	All models visible in the swarm and sources of new ones.
+238	Categories and Hugging Face
+239	Management

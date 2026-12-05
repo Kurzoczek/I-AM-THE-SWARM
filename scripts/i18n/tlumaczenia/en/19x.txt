@@ -1,0 +1,24 @@
+2309	{0} · this device: {1} ({2})
+2310	coordinator
+2311	member
+2312	RAM {0} / {1} · for the cluster up to {2}
+2313	{0}% · {1} cores · threads for the cluster: {2}
+2314	{0} – no tool in the swarm
+2315	Programs for tools and services – {0}
+2316	Used for: {0} · {1}
+2317	Used for: {0}
+2318	Whisper “base” model (fast)
+2319	and do not require administrator rights. Installing from the package manager works after installing the app from a .deb/.rpm package – otherwise use the command given next to the program.
+2320	none
+2321	Required: {0}
+2322	Podman or Docker
+2323	{0} RAM · {1} threads · {2} jobs at once · mode {3}
+2324	auto
+2325	{0} threads · {1}
+2326	Free {0} of {1} on this disk · downloaded models take {2}
+2327	– the device that distributes the jobs
+2328	next to a service shows its description and tutorial
+2329	– how many seconds to wait for stronger devices before the swarm uses a smaller model; number of copies of the model cluster's model
+2330	In the app (e.g. YuE2 Studio) point to the folder Models/<author>__<name> or turn it into a swarm tool (
+2331	(e.g. Gemma 3, Qwen2.5-VL, SmolVLM). Download
+871	Language

@@ -1,0 +1,137 @@
+package main
+
+// Wyciąga komunikaty rdzenia jako wzorce: "Zadanie „{0}” zakończone na {1}".
+// Łańcuchy "a"+x+"b" i formaty Sprintf/Errorf/logf (%s, %d, %v… → {n}).
+import (
+	"encoding/json"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+var pl = regexp.MustCompile(`[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]|\b(w|z|na|do|nie|się|jest|lub|dla|po|od|przez|już|bez|brak|Brak|Nie|urządzeni\w*|model\w*|zadani\w*)\b`)
+var verb = regexp.MustCompile(`%[-+# 0]*[0-9]*(\.[0-9]+)?[vsdqfgxXtTc%]`)
+
+func fromFormat(f string) string {
+	n := 0
+	return verb.ReplaceAllStringFunc(f, func(v string) string {
+		if v == "%%" {
+			return "%"
+		}
+		s := "{" + strconv.Itoa(n) + "}"
+		n++
+		return s
+	})
+}
+
+func main() {
+	out := map[string]string{}
+	seen := map[ast.Node]bool{}
+	files, _ := filepath.Glob(os.Args[1] + "/*.go")
+	fs := token.NewFileSet()
+	add := func(s string, pos token.Pos) {
+		s = strings.TrimSpace(s)
+		if len(s) < 2 || !pl.MatchString(s) {
+			return
+		}
+		if strings.TrimSpace(regexp.MustCompile(`\{\d+\}`).ReplaceAllString(s, "")) == "" {
+			return
+		}
+		out[s] = fmt.Sprintf("%s:%d", filepath.Base(fs.Position(pos).Filename), fs.Position(pos).Line)
+	}
+	var flat func(e ast.Expr, parts *[]ast.Expr)
+	flat = func(e ast.Expr, parts *[]ast.Expr) {
+		if b, ok := e.(*ast.BinaryExpr); ok && b.Op == token.ADD {
+			seen[b] = true
+			flat(b.X, parts)
+			flat(b.Y, parts)
+			return
+		}
+		if p, ok := e.(*ast.ParenExpr); ok {
+			flat(p.X, parts)
+			return
+		}
+		*parts = append(*parts, e)
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		af, err := parser.ParseFile(fs, f, nil, 0)
+		if err != nil {
+			continue
+		}
+		ast.Inspect(af, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.CallExpr:
+				name := ""
+				switch fn := x.Fun.(type) {
+				case *ast.SelectorExpr:
+					name = fn.Sel.Name
+				case *ast.Ident:
+					name = fn.Name
+				}
+				if strings.HasSuffix(name, "f") && len(x.Args) > 0 { // Sprintf, Errorf, logf, Printf, Fprintf…
+					idx := 0
+					if name == "Fprintf" {
+						idx = 1
+					}
+					if idx < len(x.Args) {
+						if bl, ok := x.Args[idx].(*ast.BasicLit); ok && bl.Kind == token.STRING {
+							s, _ := strconv.Unquote(bl.Value)
+							if strings.Contains(s, "%") {
+								seen[bl] = true
+								add(fromFormat(s), bl.Pos())
+							}
+						}
+					}
+				}
+			case *ast.BinaryExpr:
+				if x.Op != token.ADD || seen[x] {
+					return true
+				}
+				var parts []ast.Expr
+				flat(x, &parts)
+				hasLit := false
+				s, k := "", 0
+				for _, p := range parts {
+					if bl, ok := p.(*ast.BasicLit); ok && bl.Kind == token.STRING {
+						v, _ := strconv.Unquote(bl.Value)
+						s += v
+						seen[bl] = true
+						hasLit = true
+					} else {
+						s += "{" + strconv.Itoa(k) + "}"
+						k++
+					}
+				}
+				if hasLit {
+					for _, line := range strings.Split(s, "\n") {
+						add(line, x.Pos())
+					}
+				}
+			case *ast.BasicLit:
+				if x.Kind == token.STRING && !seen[x] {
+					v, _ := strconv.Unquote(x.Value)
+					for _, line := range strings.Split(v, "\n") {
+						add(line, x.Pos())
+					}
+				}
+			}
+			return true
+		})
+	}
+	b, _ := json.MarshalIndent(out, "", " ")
+	os.WriteFile(os.Args[2], b, 0o644)
+	n := 0
+	for k := range out {
+		n += len(k)
+	}
+	fmt.Println(len(out), "wzorców, znaków:", n)
+}

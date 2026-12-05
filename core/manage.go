@@ -33,6 +33,7 @@ var ring = &logRing{}
 
 func (l *logRing) Write(b []byte) (int, error) {
 	os.Stderr.Write(b)
+	appLog.write(string(b))
 	l.mu.Lock()
 	for _, s := range strings.Split(strings.TrimRight(string(b), "\n"), "\n") {
 		l.lines = append(l.lines, s)
@@ -91,11 +92,19 @@ func (a *App) handleManage(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"ok": true})
 		go func() {
 			time.Sleep(700 * time.Millisecond)
-			a.shutdown()
+			if code == exitRestart {
+				a.restartKeep(code, true, "keep") // model w pamięci i usługi działają dalej
+			}
+			a.shutdownAll()
+			markCleanExit()
 			os.Exit(code)
 		}()
+	case "restart-services":
+		n := a.ag.svc.RestartAll()
+		logf("Usługi uruchomione ponownie na polecenie %s (%d)", who, n)
+		writeJSON(w, 200, map[string]any{"ok": true, "count": n})
 	default:
-		httpErr(w, 400, "akcja: pause | resume | restart | quit")
+		httpErr(w, 400, "akcja: pause | resume | restart | restart-services | quit")
 	}
 }
 

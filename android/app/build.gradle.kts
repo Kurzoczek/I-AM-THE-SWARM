@@ -23,8 +23,17 @@ android {
         minSdk = 29          // Android 10+ (WifiLock niskich opóźnień, stan termiczny)
         targetSdk = 35
         versionCode = (System.getenv("SWARM_VERSION_CODE") ?: "2").toInt()
-        versionName = System.getenv("SWARM_VERSION_NAME") ?: "0.5.1"
-        ndk { abiFilters += listOf("arm64-v8a") }
+        versionName = System.getenv("SWARM_VERSION_NAME") ?: "0.7.1"
+    }
+
+    // osobne APK dla każdej architektury procesora + jedno uniwersalne (wszystkie naraz)
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+            isUniversalApk = true
+        }
     }
 
     signingConfigs {
@@ -82,6 +91,11 @@ tasks.register("checkNativeBinaries") {
                 "Zbuduj go poleceniem (w katalogu core): GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -o ../android/app/src/main/jniLibs/arm64-v8a/libswarm.so .\n" +
                 "albo użyj GitHub Actions (zakładka Actions → Zbuduj wszystko)."
             )
+        }
+        for (abi in listOf("armeabi-v7a", "x86_64", "x86")) {
+            if (!file("src/main/jniLibs/$abi/libswarm.so").exists()) {
+                logger.warn("UWAGA: brak rdzenia dla $abi – APK tej architektury nie uruchomi roju.")
+            }
         }
         if (!file("src/main/jniLibs/arm64-v8a/libllama_server.so").exists()) {
             logger.warn("UWAGA: brak wbudowanego llama-server – aplikacja zadziała, ale telefon będzie mógł liczyć tylko przez zewnętrzne serwery. Uruchom scripts/build-llama-android.sh.")

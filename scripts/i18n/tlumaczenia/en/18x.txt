@@ -1,0 +1,161 @@
+2145	Settings → Accounts
+2146	🔋 battery
+2147	– paused
+2148	Latest events
+2149	Pasted a file from the clipboard
+2150	Pasted files from the clipboard:
+2151	Several models at once
+2152	· copying…
+2156	⏳ loading the model {0}%
+2157	⏳ loading the model
+2158	Model categories
+2159	Name (optional)
+2160	Fallback models
+2161	model copies
+2162	Automatic copies
+2163	Multimodal models
+2164	Any → any (omni)
+2165	Questions about an image
+2166	Questions about a document
+2167	multi-file repository
+2168	Choose files…
+2169	Opinions, downloads, trust…
+2170	Model page ↗
+2171	Any → any
+2172	Text generation (chat)
+2173	Questions about tables
+2174	Mask generation
+2175	Keypoint detection
+2176	Speech recognition
+2177	Voice activity detection
+2178	Tabular data
+2179	Reinforcement learning
+2180	Trending now
+2181	Most liked
+2182	Recently updated
+2183	CC BY-NC 4.0 (non-commercial)
+2184	e.g. bartowski, ggml-org, speakleash
+2185	Hugging Face – all models
+2186	Format / library
+2187	Downloads (30 days)
+2188	non-commercial licence
+2189	Files / download
+2190	page ↗
+2191	· updated
+2192	🔓 uncensored
+2193	❔ filter unknown
+2194	◐ base
+2195	❔ unknown
+2196	{0} (automatic rating)
+2197	score {0} pts
+2198	{0} (free RAM: {1})
+2199	(free RAM:
+2200	Download selected
+2201	Select files
+2202	A family of open music models (song generation, codec, lyrics recognition).
+2203	project page ↗
+2204	Music apps (YuE2 Studio…)
+2205	⬆ Update all ({0})
+2206	⬆ Update all (
+2207	Latest release ({0}):
+2208	Latest release (
+2209	, failed
+2210	, done
+2211	downloading {0}%
+2212	restart
+2213	Without asking
+2214	Queue stopped
+2215	Restarting…
+2216	Closing the app…
+2217	Work paused
+2218	Work resumed
+2219	· files:
+2220	🐧 Other Linux (Arch, Alpine…) – x64
+2221	App download QR code
+2222	🎵 music
+2223	🔧 other
+2224	Converts the file format (e.g. video → mp3, wav → flac).
+2225	ACE-Step – music
+2226	Song lyrics
+2227	Starting image (optional)
+2228	Required program:
+2229	Used for
+2230	Advanced: JSON definition
+2231	↻ Reinstall
+2232	✓ downloaded
+2233	· free
+2234	Context (tokens)
+2235	Extra arguments
+2236	Extra rpc-server arguments
+2237	Free space:
+2238	, free there
+2239	– free {0} ·
+2240	– free
+2241	Folder changed:
+2242	Folder changed: {0}.
+2243	delete automatically
+2244	Fallback model name
+2245	Download address
+2246	Technical state
+2247	Install Podman or Docker.
+2248	In Cloudflare add a “Public hostname”, e.g. panel.yourdomain.com → http://localhost:7700.
+2249	Install the required programs
+2250	install the required programs
+2251	Website
+2252	Website folder
+2253	GitHub repository (optional)
+2254	AI routines
+2255	+ New routine
+2256	Morning summary
+2257	Daily at (HH:MM)
+2258	Model purposes
+2259	First start:
+2260	Advanced settings →
+2261	Member only – never coordinator
+2262	🚀 Getting started
+2263	, old 32-bit:
+2264	private networks
+2265	Fedora/openSUSE: package
+2266	Other distributions (Arch, Alpine…): archive
+2267	; older 32-bit –
+2268	🧩 Multimodal
+2269	🎵 Music
+2270	editing an image
+2271	Ask several models at once
+2272	This model only
+2273	Modes (buttons above the input field)
+2274	📋 Jobs
+2275	trust rating
+2276	Music apps
+2277	(e.g. speech recognition).
+2278	– scheduled requests (e.g. a morning summary) saved as files.
+2279	↻ Restart
+2280	install automatically
+2281	Update all
+2282	– model splitting (rpc-server),
+2283	{0} – model splitting (rpc-server),
+2284	– its encrypted tunnel
+2285	{0} – model splitting (rpc-server), {1} – its encrypted tunnel
+2286	Virtual models:
+2287	Several models at once:
+2288	Images, speech, transcription, music, video:
+2289	🕒 Events
+2290	⚙️ Settings
+2291	fallback model
+2292	(chat, jobs),
+2293	Android: “Update failed … lookup github.com … connection refused”
+2294	Windows: SmartScreen blocks the launch
+2295	download QR code
+2296	(a Polish model) or
+2297	Multimodal models → image + text
+2298	Reading text (Piper)
+2299	Music (ACE-Step, YuE)
+2300	Music (ACE-Step – Python script)
+2301	In the chat choose the mode
+2302	Empty template
+2303	Jellyfin (media)
+2304	In Cloudflare add a Public hostname, e.g. swarm.yourdomain.com →
+2305	(chat, jobs) or
+2306	Morning summary (AI routine)
+2307	Linux package (.deb/.rpm)
+2308	Projects used

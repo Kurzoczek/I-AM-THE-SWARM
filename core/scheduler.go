@@ -6,7 +6,9 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -193,8 +195,13 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 	}
 	if j.Kind == "tool" {
 		best, bs := "", -1.0
+		missing := ""
 		for _, c := range cands {
 			for _, t := range c.r.Tools {
+				if t.Name == j.Tool && t.Missing != "" {
+					missing = t.Missing
+					continue
+				}
 				if t.Name == j.Tool && (t.MinRAMMB == 0 || c.r.RAMBudget>>20 >= uint64(t.MinRAMMB)) {
 					if sc := nodeScore(c.r, false, busyCount(st, c.id)); sc > bs {
 						best, bs = c.id, sc
@@ -205,7 +212,23 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 		if best != "" {
 			return pickResult{node: best}, ""
 		}
+		// za mało RAM – urządzenie, na którym narzędzie zmieści się razem ze swapem (wolniej)
+		for _, c := range cands {
+			for _, t := range c.r.Tools {
+				if t.Name == j.Tool && t.Missing == "" && t.MinRAMMB > 0 && (c.r.RAMBudget+c.r.SwapBudget)>>20 >= uint64(t.MinRAMMB) {
+					if sc := nodeScore(c.r, false, busyCount(st, c.id)); sc > bs {
+						best, bs = c.id, sc
+					}
+				}
+			}
+		}
+		if best != "" {
+			return pickResult{node: best, note: "za mało RAM – korzysta ze swapu (wolniej)"}, ""
+		}
 		if !degradeOK {
+			if missing != "" {
+				return pickResult{}, "brakuje programu " + missing + " na urządzeniach z tym narzędziem – zainstaluj go w Narzędzia → Programy; zadanie poczeka"
+			}
 			return pickResult{}, "czekam na urządzenie z narzędziem „" + j.Tool + "”, potem zastępstwo"
 		}
 		// zastępstwo: inne narzędzie o tym samym przeznaczeniu (najpierw „najmocniejsze”)
@@ -223,12 +246,15 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 		alt, altNode, altRAM := "", "", -1
 		for _, c := range cands {
 			for _, t := range c.r.Tools {
-				if t.Purpose == purpose && t.Name != j.Tool && (t.MinRAMMB == 0 || c.r.RAMBudget>>20 >= uint64(t.MinRAMMB)) && t.MinRAMMB > altRAM {
+				if t.Purpose == purpose && t.Name != j.Tool && t.Missing == "" && (t.MinRAMMB == 0 || c.r.RAMBudget>>20 >= uint64(t.MinRAMMB)) && t.MinRAMMB > altRAM {
 					alt, altNode, altRAM = t.Name, c.id, t.MinRAMMB
 				}
 			}
 		}
 		if alt == "" {
+			if missing != "" {
+				return pickResult{}, "brakuje programu " + missing + " na urządzeniach z tym narzędziem – zainstaluj go w Narzędzia → Programy; zadanie poczeka"
+			}
 			return pickResult{}, "brak urządzenia z narzędziem do: " + purposeName(purpose)
 		}
 		return pickResult{node: altNode, tool: alt, note: "zastępstwo: " + alt + " zamiast " + j.Tool}, ""
@@ -269,22 +295,38 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 			loaded bool
 		}
 		seen := map[string]mc{}
-		matching := func(name string) bool { return hasPurpose(modelPurposes(name, st.Settings.ModelPurposes), purpose) }
+		matchingName := func(name string) bool { return hasPurpose(modelPurposes(name, st.Settings.ModelPurposes), purpose) }
+		// obrazy: lokalny model musi mieć projektor (mmproj) – sama nazwa „vision” nie wystarczy
+		matchingModel := func(m ModelInfo) bool {
+			if purpose == "vision" && m.Source == "local" {
+				return m.Vision
+			}
+			return matchingName(m.Name)
+		}
 		anyMatch := false
 		for _, c := range cands {
 			for _, m := range c.r.Models {
-				if matching(m.Name) {
+				if matchingModel(m) {
 					anyMatch = true
 				}
 			}
 		}
+		if purpose == "vision" && !anyMatch {
+			return pickResult{}, "żaden model w roju nie rozumie obrazów – pobierz model multimodalny razem z plikiem mmproj (Modele → Modele multimodalne)"
+		}
+		withSwap := false // gdy żaden model nie mieści się w RAM – drugi przebieg ze swapem (najmniejszy model pierwszy)
+	collect:
 		for _, c := range cands {
 			for _, m := range c.r.Models {
-				fits := m.Source != "local" || uint64(float64(m.Size)*1.15)+256<<20 <= c.r.RAMBudget
+				room := c.r.RAMBudget
+				if withSwap {
+					room += c.r.SwapBudget
+				}
+				fits := m.Source != "local" || uint64(float64(m.Size)*1.15)+256<<20 <= room
 				if !fits {
 					continue
 				}
-				if anyMatch && !matching(m.Name) {
+				if anyMatch && !matchingModel(m) {
 					continue
 				}
 				if hasPurpose(modelPurposes(m.Name, st.Settings.ModelPurposes), "embedding") && purpose != "embedding" {
@@ -299,9 +341,16 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 		for _, v := range seen {
 			all = append(all, v)
 		}
+		if len(all) == 0 && !withSwap {
+			withSwap = true
+			goto collect
+		}
 		sort.Slice(all, func(a, b int) bool {
 			if all[a].loaded != all[b].loaded {
 				return all[a].loaded
+			}
+			if withSwap {
+				return all[a].size < all[b].size
 			}
 			return all[a].size > all[b].size
 		})
@@ -319,14 +368,21 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 		best, bs := "", -1.0
 		var headForShard *candRef
 		var headSize int64
+		var reuse *candRef // urządzenie, które ten model już ma w pamięci (albo właśnie wczytuje) podzielony z innymi
 		for _, c := range cands {
+			inMem := c.r.LoadedModel == model || c.r.LoadingModel == model
+			if inMem && len(c.r.RPCUse) > 0 && (reuse == nil || c.r.LoadedModel == model) {
+				cc := c
+				reuse = &cc
+			}
 			for _, m := range c.r.Models {
 				if m.Name != model {
 					continue
 				}
-				fits := m.Source != "local" || m.Loaded || uint64(float64(m.Size)*1.15)+256<<20 <= c.r.RAMBudget
+				here := (m.Loaded || c.r.LoadingModel == model) && len(c.r.RPCUse) == 0 // cały model w pamięci tego urządzenia
+				fits := m.Source != "local" || here || uint64(float64(m.Size)*1.15)+256<<20 <= c.r.RAMBudget
 				if fits {
-					if sc := nodeScore(c.r, m.Loaded, busyCount(st, c.id)); sc > bs {
+					if sc := nodeScore(c.r, here, busyCount(st, c.id)); sc > bs {
 						best, bs = c.id, sc
 					}
 				} else if m.Source == "local" && (headForShard == nil || c.r.RAMBudget > headForShard.r.RAMBudget) {
@@ -338,6 +394,20 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 		note := ""
 		if i > 0 {
 			note = fmt.Sprintf("wariant zapasowy: %s zamiast %s", model, models[0])
+		}
+		// model już jest (albo właśnie się wczytuje) w pamięci kilku urządzeń – zadanie idzie tam, z tym samym
+		// podziałem, zamiast wczytywać go od nowa
+		if reuse != nil && st.Settings.AllowSharding {
+			n2 := note
+			if n2 != "" {
+				n2 += "; "
+			}
+			if reuse.r.LoadingModel == model {
+				n2 += fmt.Sprintf("czeka na wczytanie modelu na %s (%d%%)", reuse.r.Name, reuse.r.LoadingPct)
+			} else {
+				n2 += fmt.Sprintf("model podzielony na %d urządzenia (już w pamięci)", len(reuse.r.RPCUse)+1)
+			}
+			return pickResult{node: reuse.id, model: model, rpc: append([]string(nil), reuse.r.RPCUse...), note: n2}, ""
 		}
 		if best != "" {
 			return pickResult{node: best, model: model, note: note}, ""
@@ -389,6 +459,26 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 				return pickResult{node: headForShard.id, model: model, rpc: chosen, note: n2}, ""
 			}
 		}
+		// za mało RAM nawet po podzieleniu – urządzenie, na którym model zmieści się razem ze swapem
+		// (model jest czytany z pliku – mmap – więc system dociąga jego części z dysku; wolniej)
+		swapBest, swapScore := "", -1.0
+		for _, c := range cands {
+			for _, m := range c.r.Models {
+				if m.Name == model && m.Source == "local" && c.r.SwapBudget > 0 &&
+					uint64(float64(m.Size)*1.15)+256<<20 <= c.r.RAMBudget+c.r.SwapBudget {
+					if sc := nodeScore(c.r, false, busyCount(st, c.id)) + float64(c.r.RAMBudget>>30); sc > swapScore {
+						swapBest, swapScore = c.id, sc
+					}
+				}
+			}
+		}
+		if swapBest != "" {
+			n2 := note
+			if n2 != "" {
+				n2 += "; "
+			}
+			return pickResult{node: swapBest, model: model, note: n2 + "za mało RAM – model korzysta ze swapu (wolniej)"}, ""
+		}
 	}
 	if want != "" && want != "auto" {
 		if !degradeOK {
@@ -439,9 +529,10 @@ func (s *Scheduler) ladder(st *State, cands []candRef, primary, purpose string) 
 				if m.Name != model {
 					continue
 				}
-				fits := m.Source != "local" || m.Loaded || uint64(float64(m.Size)*1.15)+256<<20 <= c.r.RAMBudget
+				here := (m.Loaded || c.r.LoadingModel == model) && len(c.r.RPCUse) == 0
+				fits := m.Source != "local" || here || uint64(float64(m.Size)*1.15)+256<<20 <= c.r.RAMBudget
 				if fits {
-					if sc := nodeScore(c.r, m.Loaded, busyCount(st, c.id)); sc > bs {
+					if sc := nodeScore(c.r, here, busyCount(st, c.id)); sc > bs {
 						best, bs = c.id, sc
 					}
 				}
@@ -727,6 +818,16 @@ func (s *Scheduler) onProgress(p progressReq) int {
 		if j.Kind == "chat" && len(p.Partial) >= len(j.Partial) {
 			j.Partial = p.Partial
 		}
+		if len(p.Thinking) > len(j.Thinking) {
+			j.Thinking = p.Thinking
+		}
+		// wczytywanie modelu – w Zdarzeniach start, co 25% i koniec (nie co 10 s)
+		if strings.HasPrefix(p.Note, "wczytuję model") || strings.HasPrefix(p.Note, "wczytano model") {
+			oldB, newB := loadBucket(j.Note), loadBucket(p.Note)
+			if strings.HasPrefix(p.Note, "wczytano") || !strings.HasPrefix(j.Note, "wczytuję model") || newB != oldB {
+				st.addEvent("info", st.nodeName(p.Node)+": "+p.Note+" (zadanie „"+j.Title+"”)")
+			}
+		}
 		if p.Log != "" {
 			j.Log = p.Log
 		}
@@ -776,6 +877,10 @@ func (s *Scheduler) onDone(d doneReq) (int, uint64) {
 			return
 		}
 		j.Status, j.Result, j.Finish, j.Finished, j.Progress = "done", d.Result, d.Finish, time.Now(), 100
+		if len(d.Thinking) > len(j.Thinking) {
+			j.Thinking = d.Thinking
+		}
+		j.Ctx, j.Tokens = d.Ctx, d.Tokens
 		if j.Kind == "chat" {
 			j.Partial = ""
 		}
@@ -925,7 +1030,7 @@ func modelPurposes(name string, overrides map[string][]string) []string {
 		return []string{"embedding"}
 	case has("coder", "codestral", "devstral", "starcoder", "codegemma", "codellama", "code-"):
 		return []string{"code", "chat"}
-	case has("-vl", "vl-", "vision", "llava", "minicpm-v", "moondream", "pixtral"):
+	case has("-vl", "vl-", "vision", "llava", "minicpm-v", "moondream", "pixtral", "gemma-3", "gemma3", "smolvlm", "internvl", "mistral-small-3.1", "qwen2.5-omni", "omni"):
 		return []string{"vision", "chat"}
 	}
 	return []string{"chat", "code"}
@@ -1109,4 +1214,16 @@ func planCluster(st *State, reports map[string]*Report, alive func(string) bool,
 type candRef struct {
 	id string
 	r  *Report
+}
+
+var rePct = regexp.MustCompile(`(\d+)%`)
+
+// loadBucket – ćwiartka postępu wczytywania z notatki („… 45% …” → 1), -1 gdy brak procentu.
+func loadBucket(note string) int {
+	m := rePct.FindStringSubmatch(note)
+	if m == nil {
+		return -1
+	}
+	n, _ := strconv.Atoi(m[1])
+	return n / 25
 }

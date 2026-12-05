@@ -33,13 +33,27 @@ func main() {
 	}
 	log.SetFlags(log.Ltime)
 	if *sysUpdate {
-		os.Exit(runSystemUpdate())
+		u := runSystemUpdate()
+		i := runSystemInstall() // prośba o instalację programu (Narzędzia → Programy)
+		os.Exit(maxInt(u, i))
 	}
+	setupResolver() // Android: DNS z sieci telefonu (bez /etc/resolv.conf)
+	useBundledLlama()
 
+	openFileLog(*dataDir)
 	cfg, err := loadConfig(*dataDir)
 	if err != nil {
 		log.Fatalf("Błąd konfiguracji: %v", err)
 	}
+	keepScreenAwake(cfg.Snapshot())
+	logLang = normLang(cfg.Snapshot().Lang)
+	if logLang == "" {
+		logLang = systemLang()
+	}
+	loadForce(*dataDir)
+	forceMode = func() (bool, string) { L := cfg.Snapshot().Limits; return L.Mode == "force", forceSig(L) }
+	killedBefore := !*wake && startAliveMark(*dataDir)
+	addToolPaths(cfg.Snapshot()) // programy zainstalowane przez rój (Narzędzia → Programy)
 	cfg.Update(func(c *Config) {
 		if *port > 0 {
 			c.HTTPPort = *port
@@ -55,6 +69,8 @@ func main() {
 		os.Exit(runWakeCLI(cfg.Snapshot(), *dataDir, *wakeTimeout))
 	}
 	snap := cfg.Snapshot()
+	sweepModelsMove(snap, *dataDir)
+	ensureDirs(snap)
 	ip := snap.Advertise
 	if ip == "" {
 		ip = localIP()
@@ -65,15 +81,23 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	app := &App{cfg: cfg, dataDir: *dataDir, self: self, ctx: ctx, started: time.Now()}
 	app.cl = newCluster(cfg, *dataDir, self)
+	forceEvent = app.event
+	if killedBefore { // poprzednia aplikacja została siłowo zamknięta (np. brak pamięci)
+		go func() { time.Sleep(10 * time.Second); forceKilled("aplikację roju") }()
+	}
 	app.ag = newAgent(cfg, app.cl, self)
 	app.sch = newScheduler(app.cl)
 	app.disc = newDiscovery(app)
+	app.adoptProcs() // modele i usługi z poprzedniego uruchomienia działają dalej
+	go app.procWatch()
 	go app.disc.Run(ctx)
 	app.cl.resolve = app.disc.AddrOf
 	go app.watchIP()
 	go ensureLinger()
 	go app.updateLoop()
 	go app.watchBinary()
+	go app.desktopUpdateAsk()
+	go app.watchInstallResult()
 
 	app.applySecurity()
 	go app.securityLoop()
@@ -93,6 +117,7 @@ func main() {
 	fmt.Printf("  Panel z innych urządzeń: http://%s\n", self.HTTP)
 	if snap.SetupDone {
 		fmt.Printf("  Koordynator (gdy działa mDNS): http://%s:%d\n", mdnsName, snap.HTTPPort)
+		app.maybeBootstrapNew()
 		if *autostart && snap.AutoJoin != "auto" && !skipGate(*dataDir) {
 			fmt.Println("  Uruchomienie automatyczne – czekam na zgodę na dołączenie do roju")
 			go app.runGate()
@@ -109,11 +134,18 @@ func main() {
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	<-sig
 	fmt.Println("Zamykanie…")
+	if exeReplaced() || recentlyAdopted() {
+		// instalator paczki podmienił program i uruchamia usługę ponownie – modele i usługi zostają
+		_, _, keepModels, services := app.updateRestartPolicy()
+		os.WriteFile(skipGateMarker(app.dataDir), []byte("update"), 0o644)
+		app.restartKeep(0, keepModels, services)
+	}
 	cancel()
-	app.shutdown()
+	app.shutdownAll()
 	sctx, c2 := context.WithTimeout(context.Background(), 3*time.Second)
 	defer c2()
 	srv.Shutdown(sctx)
+	markCleanExit()
 }
 
 func (a *App) startServices() {

@@ -1,0 +1,119 @@
+600	📶 This device is back in the network of the swarm “{0}”
+601	The app started automatically and is waiting for consent to join. You can give consent here or in the coordinator's panel (or of another swarm device).
+602	Join the swarm
+603	Not now
+604	Change the behaviour: Devices → device settings → “After start or connecting to Wi‑Fi”.
+605	Joining…
+606	The device stays outside the swarm
+607	⬆ There is a new app version for {0} device(s)
+608	Devices → Updates
+610	({0}) is back in the network and asks for consent to join the swarm.
+611	🔐 Create an administrator account with a password – then you log in to the panel from other devices with an account, not with the swarm key.
+612	Later
+613	Consent sent
+614	This device will join without asking
+615	Denied
+616	Removed from “always allow”
+617	Log in to the swarm “{0}”
+618	User
+619	Password
+620	I have the swarm key
+621	Swarm key (works like an administrator account)
+622	Unencrypted connection – the password travels over the network in plain text.
+623	Switch to HTTPS
+624	Login error
+625	Wrong key
+626	user
+627	viewer
+628	Dashboard
+629	Chat
+630	Tools
+631	Services
+632	Devices
+633	Network
+634	Help
+635	⚠ “Force” mode: the swarm takes exactly the set number of threads (even more than cores; 0 – all cores) and the full RAM limit – including memory used by other programs – and does not reduce work under load, battery saving or cooling. The device may slow down, and in extreme cases the operating system may force-kill processes (the swarm app, the model engine or other programs). When the system force-kills a swarm process, the device switches to lighter settings by itself (threads −1, RAM −1 GB per step) – down to the automatic mode values. The set battery and temperature thresholds still apply.
+636	Language
+637	queued
+638	error
+639	No data
+640	No coordinator – a new one is being elected (normal for a few seconds)
+641	Cluster healthy · coordinator: {0} · {1} device(s)
+642	Lost connection to this device ({0}). Retrying…
+643	Expand all
+644	Collapse all
+645	Swarm
+646	{0} · runs it, parts on {1} device(s)
+647	part (split by memory)
+648	available
+649	disconnected
+650	lends RAM
+651	manual mode
+652	· eased by {0} {1} after a process was force-killed
+653	no test
+654	(disabled for the swarm)
+655	Model
+656	⚡ charging
+657	Manual
+658	⚠ Force
+659	No report from the device
+660	In automatic mode the swarm takes only memory not used by other programs. In Manual and Force modes (device settings) – the full limit.
+661	(set {0}% = {1} – the rest is used by other programs)
+662	– the device has {0} cores
+663	devices available
+664	RAM for the cluster (of {0}{1})
+665	jobs running
+666	queued / waiting
+667	models in the swarm
+668	power pool (RAM shared with others · total GFLOPS)
+669	· set {0}, the rest is used by other programs
+670	No events
+671	🕒 Cluster timeline
+672	💾 Save to file
+673	{0} events (the swarm keeps the last 400; the full history of each device is in its log: Devices → Manage → 📜 Log).
+674	🗑 Clear history
+675	events (the swarm keeps the last 400; the full history of each device is in its log: Devices → Manage → 📜 Log).
+676	[ERROR]
+677	Clear the event history of the whole swarm? One entry about the clearing will remain. Device logs (📜 Log) stay unchanged.
+678	Event history cleared
+679	Latency between devices (Wi‑Fi)
+680	Response time measured by the device in the row to the device in the column. Green < 15 ms, yellow < 60 ms. High values on phones usually mean Wi‑Fi power saving.
+681	from \ to
+682	Wi‑Fi signal
+683	Device
+684	Signal
+685	Link
+686	Could not save the conversation in the browser:
+687	Replace the older part of the conversation with a summary – the original stays readable
+688	Write a message… (Enter – send, Shift+Enter – new line)
+689	Attach files
+690	Drop files to add them to the message
+691	Images, text and code files, audio and video · you can also paste from the clipboard (Ctrl+V)
+692	Save files from tools on
+693	🔧 Tool
+694	Clear
+695	Full model only (do not fall back to a smaller one, wait for stronger devices)
+696	Show the work progress and the model's thinking (loading, devices, reasoning)
+697	Ask several models at once and combine the answers
+698	📎 Attach
+699	Send
+700	Wait until the current message is sent
+701	Conversation and analysis – language model
+702	Writing, editing, translating, summarising
+703	Text + images (and other media) – multimodal model
+704	Creating and editing images – description in the field, optionally an image as an attachment
+705	Creating and editing video – description in the field, optionally an image/clip as an attachment
+706	Creating and editing music (ACE-Step, YuE2 Studio…) – description/lyrics in the field
+707	best for conversation
+708	best for code
+709	The same question goes to each selected model – the swarm spreads them across devices. Then one model combines the answers into the best one.
+710	Answers combined by
+711	Save
+712	Cancel
+713	the best conversation model
+714	do not combine – show separately
+715	– no tool in the swarm
+716	no device has a tool for this mode – add it in the tab
+717	tool “{0}” is added, but the program is missing – install {1} in
+718	Tools → Programs
+719	Describe the image to create or the change to the attached image…

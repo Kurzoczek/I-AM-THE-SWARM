@@ -14,3 +14,7 @@ windows/IamTheSwarm/llama/
 .idea/
 *.iml
 .vs/
+__pycache__/
+core/iamtheswarm
+core/swarm
+dist/

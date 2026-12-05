@@ -10,10 +10,64 @@ permissions:
   contents: write
 
 env:
-  LLAMA_TAG: b8064        # wersja llama.cpp wbudowywana w aplikacje
+  LLAMA_TAG: b12988       # wersja llama.cpp wbudowywana w aplikacje (gemma4 od b8637)
 
 jobs:
-  # ---------- rdzeń roju (Go) dla wszystkich systemów ----------
+  lora:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++-aarch64-linux-gnu
+      - run: mkdir -p dist && bash scripts/build-lora-tool.sh dist amd64 && bash scripts/build-lora-tool.sh dist arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lora
+          path: dist/
+  lora-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: git clone --depth 1 --branch "$LLAMA_TAG" https://github.com/ggml-org/llama.cpp.git llama-lora-src
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          cmake -S llama-lora-src -B build-x64 -A x64 -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_CURL=OFF
+          cmake --build build-x64 --config Release --target llama-finetune
+          Copy-Item build-x64/bin/Release/llama-finetune.exe dist/llama-finetune-windows-x64.exe
+          cmake -S llama-lora-src -B build-arm64 -A ARM64 -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_CURL=OFF
+          cmake --build build-arm64 --config Release --target llama-finetune
+          Copy-Item build-arm64/bin/Release/llama-finetune.exe dist/llama-finetune-windows-arm64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lora-windows
+          path: dist/
+  lora-macos:
+    strategy:
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-14 }
+          - { arch: x86_64, runner: macos-13 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p dist && bash scripts/build-lora-tool-macos.sh dist "${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lora-macos-${{ matrix.arch }}
+          path: dist/
+  lora-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
+      - run: mkdir -p dist && bash scripts/build-lora-tool-android.sh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lora-android
+          path: dist/
+  # ---------- rdzeń roju (Go) dla wszystkich systemów i architektur ----------
   core:
     runs-on: ubuntu-latest
     steps:
@@ -29,17 +83,32 @@ jobs:
         run: |
           mkdir -p ../dist
           BT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          for t in windows/amd64 linux/amd64 linux/arm64 android/arm64 darwin/arm64; do
+          LDF="-s -w -X main.appBuild=${{ github.run_number }} -X main.appBuildTime=$BT -X main.llamaTag=$LLAMA_TAG"
+          # bez cgo: Windows, Linux, macOS, FreeBSD i Android arm64
+          for t in windows/amd64 windows/arm64 windows/386 linux/amd64 linux/arm64 linux/arm linux/386 linux/riscv64 \
+                   darwin/amd64 darwin/arm64 freebsd/amd64 freebsd/arm64 android/arm64; do
             os=${t%/*}; ar=${t#*/}; ext=""; [ "$os" = windows ] && ext=".exe"
-            CGO_ENABLED=0 GOOS=$os GOARCH=$ar go build -trimpath -ldflags="-s -w -X main.appBuild=${{ github.run_number }} -X main.appBuildTime=$BT" -o ../dist/swarm-$os-$ar$ext .
+            CGO_ENABLED=0 GOOS=$os GOARCH=$ar GOARM=7 go build -trimpath -ldflags="$LDF" -o ../dist/swarm-$os-$ar$ext .
             echo "OK $t"
           done
+          # Android 32-bit i x86 wymagają linkera z NDK
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          for t in arm:armv7a-linux-androideabi29 amd64:x86_64-linux-android29 386:i686-linux-android29; do
+            ar=${t%%:*}; cc=${t#*:}
+            if CGO_ENABLED=1 CC="$TC/$cc-clang" GOOS=android GOARCH=$ar GOARM=7 go build -trimpath -ldflags="$LDF" -o ../dist/swarm-android-$ar .; then
+              echo "OK android/$ar"
+            else
+              echo "::warning::Nie zbudowano rdzenia android/$ar"
+            fi
+          done
+          ls -la ../dist
       - uses: actions/upload-artifact@v4
         with:
           name: core
           path: dist/
 
-  # ---------- Linux: paczki .deb + pliki wykonywalne ----------
+  # ---------- Linux (.deb, .rpm, .tar.gz) i macOS (.app w .zip) ----------
   linux:
     needs: core
     runs-on: ubuntu-latest
@@ -51,23 +120,57 @@ jobs:
         with:
           name: core
           path: core-bin
-      - name: Paczki .deb
+      - name: llama.cpp dla Linuksa i macOS (wbudowany silnik)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # gotowe kompilacje ggml-org (tylko CPU, bez vulkan/rocm/sycl) – .zip albo .tar.gz
+          gh api "repos/ggml-org/llama.cpp/releases/tags/$LLAMA_TAG" --jq '.assets[].name' > llama-assets.txt || true
+          for ar in ubuntu-x64:amd64 ubuntu-arm64:arm64 macos-arm64:mac-arm64 macos-x64:mac-x64; do
+            src=${ar%:*}; dst=${ar#*:}
+            mkdir -p "llz-$dst/x" "llama-$dst"
+            name=$(grep -E "bin-$src\.(zip|tar\.gz)$" llama-assets.txt | head -1)
+            if [ -n "$name" ] && gh release download "$LLAMA_TAG" -R ggml-org/llama.cpp -p "$name" -D "llz-$dst"; then
+              case "$name" in
+                *.zip) unzip -q "llz-$dst/$name" -d "llz-$dst/x" ;;
+                *) tar -xzf "llz-$dst/$name" -C "llz-$dst/x" ;;
+              esac
+              bin=$(dirname "$(find "llz-$dst/x" -type f -name llama-server | head -1)")
+              cp -a "$bin"/. "llama-$dst"/
+              echo "Wbudowany silnik $dst: $name"
+            else
+              echo "::warning::Brak gotowego llama.cpp dla $dst – paczka bez wbudowanego silnika"
+            fi
+          done
+      - name: Narzędzia do paczek
+        run: sudo apt-get install -y rpm >/dev/null
+      - name: Paczki .deb, .rpm, .tar.gz i aplikacja macOS
         run: |
           VER=$(grep -oP 'appVersion = "\K[^"]+' core/util.go)
           MSG=$(git log -1 --format=%B)
-          # beta: 0.5.1~beta.12 (apt widzi każdą kolejną betę jako nowszą; wersja stabilna 0.5.1 > każda beta)
+          # beta: 0.7.0~beta.12 (menedżer pakietów widzi każdą kolejną betę jako nowszą; 0.7.0 > każda beta)
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then VER="${GITHUB_REF_NAME#v}"
           elif [[ "$MSG" != *"[wydanie]"* ]]; then VER="${VER}~beta.${{ github.run_number }}"; fi
           chmod +x scripts/*.sh core-bin/*
-          scripts/build-deb.sh core-bin/swarm-linux-amd64 amd64 "$VER"
-          scripts/build-deb.sh core-bin/swarm-linux-arm64 arm64 "$VER"
-          cp core-bin/swarm-linux-amd64 core-bin/swarm-linux-arm64 core-bin/swarm-darwin-arm64 dist/
+          B=core-bin
+          scripts/build-deb.sh $B/swarm-linux-amd64   amd64   "$VER" llama-amd64
+          scripts/build-deb.sh $B/swarm-linux-arm64   arm64   "$VER" llama-arm64
+          scripts/build-deb.sh $B/swarm-linux-arm     armhf   "$VER"
+          scripts/build-deb.sh $B/swarm-linux-386     i386    "$VER"
+          scripts/build-deb.sh $B/swarm-linux-riscv64 riscv64 "$VER"
+          scripts/build-rpm.sh $B/swarm-linux-amd64 x86_64  "$VER" llama-amd64
+          scripts/build-rpm.sh $B/swarm-linux-arm64 aarch64 "$VER" llama-arm64
+          scripts/build-tgz.sh $B/swarm-linux-amd64 amd64 llama-amd64
+          scripts/build-tgz.sh $B/swarm-linux-arm64 arm64 llama-arm64
+          scripts/build-macos.sh $B/swarm-darwin-arm64 arm64 "$VER" "${{ github.run_number }}" llama-mac-arm64
+          scripts/build-macos.sh $B/swarm-darwin-amd64 x64   "$VER" "${{ github.run_number }}" llama-mac-x64
+          ls -la dist
       - uses: actions/upload-artifact@v4
         with:
           name: linux
           path: dist/
 
-  # ---------- Android: APK ----------
+  # ---------- Android: APK dla każdej architektury + uniwersalny ----------
   android:
     needs: core
     runs-on: ubuntu-latest
@@ -90,19 +193,29 @@ jobs:
           path: core-bin
       - name: Rdzeń do aplikacji
         run: |
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          cp core-bin/swarm-android-arm64 android/app/src/main/jniLibs/arm64-v8a/libswarm.so
+          J=android/app/src/main/jniLibs
+          for m in arm64:arm64-v8a arm:armeabi-v7a amd64:x86_64 386:x86; do
+            ar=${m%:*}; abi=${m#*:}
+            if [ -f "core-bin/swarm-android-$ar" ]; then mkdir -p "$J/$abi"; cp "core-bin/swarm-android-$ar" "$J/$abi/libswarm.so"; fi
+          done
+          find $J -type f
       - name: Pamięć podręczna llama.cpp
         id: llama-cache
         uses: actions/cache@v4
         with:
           path: |
-            android/app/src/main/jniLibs/arm64-v8a/libllama_server.so
-            android/app/src/main/jniLibs/arm64-v8a/librpc_server.so
-          key: llama-android-${{ env.LLAMA_TAG }}-v1
-      - name: llama.cpp dla Androida (NDK)
+            android/app/src/main/jniLibs/*/libllama_server.so
+            android/app/src/main/jniLibs/*/librpc_server.so
+          key: llama-android-${{ env.LLAMA_TAG }}-v2
+      - name: llama.cpp dla Androida arm64 (NDK)
         if: steps.llama-cache.outputs.cache-hit != 'true'
-        run: bash scripts/build-llama-android.sh
+        run: bash scripts/build-llama-android.sh arm64-v8a
+      - name: llama.cpp dla Androida armv7 i x86_64 (NDK)
+        if: steps.llama-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          bash scripts/build-llama-android.sh armeabi-v7a || echo "::warning::llama.cpp armeabi-v7a nie zbudował się"
+          bash scripts/build-llama-android.sh x86_64 || echo "::warning::llama.cpp x86_64 nie zbudował się"
       - name: Klucz podpisu (jeśli ustawiony w Secrets)
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -129,16 +242,30 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
           mkdir -p ../dist
-          cp app/build/outputs/apk/release/*.apk ../dist/IamTheSwarm-android-arm64.apk
+          O=app/build/outputs/apk/release
+          ls $O
+          for m in arm64-v8a:arm64 armeabi-v7a:armv7 x86_64:x86_64 x86:x86 universal:universal; do
+            abi=${m%:*}; n=${m#*:}
+            f=$(ls $O/*-$abi-release.apk 2>/dev/null | head -1)
+            [ -n "$f" ] && cp "$f" "../dist/IamTheSwarm-android-$n.apk"
+          done
+          ls -la ../dist
       - uses: actions/upload-artifact@v4
         with:
           name: android
           path: dist/
 
-  # ---------- Windows: aplikacja EXE ----------
+  # ---------- Windows: aplikacja EXE (x64, ARM64, x86) ----------
   windows:
     needs: core
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64,   goarch: amd64, rid: win-x64 }
+          - { arch: arm64, goarch: arm64, rid: win-arm64 }
+          - { arch: x86,   goarch: '386', rid: win-x86 }
     steps:
       - name: Pobranie kodu (repozytorium w formacie SHA-256)
         shell: bash
@@ -154,40 +281,44 @@ jobs:
         shell: bash
         run: |
           mkdir -p windows/IamTheSwarm/core
-          cp core-bin/swarm-windows-amd64.exe windows/IamTheSwarm/core/swarm-core.exe
+          cp core-bin/swarm-windows-${{ matrix.goarch }}.exe windows/IamTheSwarm/core/swarm-core.exe
       - name: llama.cpp dla Windows
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p llama-zip llama
-          if gh release download "$LLAMA_TAG" -R ggml-org/llama.cpp -p "llama-*-bin-win-cpu-x64.zip" -D llama-zip; then
+          name=$(gh api "repos/ggml-org/llama.cpp/releases/tags/$LLAMA_TAG" --jq '.assets[].name' | grep -E "bin-win-cpu-${{ matrix.arch }}\.zip$" | head -1 || true)
+          if [ -n "$name" ] && gh release download "$LLAMA_TAG" -R ggml-org/llama.cpp -p "$name" -D llama-zip; then
             unzip -q llama-zip/*.zip -d llama
             ls llama
           else
-            echo "::warning::Nie pobrano llama.cpp – aplikacja będzie bez wbudowanego silnika"
+            echo "::warning::Brak gotowego llama.cpp dla Windows ${{ matrix.arch }} – aplikacja bez wbudowanego silnika"
           fi
       - name: Publikacja
-        run: dotnet publish windows/IamTheSwarm/IamTheSwarm.csproj -c Release -o publish
+        run: dotnet publish windows/IamTheSwarm/IamTheSwarm.csproj -c Release -r ${{ matrix.rid }} -p:RuntimeIdentifier=${{ matrix.rid }} -o publish
       - name: Paczka ZIP
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           if ((Get-ChildItem llama -ErrorAction SilentlyContinue).Count -gt 0) { Copy-Item -Recurse llama publish/llama }
           Get-ChildItem publish -Filter *.pdb | Remove-Item
-          Compress-Archive -Path publish/* -DestinationPath dist/IamTheSwarm-windows-x64.zip
+          Compress-Archive -Path publish/* -DestinationPath dist/IamTheSwarm-windows-${{ matrix.arch }}.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: windows
+          name: windows-${{ matrix.arch }}
           path: dist/
 
   # ---------- wydanie ----------
   # • każde wypchnięcie na main → wersja BETA (oznaczona jako przedpremierowa)
   # • tag v* albo „[wydanie]” w opisie zmiany → wersja stabilna
   # Betę po przetestowaniu zamienisz w stabilną: Actions → „Zatwierdź betę” → Run workflow.
+  # Ręczne „Run workflow” też publikuje betę.
+  # Repozytorium ma niezmienne wydania (immutable releases): pliki można dodać tylko do szkicu,
+  # więc najpierw powstaje szkic z kompletem plików, a dopiero potem jest publikowany.
   release:
-    if: github.event_name == 'push'
-    needs: [ linux, android, windows ]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: [ linux, android, windows, lora, lora-windows, lora-macos, lora-android ]
     runs-on: ubuntu-latest
     steps:
       - name: Wersja
@@ -208,28 +339,48 @@ jobs:
         with:
           path: art
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.ver.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          name: ${{ steps.ver.outputs.name }}
-          prerelease: ${{ steps.ver.outputs.pre }}
-          make_latest: ${{ steps.ver.outputs.pre == 'false' }}
-          body: |
-            ${{ steps.ver.outputs.pre == 'true' && '⚠️ **Wersja beta** – do testów. Po przetestowaniu: Actions → „Zatwierdź betę”.' || '✅ Wersja stabilna.' }}
+      - name: Publikacja wydania
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          NAME: ${{ steps.ver.outputs.name }}
+          PRE: ${{ steps.ver.outputs.pre }}
+        run: |
+          if [ "$PRE" = "true" ]; then
+            HEAD='⚠️ **Wersja beta** – do testów. Po przetestowaniu: Actions → „Zatwierdź betę”.'
+            FLAGS="--prerelease --latest=false"
+          else
+            HEAD='✅ Wersja stabilna.'
+            FLAGS="--latest"
+          fi
+          cat > body.md <<EOT
+          $HEAD
 
-            ## Pliki do pobrania
-            - **Android (10+, arm64):** `IamTheSwarm-android-arm64.apk`
-            - **Windows 10/11 x64:** `IamTheSwarm-windows-x64.zip` – rozpakuj i uruchom `IamTheSwarm.exe`
-            - **Linux (Debian/Ubuntu):** `iamtheswarm_*_amd64.deb` / `iamtheswarm_*_arm64.deb`
-            - Same rdzenie (dla zaawansowanych): `swarm-*`
+          ## Pliki do pobrania
+          - **Android 10+:** \`IamTheSwarm-android-arm64.apk\` (większość telefonów), \`-armv7.apk\` (starsze 32-bit), \`-x86_64.apk\` (Chromebooki, emulatory), \`-universal.apk\` (wszystkie naraz)
+          - **Windows 10/11:** \`IamTheSwarm-windows-x64.zip\`, \`-arm64.zip\` (Snapdragon), \`-x86.zip\` (32-bit) – rozpakuj i uruchom \`IamTheSwarm.exe\`
+          - **Debian/Ubuntu/Raspberry Pi OS:** \`iamtheswarm_*_amd64.deb\`, \`_arm64.deb\`, \`_armhf.deb\`, \`_i386.deb\`, \`_riscv64.deb\`
+          - **Fedora/openSUSE:** \`iamtheswarm-*.x86_64.rpm\`, \`.aarch64.rpm\`
+          - **Inny Linux:** \`IamTheSwarm-linux-amd64.tar.gz\` / \`-arm64.tar.gz\` – rozpakuj i uruchom \`./install.sh\`
+          - **macOS 11+:** \`IamTheSwarm-macos-arm64.zip\` (Apple Silicon), \`-x64.zip\` (Intel) – pierwsze uruchomienie: prawy przycisk → Otwórz
+          - Same rdzenie (dla zaawansowanych, także FreeBSD): \`swarm-*\`
 
-            **Masz już aplikację?** Zaktualizujesz ją z panelu roju: *Urządzenia → Aktualizacje* (po kolei, bez zatrzymywania roju).
-            Linux ręcznie: `sudo apt install ./iamtheswarm_*_amd64.deb` (zastępuje poprzednią wersję).
+          **Masz już aplikację?** Zaktualizujesz ją z panelu roju: *Urządzenia → Aktualizacje* (po kolei, bez zatrzymywania roju).
+          Linux ręcznie: \`sudo apt install ./iamtheswarm_*_amd64.deb\` (zastępuje poprzednią wersję).
 
-            Instrukcja: README.md
-          files: |
-            art/*.apk
-            art/*.zip
-            art/*.deb
-            art/swarm-*
+          Instrukcja: README.md
+          EOT
+          sed -i 's/^          //' body.md
+          shopt -s nullglob
+          FILES=(art/*.apk art/*.zip art/*.deb art/*.rpm art/*.tar.gz art/swarm-*)
+          [ ${#FILES[@]} -gt 0 ] || { echo "Brak plików do wydania"; exit 1; }
+          if DRAFT=$(gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name==\"$TAG\") | .draft" 2>/dev/null) && [ -n "$DRAFT" ]; then
+            [ "$DRAFT" = "true" ] || { echo "Wydanie $TAG jest już opublikowane – pomijam"; exit 0; }
+            gh release upload "$TAG" "${FILES[@]}" --repo "$REPO" --clobber
+          else
+            gh release create "$TAG" "${FILES[@]}" --repo "$REPO" --target "$GITHUB_SHA" \
+              --title "$NAME" --notes-file body.md --draft $FLAGS
+          fi
+          gh release edit "$TAG" --repo "$REPO" --draft=false $FLAGS
+          gh api "repos/$REPO/releases/tags/$TAG" --jq '.html_url + "  (" + (.assets|length|tostring) + " plików)"'

@@ -13,7 +13,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"math/rand"
 	"net"
 	"net/http"
@@ -856,8 +855,6 @@ func jsonNum(i int) string {
 	b, _ := json.Marshal(i)
 	return string(b)
 }
-
-var _ = io.EOF
 
 // ---------- przekazanie roli koordynatora ----------
 

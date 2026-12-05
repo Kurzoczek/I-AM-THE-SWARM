@@ -34,8 +34,11 @@ type Job struct {
 	Strict   bool              `json:"strict,omitempty"`  // tylko pełny model – bez schodzenia w dół
 	WaitSec  int               `json:"waitSec,omitempty"` // własny czas czekania (0 = z ustawień)
 	Partial  string            `json:"partial,omitempty"`
+	Thinking string            `json:"thinking,omitempty"` // „myślenie” modelu (reasoning_content)
 	Result   string            `json:"result,omitempty"`
 	Finish   string            `json:"finish,omitempty"`
+	Ctx      int               `json:"ctx,omitempty"`    // kontekst modelu, który odpowiadał (tokeny)
+	Tokens   int               `json:"tokens,omitempty"` // rozmowa razem z odpowiedzią (tokeny)
 	Error    string            `json:"error,omitempty"`
 	Log      string            `json:"log,omitempty"`
 	Progress float64           `json:"progress"`
@@ -93,7 +96,13 @@ type Settings struct {
 	TransportRPC      string              `json:"transportRpc"`    // tls | plain – dzielenie modelu (llama.cpp RPC)
 	LocalAccess       string              `json:"localAccess"`     // "" = panel na urządzeniu bez logowania | login
 	UpdateChannel     string              `json:"updateChannel"`   // beta | stable
-	UpdateAuto        string              `json:"updateAuto"`      // notify | install
+	HFToken           string              `json:"hfToken"`         // token Hugging Face (modele z akceptacją licencji)
+	UpdateAuto        string              `json:"updateAuto"`      // notify | ask | install
+	UpdateSilent      map[string]bool     `json:"updateSilent"`    // urządzenie → koordynator aktualizuje je bez pytania
+	UpdateRestart     string              `json:"updateRestart"`   // drain (najpierw dokończ zadania) | now
+	UpdateDrainMin    int                 `json:"updateDrainMin"`  // ile najwyżej czekać na zadania (min)
+	UpdateModels      string              `json:"updateModels"`    // keep (model zostaje w pamięci) | reload
+	UpdateServices    string              `json:"updateServices"`  // keep (usługi działają dalej) | restart
 	ModelPurposes     map[string][]string `json:"modelPurposes"`   // model → chat/code/vision/embedding (ręcznie)
 	APIOpenLAN        bool                `json:"apiOpenLan"`      // API AI bez klucza z sieci domowej
 	OllamaPort        int                 `json:"ollamaPort"`      // 0 = wyłączone; np. 11434
@@ -129,13 +138,17 @@ type State struct {
 	Update       UpdateInfo            `json:"update"`
 	UpdateRun    UpdateRun             `json:"updateRun"`
 	Sessions     map[string]*Session   `json:"sessions"` // skrót tokenu → sesja
+	RAG          map[string]*RAGEntry  `json:"rag,omitempty"`
+	RAGDeleted   map[string]time.Time  `json:"ragDeleted,omitempty"` // skrót tokenu → sesja
 }
 
 func newState(name string) *State {
 	s := &State{
-		Nodes: map[string]*NodeInfo{},
-		Jobs:  map[string]*Job{},
-		Files: map[string]*FileEntry{},
+		Nodes:      map[string]*NodeInfo{},
+		Jobs:       map[string]*Job{},
+		Files:      map[string]*FileEntry{},
+		RAG:        map[string]*RAGEntry{},
+		RAGDeleted: map[string]time.Time{},
 		Settings: Settings{
 			ClusterName:       name,
 			DefaultModel:      "auto",
@@ -177,7 +190,19 @@ func (s *State) fix() {
 		s.Settings.UpdateChannel = "beta"
 	}
 	if s.Settings.UpdateAuto == "" {
-		s.Settings.UpdateAuto = "notify"
+		s.Settings.UpdateAuto = "ask"
+	}
+	if s.Settings.UpdateRestart == "" {
+		s.Settings.UpdateRestart = "drain"
+	}
+	if s.Settings.UpdateDrainMin <= 0 {
+		s.Settings.UpdateDrainMin = 15
+	}
+	if s.Settings.UpdateModels == "" {
+		s.Settings.UpdateModels = "keep"
+	}
+	if s.Settings.UpdateServices == "" {
+		s.Settings.UpdateServices = "keep"
 	}
 	if s.Settings.Transport == "" {
 		s.Settings.Transport = "tls"
@@ -238,6 +263,7 @@ func (s *State) newerThan(o *State) bool {
 }
 
 func (s *State) addEvent(level, text string) {
+	logf("[zdarzenie%s] %s", map[string]string{"warn": " ⚠", "error": " ✖", "err": " ✖"}[level], text) // dziennik koordynatora
 	s.Events = append(s.Events, Event{T: time.Now(), Level: level, Text: text})
 	if len(s.Events) > 400 {
 		s.Events = s.Events[len(s.Events)-400:]

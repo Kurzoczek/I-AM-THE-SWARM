@@ -110,17 +110,21 @@ func detectCaps() []string {
 
 type ServiceRunner struct {
 	ag      *Agent
-	mu      sync.Mutex
-	native  map[string]*nativeSvc
-	status  map[string]SvcStatus
-	specSig map[string]string
-	caps    []string
-	capsAt  time.Time
-	engine  string // docker | podman | ""
+	adopted map[string]procRec // usługi natywne z poprzedniego uruchomienia aplikacji
+	// po aktualizacji z ustawieniem „uruchom usługi ponownie”: kontenery restartowane raz po starcie
+	restartContainers bool
+	mu                sync.Mutex
+	native            map[string]*nativeSvc
+	status            map[string]SvcStatus
+	specSig           map[string]string
+	caps              []string
+	capsAt            time.Time
+	engine            string // docker | podman | ""
 }
 
 type nativeSvc struct {
-	cmd    *exec.Cmd
+	proc   *os.Process
+	adopt  int // PID usługi przejętej po ponownym uruchomieniu aplikacji
 	stop   chan struct{}
 	sig    string
 	status string
@@ -128,7 +132,7 @@ type nativeSvc struct {
 }
 
 func newServiceRunner(ag *Agent) *ServiceRunner {
-	return &ServiceRunner{ag: ag, native: map[string]*nativeSvc{}, status: map[string]SvcStatus{}, specSig: map[string]string{}}
+	return &ServiceRunner{ag: ag, adopted: map[string]procRec{}, native: map[string]*nativeSvc{}, status: map[string]SvcStatus{}, specSig: map[string]string{}}
 }
 
 func (s *ServiceRunner) Caps() []string {
@@ -217,6 +221,20 @@ func (s *ServiceRunner) Reconcile() {
 		}
 	})
 	s.Caps()
+	s.mu.Lock()
+	rc, eng := s.restartContainers && s.engine != "", s.engine
+	if rc {
+		s.restartContainers = false
+	}
+	s.mu.Unlock()
+	if rc {
+		for _, sp := range mine {
+			if sp.Kind == "docker" {
+				runTool(2*time.Minute, eng, "restart", "swarm-"+sp.ID)
+				logf("Usługa %s uruchomiona ponownie po aktualizacji", sp.Name)
+			}
+		}
+	}
 	want := map[string]bool{}
 	host := strings.Split(selfHTTP(), ":")[0]
 	for _, sp := range mine {
@@ -237,8 +255,8 @@ func (s *ServiceRunner) Reconcile() {
 	for id, n := range s.native {
 		if !want[id] {
 			close(n.stop)
-			if n.cmd != nil && n.cmd.Process != nil {
-				n.cmd.Process.Kill()
+			if n.proc != nil {
+				n.proc.Kill()
 			}
 			delete(s.native, id)
 			delete(s.status, id)
@@ -337,8 +355,8 @@ func (s *ServiceRunner) reconcileNative(sp ServiceSpec, url string) {
 	n := s.native[sp.ID]
 	if n != nil && n.sig != sig {
 		close(n.stop)
-		if n.cmd != nil && n.cmd.Process != nil {
-			n.cmd.Process.Kill()
+		if n.proc != nil {
+			n.proc.Kill()
 		}
 		delete(s.native, sp.ID)
 		n = nil
@@ -350,11 +368,32 @@ func (s *ServiceRunner) reconcileNative(sp ServiceSpec, url string) {
 		return
 	}
 	n = &nativeSvc{stop: make(chan struct{}), sig: sig, status: "uruchamianie"}
+	if rec, ok := s.adopted[sp.ID]; ok && rec.Sig == sig && processAlive(rec.PID) {
+		// usługa działa dalej po ponownym uruchomieniu aplikacji – przejmujemy ją bez restartu
+		n.adopt, n.status = rec.PID, "działa"
+		if p, err := os.FindProcess(rec.PID); err == nil {
+			n.proc = p
+		}
+		logf("Usługa %s działa dalej (przejęta po ponownym uruchomieniu)", sp.Name)
+	}
+	delete(s.adopted, sp.ID)
 	s.native[sp.ID] = n
-	s.status[sp.ID] = SvcStatus{Status: "uruchamianie", URL: url}
+	s.status[sp.ID] = SvcStatus{Status: n.status, URL: url}
 	s.mu.Unlock()
 	go func() {
 		backoff := 2 * time.Second
+		if n.adopt > 0 {
+			for processAlive(n.adopt) {
+				select {
+				case <-n.stop:
+					return
+				case <-time.After(3 * time.Second):
+				}
+			}
+			s.mu.Lock()
+			n.status, n.err, n.proc = "błąd", "zakończyła działanie", nil
+			s.mu.Unlock()
+		}
 		for {
 			select {
 			case <-n.stop:
@@ -372,23 +411,30 @@ func (s *ServiceRunner) reconcileNative(sp ServiceSpec, url string) {
 			for _, e := range sp.Env {
 				cmd.Env = append(cmd.Env, s.subst(e, sp.ID))
 			}
-			var buf bytes.Buffer
-			cmd.Stdout, cmd.Stderr = &buf, &buf
+			// dziennik do pliku: usługa może działać dalej, gdy aplikacja uruchamia się ponownie
+			logPath := filepath.Join(s.dataDir(sp.ID), "usluga.log")
+			lf, _ := os.Create(logPath)
+			if lf != nil {
+				cmd.Stdout, cmd.Stderr = lf, lf
+			}
+			detach(cmd)
 			hideWindow(cmd)
 			start := time.Now()
 			err := cmd.Start()
+			if lf != nil {
+				lf.Close()
+			}
 			s.mu.Lock()
-			n.cmd = cmd
 			if err != nil {
 				n.status, n.err = "błąd", err.Error()
 			} else {
-				n.status, n.err = "działa", ""
+				n.proc, n.status, n.err = cmd.Process, "działa", ""
 			}
 			s.mu.Unlock()
 			if err == nil {
 				cmd.Wait()
 				s.mu.Lock()
-				n.status, n.err = "błąd", "zakończyła działanie: "+shorten(tail(buf.String(), 400), 400)
+				n.status, n.err, n.proc = "błąd", "zakończyła działanie: "+shorten(fileTail(logPath, 8), 400), nil
 				s.mu.Unlock()
 			}
 			if time.Since(start) > time.Minute {

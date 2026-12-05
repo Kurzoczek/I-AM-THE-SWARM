@@ -12,6 +12,10 @@ namespace IamTheSwarm;
 /// </summary>
 public sealed class CoreHost : IDisposable
 {
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint SetThreadExecutionState(uint esFlags);
+    private const uint ES_CONTINUOUS = 0x80000000;
+    private const uint ES_SYSTEM_REQUIRED = 0x00000001;
     public const int Port = 7700;
     public static string AppDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IamTheSwarm");
     public static string LogPath => Path.Combine(AppDir, "swarm.log");
@@ -41,6 +45,7 @@ public sealed class CoreHost : IDisposable
     public void Start()
     {
         _stopping = false;
+        if (Lang.KeepScreenOn()) SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
         _watch = new Thread(WatchLoop) { IsBackground = true, Name = "swarm-core" };
         _watch.Start();
     }
@@ -48,6 +53,7 @@ public sealed class CoreHost : IDisposable
     public void Stop()
     {
         _stopping = true;
+        SetThreadExecutionState(ES_CONTINUOUS);
         try
         {
             if (_proc is { HasExited: false })
@@ -109,10 +115,12 @@ public sealed class CoreHost : IDisposable
                 var llamaDir = Path.Combine(AppContext.BaseDirectory, "llama");
                 var ls = Path.Combine(llamaDir, "llama-server.exe");
                 var rpc = Path.Combine(llamaDir, "rpc-server.exe");
+                if (!File.Exists(rpc)) rpc = Path.Combine(llamaDir, "ggml-rpc-server.exe"); // nowsze llama.cpp
                 if (File.Exists(ls)) psi.Environment["SWARM_LLAMA_SERVER"] = ls;
                 if (File.Exists(rpc)) psi.Environment["SWARM_RPC_SERVER"] = rpc;
                 psi.Environment["SWARM_SHELL"] = "windows";
                 psi.Environment["SWARM_UPDATE_DIR"] = UpdateDir;
+                psi.Environment["SWARM_LANG"] = Lang.FromConfigOrSystem();
 
                 var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
                 p.OutputDataReceived += (_, e) => { if (e.Data != null) Log(e.Data); };

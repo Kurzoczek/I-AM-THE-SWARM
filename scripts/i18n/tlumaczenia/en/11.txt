@@ -1,0 +1,120 @@
+1320	Add the service and in “Edit” enter the command (command), arguments (args) and panel port (webPort).
+1321	Swarm services
+1322	+ Add
+1323	Services run on the device chosen by the swarm (containers: Podman/Docker on a computer; native: a program installed on the device). When the device disappears, the service starts on another one – with the data saved on the new device. Android phones do not run services.
+1324	no device has it right now
+1325	Step-by-step tutorial
+1326	The service “{0}” is already on the list. Add a second one?
+1327	Service added – the swarm will choose a device
+1328	Choose the computer the service should run on. The swarm installs the program itself (download from GitHub, Linux package manager, winget on Windows or Homebrew on macOS). You will see the progress in Tools → Programs.
+1329	no computers available
+1330	Podman works without administrator rights – recommended. On Windows it requires WSL2 (after installing: “podman machine init”, “podman machine start”).
+1331	Service
+1332	Description and tutorial
+1333	waiting for a device
+1334	pinned
+1335	turned off
+1336	running
+1337	Open
+1338	Turn off
+1339	Turn on
+1340	No services – add one from the catalogue above.
+1341	Delete the service? (the container will be stopped, the data stays on disk)
+1342	Pin to a device
+1343	any – the swarm chooses
+1344	A simple web server (like Caddy in homedroid) with automatic deployment from GitHub every few minutes.
+1345	default: Swarm/www
+1346	Enable the website on this device
+1347	Branch
+1348	Running:
+1349	Turned off
+1350	Saved – the website will start within a few seconds
+1351	Scheduled requests to the swarm (e.g. a morning summary). The result goes to a file in the Wyniki/Rutyny folder.
+1352	turned on
+1353	No routines.
+1354	or every N minutes (0 = off)
+1355	Save the result on
+1356	Turned on
+1357	Save routine
+1358	Routine saved
+1359	Delete the routine?
+1360	192.168.1.4 or a name
+1361	Network tools
+1362	Run from the device
+1363	Wake
+1364	Port scan (from–to)
+1365	Wi‑Fi speed test to the device
+1366	File shares (NAS)
+1367	Connecting AI apps
+1368	The swarm has its own API. The app sends a request to
+1369	device of the swarm, and the swarm picks the model and device itself – also for very large models (split between devices).
+1370	OpenAI-compatible API
+1371	Ollama-compatible API
+1372	app key (below) or the swarm key
+1373	Virtual models – the swarm picks the right one
+1374	conversation – the best available model
+1375	coding – code models (e.g. *coder*)
+1376	images as input (VL models)
+1377	vectors for search (RAG)
+1378	Other kinds of jobs
+1379	What the swarm can do
+1380	Images, music, video and speech work through tools with the field
+1381	(Tools tab).
+1382	Each app can have its own key – easy to revoke.
+1383	Access
+1384	Allow the AI API without a key from the home network (for apps that cannot send a key – e.g. some Ollama clients)
+1385	A separate Ollama-compatible port (0 = off; standard 11434 – if a real Ollama runs on this device, use e.g. 11435)
+1386	The swarm recognises the purpose by the name. You can correct it here.
+1387	Example (curl)
+1388	curl http://{0}/v1/chat/completions \ -H "Authorization: Bearer KEY" -H "Content-Type: application/json" \ -d '{"model":"swarm-code","messages":[{"role":"user","content":"Write a sorting function in Python"}],"stream":true}' curl http://{1}/v1/music/generations -H "Authorization: Bearer KEY" \ -d '{"prompt":"calm lo-fi","duration":60}'
+1389	Open WebUI, Continue, AnythingLLM, LibreChat and others: choose “OpenAI-compatible”, the address
+1390	and the key. Programs for Ollama: Ollama server address = swarm address.
+1391	(or turn on a separate port below)
+1392	full model only
+1393	s (0 = as in the settings)
+1394	No app keys.
+1395	Revoke the key? The app will lose access.
+1396	This is not an I am THE SWARM code
+1397	This browser does not scan codes. On a phone scan the code with the regular camera – the app will open. On a computer paste the join code.
+1398	No access to the camera:
+1399	Scanning the swarm QR code
+1400	Point the camera at the code from the swarm panel (Devices → “+ Add device”).
+1401	My swarm
+1402	You will join the swarm
+1403	as its member. The swarm decides by itself whether this device will ever become the coordinator.
+1404	Use another code
+1405	Looking for a swarm on the Wi‑Fi network…
+1406	There is a swarm on the network
+1407	({0}). This device will join it as a member – the swarm code is needed.
+1408	You will find the QR code in the swarm panel: Devices → “+ Add device”.
+1409	…or paste the join code
+1410	Create a separate swarm anyway
+1411	No swarm found on the network – this device
+1412	will create a new swarm and become the coordinator
+1413	. When more devices join, the coordinator role will move to the best-suited device by itself.
+1414	I have the QR code of another swarm
+1415	Swarm code read
+1416	from the code
+1417	Welcome to I am THE SWARM
+1418	This program is both a member of the swarm (computes) and a coordinator (takes command when needed). It chooses the role by itself.
+1419	Name of this device
+1420	Where to save files
+1421	Folders on this device.
+1422	Job results (e.g. tracks from ACE-Step)
+1423	Downloaded and saved from the chat
+1424	How many resources to give to the swarm
+1425	(recommended) – less work on a weak battery, high temperature and when you use the device
+1426	Manual – fixed values
+1427	⚠ Force – exactly the set values, without limits
+1428	Max. RAM for the swarm (%)
+1429	Language model engine
+1430	Share RAM for splitting large models (rpc-server)
+1431	External servers (one per line: name = address)
+1432	(@wbudowany = engine included with the app)
+1433	(built into the app)
+1434	Performance test and model choice
+1435	A short test (about 5 s): the swarm knows how much work to give this device, and you – which model to download here.
+1436	Finish
+1437	· memory
+1438	Automatic (recommended) – the swarm chooses the coordinator itself
+1439	Prefer this device as the coordinator

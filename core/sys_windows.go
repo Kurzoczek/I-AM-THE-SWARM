@@ -12,6 +12,8 @@ import (
 	"unsafe"
 )
 
+func keepScreenAwake(cfg Config) {}
+
 var (
 	kernel32                 = syscall.NewLazyDLL("kernel32.dll")
 	procGlobalMemoryStatusEx = kernel32.NewProc("GlobalMemoryStatusEx")
@@ -109,4 +111,33 @@ func sysDiskFree(path string) uint64 {
 		return 0
 	}
 	return free
+}
+
+func sysDiskTotal(path string) uint64 {
+	p, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		return 0
+	}
+	var free, total uint64
+	r, _, _ := procGetDiskFreeSpaceExW.Call(uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&free)), uintptr(unsafe.Pointer(&total)), 0)
+	if r == 0 {
+		return 0
+	}
+	return total
+}
+
+// sysSwap – plik stronicowania: wolne i całkowite miejsce ponad pamięć fizyczną.
+func sysSwap() (free, total uint64) {
+	var m memoryStatusEx
+	m.Length = uint32(unsafe.Sizeof(m))
+	if r, _, _ := procGlobalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&m))); r == 0 {
+		return 0, 0
+	}
+	if m.TotalPageFile > m.TotalPhys {
+		total = m.TotalPageFile - m.TotalPhys
+	}
+	if m.AvailPageFile > m.AvailPhys {
+		free = m.AvailPageFile - m.AvailPhys
+	}
+	return
 }

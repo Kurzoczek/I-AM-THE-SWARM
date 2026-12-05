@@ -1,0 +1,42 @@
+2100	Updates
+2101	{0} – panel and API
+2102	{0} – device discovery on the network
+2103	{0} – encrypted communication between devices (TLS)
+2104	, API key: the app key from the API tab (or the swarm key).
+2105	(the swarm picks the model/model chain),
+2106	with the fields models, messages, combine.
+2107	– they use the swarm's tools.
+2108	On other architectures install llama.cpp in {0} or point to the path in the device settings.
+2109	On the computer open {0} and click
+2110	Dashboard
+2111	After a few seconds the phone appears on the {0}. Done – both devices compute together.
+2112	Open {0} →
+2114	In the app (e.g. YuE2 Studio) point to the folder Models/<author>__<name> or turn it into a swarm tool ({0}).
+2115	In {0} open the category
+2116	Chat
+2117	In {0} attach an image (📎 or Ctrl+V) and ask a question. The “auto” model switches to a multimodal model by itself.
+2118	Programs
+2119	Open {0}, in the section
+2120	Download a model: in {0} search for e.g.
+2121	Files
+2122	The result appears in the chat and in {0}.
+2123	Run: {0} → choose the recording file, the language
+2124	Result: a .txt file and .srt subtitles in {0}.
+2125	Install
+2126	Click
+2127	First create accounts with passwords ({0} → Accounts) – the panel on the internet requires login.
+2128	In {0} create
+2129	Maintenance
+2130	When there is a new version, a bar appears at the top of the panel. Open {0} →
+2131	Settings
+2132	Set the channel (beta/stable) and automatic installation in {0}.
+2133	In the device settings ({0}) →
+2134	When the computer is off, in {0} click next to it
+2136	Built
+2137	Author
+2138	Repository
+2139	Releases
+2141	">Kurzoczek – the author's GitHub page
+2142	/releases">all versions and downloadable files
+2143	/issues/new">new issue
+2144	/security/policy">vulnerability reporting rules

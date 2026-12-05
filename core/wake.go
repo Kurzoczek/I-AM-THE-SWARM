@@ -416,6 +416,10 @@ func (a *App) handleGate(w http.ResponseWriter, r *http.Request) {
 
 // desktopAsk – Linux z pulpitem: powiadomienie z przyciskami (libnotify ≥ 0.8).
 func desktopAsk(cluster string, stop <-chan struct{}) {
+	if runtime.GOOS == "darwin" {
+		macAsk(cluster, stop)
+		return
+	}
 	if runtime.GOOS != "linux" || isAndroid() {
 		return
 	}
@@ -433,8 +437,8 @@ func desktopAsk(cluster string, stop <-chan struct{}) {
 			cancel()
 		}()
 		out, err := exec.CommandContext(ctx, bin, "--app-name=I am THE SWARM", "--icon=iamtheswarm", "--urgency=normal",
-			"--action=join=Dołącz", "--action=decline=Nie teraz", "--wait",
-			"Rój „"+cluster+"”", "Ten komputer wrócił do sieci roju. Dołączyć? (zgodę można też dać w panelu koordynatora)").Output()
+			"--action=join="+L("Dołącz"), "--action=decline="+L("Nie teraz"), "--wait",
+			L("Rój „"+cluster+"”"), L("Ten komputer wrócił do sieci roju. Dołączyć? (zgodę można też dać w panelu koordynatora)")).Output()
 		cancel()
 		act := strings.TrimSpace(string(out))
 		if act == "join" || act == "decline" {
@@ -458,5 +462,38 @@ func desktopAsk(cluster string, stop <-chan struct{}) {
 			continue
 		}
 		return // powiadomienie zamknięte bez wyboru
+	}
+}
+
+// macAsk – macOS: okno systemowe z pytaniem (osascript), znika po zgodzie z panelu koordynatora.
+func macAsk(cluster string, stop <-chan struct{}) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case <-stop:
+		case <-ctx.Done():
+		}
+		cancel()
+	}()
+	msg := L("Ten Mac wrócił do sieci roju „" + strings.ReplaceAll(cluster, "\"", "'") + "”. Dołączyć? (zgodę można też dać w panelu koordynatora)")
+	bJoin, bNo := L("Dołącz"), L("Nie teraz")
+	script := `display dialog "` + msg + `" with title "I am THE SWARM" buttons {"` + bNo + `", "` + bJoin + `"} default button "` + bJoin + `" giving up after 600`
+	out, err := exec.CommandContext(ctx, "osascript", "-e", script).Output()
+	if err != nil {
+		return
+	}
+	act := ""
+	switch {
+	case strings.Contains(string(out), bJoin):
+		act = "join"
+	case strings.Contains(string(out), bNo):
+		act = "decline"
+	}
+	if act != "" {
+		select {
+		case gate.local <- act:
+		default:
+		}
 	}
 }

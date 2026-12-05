@@ -13,12 +13,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
-//go:embed web/index.html
+//go:embed web/index.html web/help.js web/i18n.js web/i18n
 var webFS embed.FS
 
 type App struct {
@@ -33,11 +35,16 @@ type App struct {
 	startOnce sync.Once
 	ctx       context.Context
 	started   time.Time
+	exiting   atomic.Bool // rdzeń się zamyka – nie nadpisuj spisu procesów
 }
 
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", a.handleIndex)
+	mux.HandleFunc("/help.js", a.handleHelpJS)
+	mux.HandleFunc("/i18n.js", a.handleI18n)
+	mux.HandleFunc("/i18n/", a.handleI18n)
+	mux.HandleFunc("/api/qr.svg", a.need(lvlViewer, a.handleQR))
 	mux.HandleFunc("/api/hello", a.handleHello)
 
 	// kreator pierwszego uruchomienia (tylko z tego urządzenia)
@@ -60,6 +67,13 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/users", a.need(lvlAdmin, a.leaderOnly(a.handleUsers)))
 	mux.HandleFunc("/api/users/", a.need(lvlAdmin, a.leaderOnly(a.handleUsers)))
 	mux.HandleFunc("/api/ca.crt", a.handleCACert)
+	mux.HandleFunc("/api/hf/models", a.need(lvlViewer, a.handleHFModels))
+	mux.HandleFunc("/api/hf/files", a.need(lvlViewer, a.handleHFFiles))
+	mux.HandleFunc("/api/hf/info", a.need(lvlViewer, a.handleHFInfo))
+	mux.HandleFunc("/api/hf/batch", a.need(lvlViewer, a.handleHFBatch))
+	mux.HandleFunc("/api/hf/download", a.need(lvlOperator, a.handleHFDownload))
+	mux.HandleFunc("/api/models/delete", a.need(lvlOperator, a.leaderOnly(a.handleModelDelete)))
+	mux.HandleFunc("/api/update/asset/", a.need(lvlViewer, a.handleUpdateAsset)) // pliki wydania dla urządzeń roju
 	mux.HandleFunc("/api/updates", a.byMethod(lvlViewer, lvlOperator, a.leaderOnly(a.handleUpdates)))
 
 	// klaster
@@ -70,6 +84,22 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/jobs", a.need(lvlUser, a.leaderOnly(a.handleCreateJob)))
 	mux.HandleFunc("/api/jobs/", a.need(lvlUser, a.leaderOnly(a.handleJobAction)))
 	mux.HandleFunc("/api/settings", a.need(lvlAdmin, a.leaderOnly(a.handleSettings)))
+	mux.HandleFunc("/api/events", a.need(lvlAdmin, a.leaderOnly(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "DELETE" {
+			httpErr(w, 405, "tylko DELETE")
+			return
+		}
+		who := r.Header.Get("X-Swarm-User")
+		if _, err := a.cl.Apply(func(s *State) {
+			n := len(s.Events)
+			s.Events = nil
+			s.addEvent("info", fmt.Sprintf("Historia zdarzeń wyczyszczona (%d wpisów) – %s", n, who))
+		}); err != nil {
+			httpErr(w, 500, err.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true})
+	})))
 	mux.HandleFunc("/api/nodes/", a.need(lvlOperator, a.leaderOnly(a.handleNodeAction2)))
 	mux.HandleFunc("/api/files/", a.filesAuth(a.handleFiles))
 	mux.HandleFunc("/api/upload", a.need(lvlUser, a.handleUpload))
@@ -100,8 +130,10 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/internal/wake-status", a.auth(a.handleWakeStatus))
 	mux.HandleFunc("/api/wake", a.need(lvlOperator, a.leaderOnly(a.handleWakeDecision)))
 	mux.HandleFunc("/api/local/gate", a.localOnly(a.handleGate))
+	mux.HandleFunc("/api/local/status", a.localOnly(a.handleLocalStatus))
 	mux.HandleFunc("/internal/merge", a.auth(a.leaderOnly(a.handleMerge)))
 	mux.HandleFunc("/internal/file-adopt", a.auth(a.leaderOnly(a.handleFileAdopt)))
+	mux.HandleFunc("/internal/event", a.auth(a.leaderOnly(a.handleInternalEvent)))
 	mux.HandleFunc("/internal/model-source", a.auth(a.leaderOnly(func(w http.ResponseWriter, r *http.Request) {
 		var q struct{ Name, URL string }
 		readJSON(r, &q)
@@ -115,7 +147,81 @@ func (a *App) routes() http.Handler {
 		}
 		writeJSON(w, 200, map[string]any{"ok": true})
 	})))
-	return mux
+	return a.logRequests(mux)
+}
+
+// configDiff – zmienione pola ustawień urządzenia (do dziennika).
+func configDiff(a, b Config) string {
+	flat := func(c Config) map[string]string {
+		out := map[string]string{}
+		for k, v := range map[string]any{"nazwa": c.Name, "foldery": c.Dirs, "limity": c.Limits, "silnik": c.Llama, "zewnętrzne": c.Externals,
+			"narzędzia": len(c.Tools), "seeds": c.Seeds, "udziały": c.Shares, "www": c.Web, "start": c.AutoJoin} {
+			{
+				bs, _ := json.Marshal(v)
+				var fields map[string]any
+				if json.Unmarshal(bs, &fields) == nil {
+					for fk, fv := range fields {
+						fb, _ := json.Marshal(fv)
+						out[k+"."+fk] = string(fb)
+					}
+					continue
+				}
+				out[k] = string(bs)
+			}
+		}
+		return out
+	}
+	fa, fb := flat(a), flat(b)
+	var ch []string
+	for k, v := range fb {
+		if fa[k] != v {
+			ch = append(ch, k+": "+shorten(fa[k], 60)+" → "+shorten(v, 60))
+		}
+	}
+	sort.Strings(ch)
+	if len(ch) == 0 {
+		return "bez zmian"
+	}
+	return strings.Join(ch, "; ")
+}
+
+// statusWriter – kod odpowiedzi do dziennika.
+type statusWriter struct {
+	http.ResponseWriter
+	code int
+}
+
+func (s *statusWriter) WriteHeader(c int) { s.code = c; s.ResponseWriter.WriteHeader(c) }
+func (s *statusWriter) Flush() {
+	if f, ok := s.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// logRequests – dziennik działań: każda zmiana z panelu albo API (POST/PUT/DELETE) i pobrania plików –
+// kto, co, wynik i czas. Bez treści rozmów i bez częstych zapytań o stan oraz ruchu między urządzeniami.
+func (a *App) logRequests(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		quiet := strings.HasPrefix(p, "/internal/") || r.Header.Get("X-Swarm-Node") == "1" ||
+			(r.Method == "GET" && !strings.Contains(p, "/download") && !strings.HasPrefix(p, "/api/update/asset/"))
+		if quiet {
+			h.ServeHTTP(w, r)
+			return
+		}
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w, code: 200}
+		h.ServeHTTP(sw, r)
+		who := r.Header.Get("X-Swarm-User") // ustawia need() po sprawdzeniu uprawnień
+		if who == "" {
+			who = "?"
+		}
+		from := r.RemoteAddr
+		if i := strings.LastIndex(from, ":"); i > 0 {
+			from = from[:i]
+		}
+		logf("%s %s – %d (%s, %s, %s)", r.Method, p, sw.code, who, from, time.Since(start).Round(time.Millisecond))
+	})
 }
 
 // ---------- uprawnienia ----------
@@ -176,8 +282,13 @@ func (a *App) leaderOnly(h http.HandlerFunc) http.HandlerFunc {
 
 // ---------- strona ----------
 
+// panelTabs – zakładki panelu mają własne adresy (/czat, /modele…): każdą można otworzyć w osobnej karcie.
+var panelTabs = map[string]bool{"pulpit": true, "czat": true, "zadania": true, "pliki": true, "modele": true, "narzedzia": true,
+	"uslugi": true, "urzadzenia": true, "siec": true, "api": true, "zdarzenia": true, "ustawienia": true, "pomoc": true,
+	"samouczki": true, "informacje": true}
+
 func (a *App) handleIndex(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/" && r.URL.Path != "/index.html" {
+	if r.URL.Path != "/" && r.URL.Path != "/index.html" && !panelTabs[strings.Trim(r.URL.Path, "/")] {
 		http.NotFound(w, r)
 		return
 	}
@@ -187,12 +298,60 @@ func (a *App) handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Write(b)
 }
 
+// handleI18n – panel translation engine (/i18n.js) and catalogues (/i18n/<lang>.json).
+func (a *App) handleI18n(w http.ResponseWriter, r *http.Request) {
+	name := "web/i18n.js"
+	ctype := "text/javascript; charset=utf-8"
+	if strings.HasPrefix(r.URL.Path, "/i18n/") {
+		lang := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/i18n/"), ".json")
+		if !langSupported(lang) || lang == "pl" {
+			http.NotFound(w, r)
+			return
+		}
+		name, ctype = "web/i18n/"+lang+".json", "application/json; charset=utf-8"
+	}
+	b, err := webFS.ReadFile(name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(b)
+}
+
+func (a *App) handleHelpJS(w http.ResponseWriter, r *http.Request) {
+	b, _ := webFS.ReadFile("web/help.js")
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(b)
+}
+
+// handleQR – kod QR dowolnego adresu https (np. pobranie aplikacji dla nowego urządzenia).
+func (a *App) handleQR(w http.ResponseWriter, r *http.Request) {
+	t := r.URL.Query().Get("text")
+	if len(t) > 600 || !strings.HasPrefix(t, "https://") {
+		httpErr(w, 400, "kod QR tylko dla adresów https:// (do 600 znaków)")
+		return
+	}
+	q, err := qrEncode(t)
+	if err != nil {
+		httpErr(w, 500, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "max-age=3600")
+	w.Write([]byte(q.SVG(6)))
+}
+
 func (a *App) handleHello(w http.ResponseWriter, r *http.Request) {
 	cfg := a.cfg.Snapshot()
 	out := map[string]any{
 		"app": "I am THE SWARM", "version": appVersion, "setupDone": cfg.SetupDone, "name": cfg.Name,
+		"lang": a.deviceLang(), "langSetting": cfg.Lang, "systemLang": systemLang(), "langs": supportedLangs,
 		"clusterName": cfg.ClusterName, "platform": platformName(), "arch": runtime.GOARCH,
 		"local": isLocalRequest(r), "self": a.self.ID, "http": selfHTTP(),
+		"build": appBuild, "buildTime": appBuildTime, "go": runtime.Version(), "kind": installKind(), "llama": llamaTag,
 	}
 	localFree := true
 	a.cl.View(func(s *State) { localFree = s.Settings.LocalAccess != "login" })
@@ -283,7 +442,7 @@ func (a *App) handleDetect(w http.ResponseWriter, r *http.Request) {
 	res := detectResult{Defaults: cfg}
 	res.Defaults.ClusterKey = ""
 	res.LlamaServer = findBinary("llama-server")
-	res.RPCServer = findBinary("rpc-server", "llama-rpc-server")
+	res.RPCServer = findBinary("rpc-server", "ggml-rpc-server", "llama-rpc-server")
 	if os.Getenv("SWARM_LLAMA_SERVER") != "" {
 		res.LlamaServer, res.App = "@wbudowany", true
 	}
@@ -336,7 +495,7 @@ func (a *App) applySetup(q setupReq) {
 		}
 		c.Llama = q.Llama
 		if c.Llama.CtxSize == 0 {
-			c.Llama.CtxSize = 4096
+			c.Llama.CtxSize = defaultCtx()
 		}
 		if c.Llama.RPCPort == 0 {
 			c.Llama.RPCPort = 50052
@@ -464,12 +623,52 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 		a.handleFS(w, r, sub)
 		return
 	}
+	if sub == "leave" {
+		a.handleLeave(w, r)
+		return
+	}
+	if sub == "models/delete" {
+		a.handleLocalModelDelete(w, r)
+		return
+	}
+	if sub == "models/storage" {
+		a.handleModelsStorage(w, r)
+		return
+	}
+	if sub == "models/pick" {
+		a.handleModelsPick(w, r)
+		return
+	}
 	if sub == "update" {
 		a.handleLocalUpdate(w, r)
 		return
 	}
+	if sub == "logs" {
+		a.handleLogs(w, r)
+		return
+	}
+	if sub == "rag" || strings.HasPrefix(sub, "rag/") {
+		a.handleRAG(w, r)
+		return
+	}
+	if sub == "lora" {
+		a.handleLoRA(w, r)
+		return
+	}
+	if sub == "web-search" {
+		a.handleWebSearch(w, r)
+		return
+	}
 	if sub == "manage" {
 		a.handleManage(w, r)
+		return
+	}
+	if sub == "install" {
+		a.byMethod(lvlViewer, lvlAdmin, a.handleInstall)(w, r)
+		return
+	}
+	if sub == "toolset" {
+		a.handleToolset(w, r)
 		return
 	}
 	if strings.HasPrefix(sub, "tools/") {
@@ -480,13 +679,14 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 	case sub == "config" && r.Method == "GET":
 		cfg := a.cfg.Snapshot()
 		cfg.ClusterKey = ""
-		writeJSON(w, 200, map[string]any{"config": cfg, "metrics": a.ag.mc.Collect(cfg.Dirs), "report": a.ag.buildReport()})
+		writeJSON(w, 200, map[string]any{"config": cfg, "metrics": a.ag.mc.Collect(cfg.Dirs), "report": a.ag.buildReport(), "systemLang": systemLang()})
 	case sub == "config" && (r.Method == "PUT" || r.Method == "POST"):
 		var q Config
 		if err := readJSON(r, &q); err != nil {
 			httpErr(w, 400, err.Error())
 			return
 		}
+		before := a.cfg.Snapshot()
 		a.cfg.Update(func(c *Config) {
 			if q.Name != "" {
 				c.Name = q.Name
@@ -510,6 +710,17 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 				c.Shares = q.Shares
 			}
 			c.Web = q.Web
+			c.Lang = normLang(q.Lang)
+			c.KeepScreenOn = q.KeepScreenOn
+			c.RAGEnabled = q.RAGEnabled
+			c.RAGPrivate = q.RAGPrivate
+			c.LoRAEnabled = q.LoRAEnabled
+			c.LoRAModel = q.LoRAModel
+			c.LoRATrainer = q.LoRATrainer
+			c.LoRAAdapter = q.LoRAAdapter
+			c.WebSearchEnabled = q.WebSearchEnabled
+			c.WebSearchProvider = q.WebSearchProvider
+			c.SearXURL = q.SearXURL
 			if q.AutoJoin == "ask" || q.AutoJoin == "auto" || q.AutoJoin == "off" {
 				c.AutoJoin = q.AutoJoin
 			}
@@ -520,8 +731,15 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 			os.MkdirAll(d, 0o755)
 		}
 		a.ag.be.Rescan()
-		a.ag.be.EnsureRPC(false) // przeładowanie z nowymi ustawieniami
+		ob, nb := before.Llama, cfg.Llama
+		if ob.RPCPath != nb.RPCPath || ob.RPCPort != nb.RPCPort || ob.RPCArgs != nb.RPCArgs || ob.ShareRAM != nb.ShareRAM {
+			// zmiana ustawień rpc-servera – uruchamiamy go od nowa (inne ustawienia nie ruszają działającego rpc-servera,
+			// w którym inne urządzenie może trzymać część modelu)
+			a.ag.be.EnsureRPC(false)
+		}
 		go a.ag.adapt()
+		logLang = a.deviceLang() // dziennik i powiadomienia od razu w nowym języku
+		logf("Ustawienia urządzenia zmienione (%s): %s", r.Header.Get("X-Swarm-User"), configDiff(before, cfg))
 		writeJSON(w, 200, map[string]any{"ok": true})
 	case sub == "bench" && r.Method == "POST":
 		a.ag.mu.Lock()
@@ -796,6 +1014,19 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		if q.ModelSources == nil {
 			q.ModelSources = map[string]string{}
 		}
+		// aktualizacje bez pytania to zmiana bezpieczeństwa – osobny wpis w Zdarzeniach (kto i dla którego urządzenia)
+		who := r.Header.Get("X-Swarm-User")
+		for id := range st.Nodes {
+			if q.UpdateSilent[id] != st.Settings.UpdateSilent[id] {
+				st.addEvent("warn", fmt.Sprintf("Aktualizacje bez pytania %s dla %s (%s)",
+					map[bool]string{true: "WŁĄCZONE", false: "wyłączone"}[q.UpdateSilent[id]], st.nodeName(id), who))
+			}
+		}
+		for id := range q.UpdateSilent { // tylko istniejące urządzenia
+			if st.Nodes[id] == nil || !q.UpdateSilent[id] {
+				delete(q.UpdateSilent, id)
+			}
+		}
 		st.Settings = q
 		st.SettingsAt = time.Now()
 		st.addEvent("info", "Zmieniono ustawienia klastra")
@@ -864,11 +1095,43 @@ func (a *App) handleFiles(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// waitFile – czeka, aż wpis pliku pojawi się w lokalnej kopii stanu roju.
+func (a *App) waitFile(id string, max time.Duration) bool {
+	deadline := time.Now().Add(max)
+	for {
+		ok := false
+		a.cl.View(func(s *State) { _, ok = s.Files[id] })
+		if ok || time.Now().After(deadline) {
+			return ok
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
 func (a *App) streamFile(w http.ResponseWriter, r *http.Request, id string, inline bool) {
 	fe, addr, ok := a.ag.fileSource(id)
+	if !ok && a.waitFile(id, 3*time.Second) { // wpis mógł jeszcze nie dotrzeć od koordynatora
+		fe, addr, ok = a.ag.fileSource(id)
+	}
 	if !ok {
-		httpErr(w, 404, "nie ma pliku")
+		httpErr(w, 404, "nie ma takiego pliku w roju (usunięty albo z innego roju)")
 		return
+	}
+	if addr == "self" && !fileExists(fe.Paths[a.self.ID]) {
+		// kopia na tym urządzeniu zniknęła z dysku – spróbuj innego urządzenia z kopią
+		addr = ""
+		a.cl.View(func(s *State) {
+			for _, rp := range fe.Replicas {
+				if n := s.Nodes[rp]; n != nil && rp != a.self.ID && n.HTTP != "" {
+					addr = n.HTTP
+					break
+				}
+			}
+		})
+		if addr == "" {
+			httpErr(w, 404, "plik „"+fe.Name+"” zniknął z dysku tego urządzenia, a innych kopii nie ma")
+			return
+		}
 	}
 	disp := "attachment"
 	if inline {
@@ -946,6 +1209,9 @@ func (a *App) handleUpload(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 503, err.Error())
 		return
 	}
+	// koordynator zapisał plik w stanie roju – czekamy, aż wpis dotrze też tutaj (inaczej
+	// natychmiastowe otwarcie pliku na tym urządzeniu dawało „HTTP 404”)
+	a.waitFile(resp.ID, 5*time.Second)
 	writeJSON(w, 200, map[string]any{"id": resp.ID, "name": name, "size": n})
 }
 
@@ -954,7 +1220,7 @@ func (a *App) handleUpload(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleModels(w http.ResponseWriter, r *http.Request) {
 	seen := map[string]bool{}
 	data := []map[string]any{}
-	for _, v := range []string{"auto", "swarm-chat", "swarm-code", "swarm-vision", "swarm-embedding"} {
+	for _, v := range []string{"auto", "swarm-auto", "swarm-chat", "swarm-code", "swarm-vision", "swarm-embedding"} {
 		data = append(data, map[string]any{"id": v, "object": "model", "owned_by": "swarm"})
 	}
 	for _, rep := range a.cl.Reports() {
@@ -1002,8 +1268,33 @@ func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, "zły JSON")
 		return
 	}
+	addChatResponseLanguage(body, a.deviceLang())
 	model, _ := body["model"].(string)
 	stream, _ := body["stream"].(bool)
+	if model == "swarm-auto" { // rój sam dobiera model (albo łańcuch modeli) do zadania
+		var note string
+		body, note = a.resolveAuto(withPolicy(r), body)
+		model, _ = body["model"].(string)
+		raw, _ = json.Marshal(body)
+		if note != "" {
+			w.Header().Set("X-Swarm-Route", note)
+		}
+	}
+	if hasImages(body) {
+		// obraz w rozmowie: tylko model z projektorem obrazu (mmproj)
+		if vis, known := a.visionSupport(model); !vis {
+			if !a.anyVisionModel() {
+				httpErr(w, 400, "Żaden model w roju nie rozumie obrazów. Pobierz model multimodalny razem z plikiem mmproj: Modele → Modele multimodalne (np. Gemma 3, Qwen2.5-VL, SmolVLM).")
+				return
+			}
+			if known {
+				w.Header().Set("X-Swarm-Route", "wybrany model nie rozumie obrazów – użyto modelu multimodalnego")
+			}
+			model = "swarm-vision"
+			body["model"] = model
+			raw, _ = json.Marshal(body)
+		}
+	}
 	var job Job
 	strict, wait := requestPolicy(r, body)
 	if err := a.cl.forwardJSON("/api/jobs", createJobReq{Kind: "chat", Title: chatTitle(body), Model: model, Request: raw, Origin: a.self.ID, Strict: strict, WaitSec: wait}, &job); err != nil {
@@ -1023,10 +1314,15 @@ func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
 		flusher, _ = w.(http.Flusher)
 	}
+	var final *Job
 	chunk := func(delta map[string]any, finish any, runModel, node string) {
+		sw := map[string]any{"job": job.ID, "node": node}
+		if final != nil && final.Ctx > 0 {
+			sw["ctx"], sw["tokens"] = final.Ctx, final.Tokens // panel kompresuje rozmowę, zanim przestanie się mieścić
+		}
 		b, _ := json.Marshal(map[string]any{"id": cid, "object": "chat.completion.chunk", "created": created, "model": runModel,
 			"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}},
-			"swarm":   map[string]any{"job": job.ID, "node": node}})
+			"swarm":   sw})
 		fmt.Fprintf(w, "data: %s\n\n", b)
 		if flusher != nil {
 			flusher.Flush()
@@ -1038,6 +1334,7 @@ func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	deadline := time.Now().Add(2 * time.Hour)
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
+	lastNote, sentThink := "", 0
 	for time.Now().Before(deadline) {
 		var j Job
 		ok := false
@@ -1054,13 +1351,35 @@ func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			if j.Status == "done" {
 				text = j.Result
 			}
+			if stream && len(j.Thinking) > sentThink { // „myślenie” modelu – jak w llama-server: delta.reasoning_content
+				chunk(map[string]any{"reasoning_content": j.Thinking[sentThink:]}, nil, j.RunModel, nodeName)
+				sentThink = len(j.Thinking)
+			}
 			if stream && len(text) > sent {
 				chunk(map[string]any{"content": text[sent:]}, nil, j.RunModel, nodeName)
 				sent = len(text)
 			}
+			// stan zadania (np. „wczytuję model … 45%”, „czeka na urządzenie”) – panel pokazuje go pod odpowiedzią
+			if stream && j.Status != "done" && sent == 0 {
+				st := j.Note
+				if j.Status == "running" && j.Log != "" {
+					st = j.Log
+				}
+				if st != "" && st != lastNote {
+					lastNote = st
+					b, _ := json.Marshal(map[string]any{"id": cid, "object": "chat.completion.chunk", "created": created, "model": j.RunModel,
+						"choices": []any{map[string]any{"index": 0, "delta": map[string]any{}, "finish_reason": nil}},
+						"swarm":   map[string]any{"job": job.ID, "node": nodeName, "status": st}})
+					fmt.Fprintf(w, "data: %s\n\n", b)
+					if flusher != nil {
+						flusher.Flush()
+					}
+				}
+			}
 			switch j.Status {
 			case "done":
 				if stream {
+					final = &j
 					chunk(map[string]any{}, j.Finish, j.RunModel, nodeName)
 					fmt.Fprint(w, "data: [DONE]\n\n")
 					if flusher != nil {
@@ -1069,8 +1388,8 @@ func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				writeJSON(w, 200, map[string]any{"id": cid, "object": "chat.completion", "created": created, "model": j.RunModel,
-					"choices": []any{map[string]any{"index": 0, "message": map[string]any{"role": "assistant", "content": j.Result}, "finish_reason": j.Finish}},
-					"swarm":   map[string]any{"job": job.ID, "node": nodeName, "history": j.History}})
+					"choices": []any{map[string]any{"index": 0, "message": chatMsg(j.Result, j.Thinking), "finish_reason": j.Finish}},
+					"swarm":   map[string]any{"job": job.ID, "node": nodeName, "history": j.History, "ctx": j.Ctx, "tokens": j.Tokens}})
 				return
 			case "failed", "cancelled":
 				msg := j.Error
@@ -1244,4 +1563,12 @@ func (a *App) handleClusterPlan(w http.ResponseWriter, r *http.Request) {
 		plan = planCluster(s, reports, alive, model, head, workers)
 	})
 	writeJSON(w, 200, plan)
+}
+
+func chatMsg(content, thinking string) map[string]any {
+	m := map[string]any{"role": "assistant", "content": content}
+	if thinking != "" {
+		m["reasoning_content"] = thinking
+	}
+	return m
 }

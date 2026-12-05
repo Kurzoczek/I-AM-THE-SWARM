@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -28,7 +29,9 @@ type ModelInfo struct {
 	Size   int64  `json:"size"`
 	Source string `json:"source"` // local | nazwa zewnętrznego serwera
 	Loaded bool   `json:"loaded"`
+	Vision bool   `json:"vision,omitempty"` // ma projektor obrazu (mmproj) – model multimodalny
 	path   string
+	mmproj string
 	extURL string
 	extKey string
 }
@@ -38,8 +41,9 @@ type Backend struct {
 	cfg     *Config
 
 	mu        sync.Mutex
-	cmd       *exec.Cmd
+	proc      *os.Process // llama-server: uruchomiony tutaj albo przejęty po ponownym uruchomieniu aplikacji
 	exited    chan struct{}
+	logPath   string
 	port      int
 	model     string
 	rpcKey    string
@@ -51,7 +55,11 @@ type Backend struct {
 	externals []ModelInfo
 	scannedAt time.Time
 
-	rpcCmd     *exec.Cmd
+	ctx        int       // kontekst (tokeny), z jakim działa wczytany model
+	started    time.Time // start llama-server (czas wczytywania)
+	ramBudget  uint64    // pamięć dostępna dla roju (ustawia agent)
+	rpcProc    *os.Process
+	rpcFailAt  time.Time // ostatnie nieoczekiwane zakończenie – ponowne uruchomienie po przerwie
 	rpcThreads int
 	rpcDone    chan struct{}
 }
@@ -89,12 +97,19 @@ func scanModels(dir string) []ModelInfo {
 	var out []ModelInfo
 	sizes := map[string]int64{}
 	firsts := map[string]string{}
+	mmproj := map[string]string{} // folder → projektor obrazu (modele multimodalne z Hugging Face)
 	filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() {
 			return nil
 		}
 		n := info.Name()
-		if !strings.HasSuffix(strings.ToLower(n), ".gguf") || strings.Contains(strings.ToLower(n), "mmproj") {
+		if strings.HasSuffix(strings.ToLower(n), ".gguf") && strings.Contains(strings.ToLower(n), "mmproj") {
+			if cur := mmproj[filepath.Dir(p)]; cur == "" || strings.Contains(strings.ToLower(n), "f16") {
+				mmproj[filepath.Dir(p)] = p
+			}
+			return nil
+		}
+		if !strings.HasSuffix(strings.ToLower(n), ".gguf") {
 			return nil
 		}
 		base := strings.TrimSuffix(n, filepath.Ext(n))
@@ -111,6 +126,14 @@ func scanModels(dir string) []ModelInfo {
 	})
 	for root, p := range firsts {
 		out = append(out, ModelInfo{Name: root, Size: sizes[root], Source: "local", path: p})
+	}
+	for i := range out {
+		// projektor tylko dla modeli we własnym folderze (pobrane całe repozytorium), nie w głównym folderze
+		if d := filepath.Dir(out[i].path); filepath.Clean(d) != filepath.Clean(dir) {
+			if mp := mmproj[d]; mp != "" {
+				out[i].mmproj, out[i].Vision = mp, true
+			}
+		}
 	}
 	sort.Slice(out, func(a, b int) bool { return out[a].Name < out[b].Name })
 	return out
@@ -214,7 +237,9 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 		rpcKey += "|ts=" + strings.Join(ts, ",")
 	}
 	b.mu.Lock()
-	if b.cmd != nil && b.model == model && b.rpcKey == rpcKey && b.threads == threads {
+	// ten sam model na tych samych urządzeniach – zostaje (inna liczba wątków albo proporcje podziału
+	// nie są powodem, żeby od nowa wczytywać kilkanaście GB, np. z pamięci USB albo przez Wi‑Fi)
+	if b.proc != nil && b.model == model && sameRPC(b.rpcKey, rpcKey) {
 		port, ready, exited := b.port, b.ready, b.exited
 		b.lastUse = time.Now()
 		b.mu.Unlock()
@@ -225,8 +250,18 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 	}
 	b.stopLocked()
 	port := freePort()
+	ctxSize, ctxNote := b.pickCtx(m, cfg.Llama.CtxSize, len(rpc))
+	if ctxNote != "" {
+		logf("%s: %s", model, ctxNote)
+		if status != nil {
+			status(ctxNote)
+		}
+	}
 	args := []string{"-m", m.path, "--host", "127.0.0.1", "--port", fmt.Sprint(port),
-		"-t", fmt.Sprint(maxInt(1, threads)), "-c", fmt.Sprint(cfg.Llama.CtxSize)}
+		"-t", fmt.Sprint(maxInt(1, threads)), "-c", fmt.Sprint(ctxSize)}
+	if m.mmproj != "" {
+		args = append(args, "--mmproj", m.mmproj) // obrazy w czacie (model multimodalny)
+	}
 	if len(rpc) > 0 {
 		args = append(args, "--rpc", strings.Join(mapRPC(rpc), ","), "-ngl", "999") // przez szyfrowane tunele, gdy włączone
 	}
@@ -239,48 +274,46 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 	if cfg.Llama.ExtraArgs != "" {
 		args = append(args, strings.Fields(cfg.Llama.ExtraArgs)...)
 	}
+	if cfg.LoRAEnabled && cfg.LoRAAdapter != "" {
+		if _, err := os.Stat(cfg.LoRAAdapter); err == nil {
+			args = append(args, "--lora", cfg.LoRAAdapter)
+		}
+	}
 	cmd := exec.Command(b.serverPath(), args...)
-	pr, pw := io.Pipe()
-	cmd.Stdout, cmd.Stderr = pw, pw
+	cmd.Env = withLibDir(os.Environ(), b.serverPath())
+	// dziennik do pliku, nie do potoku: silnik przeżyje ponowne uruchomienie aplikacji (np. po aktualizacji)
+	b.logPath = filepath.Join(cfg.Dirs.Cache, "llama-server.log")
+	os.MkdirAll(cfg.Dirs.Cache, 0o755)
+	logf_, _ := os.Create(b.logPath)
+	if logf_ != nil {
+		cmd.Stdout, cmd.Stderr = logf_, logf_
+	}
+	detach(cmd)
 	hideWindow(cmd)
-	if err := cmd.Start(); err != nil {
+	err := cmd.Start()
+	if logf_ != nil {
+		logf_.Close()
+	}
+	if err != nil {
 		b.mu.Unlock()
 		return "", "", fmt.Errorf("nie można uruchomić llama-server: %v", err)
 	}
 	exited := make(chan struct{})
-	b.cmd, b.exited, b.port, b.model, b.rpcKey, b.threads, b.ready, b.lastUse = cmd, exited, port, model, rpcKey, threads, false, time.Now()
-	b.logTail = nil
+	b.proc, b.exited, b.port, b.model, b.rpcKey, b.threads, b.ready, b.lastUse = cmd.Process, exited, port, model, rpcKey, threads, false, time.Now()
+	b.ctx, b.started = ctxSize, time.Now()
 	b.mu.Unlock()
 	go func() {
-		buf := make([]byte, 4096)
-		for {
-			n, err := pr.Read(buf)
-			if n > 0 {
-				b.mu.Lock()
-				for _, l := range strings.Split(string(buf[:n]), "\n") {
-					if strings.TrimSpace(l) != "" {
-						b.logTail = append(b.logTail, l)
-					}
-				}
-				if len(b.logTail) > 40 {
-					b.logTail = b.logTail[len(b.logTail)-40:]
-				}
-				b.mu.Unlock()
-			}
-			if err != nil {
-				return
-			}
-		}
-	}()
-	go func() {
-		cmd.Wait()
-		pw.Close()
+		err := cmd.Wait()
 		close(exited)
 		b.mu.Lock()
-		if b.cmd == cmd {
-			b.cmd, b.ready = nil, false
+		unexpected := b.proc == cmd.Process // nie zatrzymaliśmy go sami
+		if unexpected {
+			b.proc, b.ready = nil, false
 		}
 		b.mu.Unlock()
+		if unexpected && killedBySystem(err) {
+			forceKilled("silnik modeli (llama-server, " + model + ")")
+		}
 	}()
 	if status != nil {
 		status(fmt.Sprintf("Ładowanie modelu %s (%s, %d wątków)…", model, humanBytes(uint64(m.Size)), threads))
@@ -290,15 +323,31 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 
 func (b *Backend) waitReady(ctx context.Context, port int, exited chan struct{}, status func(string)) (string, string, error) {
 	url := fmt.Sprintf("http://127.0.0.1:%d", port)
+	// wolny dysk (USB, karta pamięci) albo wysyłanie części modelu przez Wi‑Fi trwa – czekamy, dopóki
+	// wczytywanie posuwa się do przodu; bez postępu przez 15 minut – błąd
 	deadline := time.Now().Add(20 * time.Minute)
-	for time.Now().Before(deadline) {
+	lastRead, lastMove := int64(0), time.Now()
+	for time.Now().Before(deadline) || time.Since(lastMove) < 15*time.Minute {
+		b.mu.Lock()
+		pid := 0
+		if b.proc != nil {
+			pid = b.proc.Pid
+		}
+		b.mu.Unlock()
+		if n := procReadBytes(pid); n > lastRead {
+			lastRead, lastMove = n, time.Now()
+		}
 		select {
 		case <-ctx.Done():
 			return "", "", ctx.Err()
 		case <-exited:
 			b.mu.Lock()
-			tail := strings.Join(b.logTail, "\n")
+			lp := b.logPath
 			b.mu.Unlock()
+			tail := fileTail(lp, 40)
+			if m := reUnknownArch.FindStringSubmatch(tail); m != nil {
+				return "", "", requestError{fmt.Errorf("wbudowany silnik (llama.cpp %s) nie zna architektury modelu „%s” – potrzebna nowsza wersja aplikacji albo silnika (Narzędzia → Programy → llama.cpp)", llamaTag, m[1])}
+			}
 			return "", "", fmt.Errorf("llama-server zakończył działanie:\n%s", tail)
 		case <-time.After(500 * time.Millisecond):
 		}
@@ -317,10 +366,10 @@ func (b *Backend) waitReady(ctx context.Context, port int, exited chan struct{},
 }
 
 func (b *Backend) stopLocked() {
-	if b.cmd != nil && b.cmd.Process != nil {
-		b.cmd.Process.Kill()
+	if b.proc != nil {
+		b.proc.Kill()
 	}
-	b.cmd, b.ready, b.model = nil, false, ""
+	b.proc, b.ready, b.model = nil, false, ""
 }
 
 func (b *Backend) Stop() {
@@ -343,18 +392,157 @@ func (b *Backend) IdleCheck(busy bool) {
 	cfg := b.cfg.Snapshot()
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.cmd != nil && !busy && !cfg.Llama.KeepLoaded && time.Since(b.lastUse) > 10*time.Minute {
+	if b.proc != nil && !busy && !cfg.Llama.KeepLoaded && time.Since(b.lastUse) > 10*time.Minute {
 		logf("Zwalniam model %s (bezczynny)", b.model)
 		b.stopLocked()
 	}
 }
 
+// sameRPC – te same urządzenia pomocnicze (i ten sam rodzaj: czat/embeddingi), proporcje bez znaczenia.
+func sameRPC(a, b string) bool {
+	cut := func(k string) string {
+		if i := strings.Index(k, "|ts="); i >= 0 {
+			rest := k[i+4:]
+			k = k[:i]
+			if j := strings.Index(rest, "|"); j >= 0 {
+				k += rest[j:]
+			}
+		}
+		return k
+	}
+	return cut(a) == cut(b)
+}
+
+// Loading – model, który właśnie się wczytuje (""), i jaka część pliku jest już przeczytana (0 – nie wiadomo).
+func (b *Backend) Loading() (string, float64, time.Duration) {
+	b.mu.Lock()
+	if b.proc == nil || b.ready {
+		b.mu.Unlock()
+		return "", 0, 0
+	}
+	model, pid, started := b.model, b.proc.Pid, b.started
+	b.mu.Unlock()
+	frac := 0.0
+	if m, ok := b.find(model); ok && m.Size > 0 {
+		if n := procReadBytes(pid); n > 0 {
+			frac = float64(n) / float64(m.Size)
+			if frac > 0.99 {
+				frac = 0.99
+			}
+		}
+	}
+	return model, frac, time.Since(started)
+}
+
+// Current – model w pamięci albo właśnie wczytywany.
+func (b *Backend) Current() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.proc == nil {
+		return ""
+	}
+	return b.model
+}
+
+// pickCtx – kontekst dla modelu: ustawiony w urządzeniu, ale nie większy niż ten, na którym model
+// uczono, i taki, żeby pamięć podręczna kontekstu (KV cache) zmieściła się obok modelu w RAM.
+func (b *Backend) pickCtx(m ModelInfo, want, rpcParts int) (int, string) {
+	if want <= 0 {
+		want = defaultCtx()
+	}
+	g, err := readGGUF(m.path)
+	if err != nil {
+		return want, ""
+	}
+	asked := want
+	if g.CtxTrain > 0 && want > g.CtxTrain {
+		want = g.CtxTrain
+	}
+	per := g.kvPerToken()
+	if per > 0 && b.ramBudget > 0 {
+		modelHere := m.Size / int64(rpcParts+1) // przy podziale większość modelu leży na innych urządzeniach
+		free := int64(b.ramBudget) - modelHere - 512<<20
+		for want > 2048 && per*int64(want) > free {
+			want /= 2
+		}
+	}
+	if want < asked {
+		return want, fmt.Sprintf("kontekst %d tokenów (ustawiono %d – tyle mieści model i wolna pamięć)", want, asked)
+	}
+	return want, ""
+}
+
+func (b *Backend) SetRAMBudget(v uint64) {
+	b.mu.Lock()
+	b.ramBudget = v
+	b.mu.Unlock()
+}
+
+// UsedWithin – czy wczytany model odpowiadał w ostatnim czasie d.
+func (b *Backend) UsedWithin(d time.Duration) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.proc != nil && time.Since(b.lastUse) < d
+}
+
+// Ctx – kontekst wczytanego modelu (0 – brak modelu).
+func (b *Backend) Ctx() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.proc == nil {
+		return 0
+	}
+	return b.ctx
+}
+
 // ---------- rpc-server (udostępnianie RAM) ----------
+
+// RPCInUse – rpc-servery innych urządzeń, w których leży część wczytanego tu modelu.
+func (b *Backend) RPCInUse() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.proc == nil {
+		return nil
+	}
+	eps := strings.Split(b.rpcKey, "|")[0]
+	if eps == "" {
+		return nil
+	}
+	return strings.Split(eps, ",")
+}
+
+// RPCShares – udziały urządzeń z RPCInUse w modelu (--tensor-split); nil – podział wg pamięci urządzeń.
+func (b *Backend) RPCShares() []float64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.proc == nil {
+		return nil
+	}
+	i := strings.Index(b.rpcKey, "|ts=")
+	if i < 0 {
+		return nil
+	}
+	var out []float64
+	sum := 0.0
+	for _, f := range strings.Split(strings.Split(b.rpcKey[i+4:], "|")[0], ",") {
+		var v float64
+		fmt.Sscanf(f, "%g", &v)
+		out = append(out, v)
+		sum += v
+	}
+	if sum <= 0 {
+		return nil
+	}
+	for k := range out {
+		out[k] /= sum
+	}
+	return out
+}
 
 func (b *Backend) RPCRunning() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.rpcCmd != nil
+	return b.rpcProc != nil
 }
 
 func (b *Backend) EnsureRPC(enabled bool) {
@@ -368,14 +556,14 @@ func (b *Backend) EnsureRPC(enabled bool) {
 	if encRPC.Load() {
 		bind = "127.0.0.1"
 	}
-	if b.rpcCmd != nil && (!want || b.rpcBind != bind) {
-		if b.rpcCmd.Process != nil {
-			b.rpcCmd.Process.Kill()
-		}
-		b.rpcCmd = nil
+	if b.rpcProc != nil && (!want || b.rpcBind != bind) {
+		p := b.rpcProc
+		b.rpcProc = nil
+		p.Kill()
+		logf("rpc-server zatrzymany (%s)", map[bool]string{true: "zmiana szyfrowania", false: "urządzenie nie udostępnia teraz pamięci"}[want])
 	}
 	ensureRPCTunnelServer(want && bind == "127.0.0.1", cfg.Llama.RPCPort)
-	if !want || b.rpcCmd != nil {
+	if !want || b.rpcProc != nil || time.Since(b.rpcFailAt) < 30*time.Second {
 		return
 	}
 	b.rpcBind = bind
@@ -389,20 +577,33 @@ func (b *Backend) EnsureRPC(enabled bool) {
 	cmd := exec.Command(rp, args...)
 	cacheDir := filepath.Join(cfg.Dirs.Cache, "rpc")
 	os.MkdirAll(cacheDir, 0o755)
-	cmd.Env = append(os.Environ(), "LLAMA_CACHE="+cacheDir)
+	cmd.Env = append(withLibDir(os.Environ(), rp), "LLAMA_CACHE="+cacheDir)
+	logPath := filepath.Join(cfg.Dirs.Cache, "rpc-server.log")
+	if lf, err := os.Create(logPath); err == nil {
+		cmd.Stdout, cmd.Stderr = lf, lf
+		defer lf.Close() // proces ma własną kopię uchwytu
+	}
+	detach(cmd)
 	hideWindow(cmd)
 	if err := cmd.Start(); err != nil {
 		logf("rpc-server: %v", err)
 		return
 	}
-	b.rpcCmd = cmd
+	b.rpcProc = cmd.Process
 	go func() {
-		cmd.Wait()
+		err := cmd.Wait()
 		b.mu.Lock()
-		if b.rpcCmd == cmd {
-			b.rpcCmd = nil
+		unexpected := b.rpcProc == cmd.Process // nie zatrzymaliśmy go sami
+		if unexpected {
+			b.rpcProc, b.rpcFailAt = nil, time.Now()
 		}
 		b.mu.Unlock()
+		if unexpected {
+			logf("rpc-server zakończył się nieoczekiwanie (%v): %s", err, strings.ReplaceAll(fileTail(logPath, 3), "\n", " | "))
+			if killedBySystem(err) {
+				forceKilled("rpc-server (udostępnianie pamięci)")
+			}
+		}
 	}()
 	logf("rpc-server uruchomiony na porcie %d (udostępnianie RAM)", cfg.Llama.RPCPort)
 }
@@ -412,14 +613,31 @@ func (b *Backend) EnsureRPC(enabled bool) {
 type chatChunk struct {
 	Choices []struct {
 		Delta struct {
-			Content string `json:"content"`
+			Content   string `json:"content"`
+			Reasoning string `json:"reasoning_content"`
 		} `json:"delta"`
 		FinishReason *string `json:"finish_reason"`
 	} `json:"choices"`
+	Usage *struct {
+		PromptTokens     int `json:"prompt_tokens"`
+		CompletionTokens int `json:"completion_tokens"`
+	} `json:"usage"`
+	Timings *struct {
+		PromptN    int `json:"prompt_n"`
+		CacheN     int `json:"cache_n"`
+		PredictedN int `json:"predicted_n"`
+	} `json:"timings"`
+}
+
+// chatUsage – ile tokenów zajęła rozmowa (zapytanie + odpowiedź) – panel kompresuje rozmowę,
+// zanim przestanie się mieścić w kontekście.
+type chatUsage struct {
+	Prompt, Completion int
 }
 
 // streamChat – wysyła zapytanie do silnika i przekazuje kolejne fragmenty tekstu.
-func streamChat(ctx context.Context, baseURL, key string, body map[string]any, onText func(string)) (string, error) {
+// onThink dostaje „myślenie” modelu (reasoning_content z llama-server) – może być nil.
+func streamChat(ctx context.Context, baseURL, key string, body map[string]any, onText, onThink func(string), usage *chatUsage) (string, error) {
 	body["stream"] = true
 	b, _ := json.Marshal(body)
 	req, _ := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(baseURL, "/")+"/v1/chat/completions", strings.NewReader(string(b)))
@@ -434,7 +652,7 @@ func streamChat(ctx context.Context, baseURL, key string, body map[string]any, o
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
 		e, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return "", fmt.Errorf("silnik zwrócił %d: %s", resp.StatusCode, string(e))
+		return "", engineError(resp.StatusCode, string(e))
 	}
 	finish := "stop"
 	buf := make([]byte, 0, 64*1024)
@@ -461,8 +679,18 @@ func streamChat(ctx context.Context, baseURL, key string, body map[string]any, o
 				if ch.Choices[0].Delta.Content != "" {
 					onText(ch.Choices[0].Delta.Content)
 				}
+				if ch.Choices[0].Delta.Reasoning != "" && onThink != nil {
+					onThink(ch.Choices[0].Delta.Reasoning)
+				}
 				if ch.Choices[0].FinishReason != nil && *ch.Choices[0].FinishReason != "" {
 					finish = *ch.Choices[0].FinishReason
+				}
+			}
+			if usage != nil && json.Unmarshal([]byte(data), &ch) == nil {
+				if ch.Usage != nil && ch.Usage.PromptTokens > 0 {
+					usage.Prompt, usage.Completion = ch.Usage.PromptTokens, ch.Usage.CompletionTokens
+				} else if ch.Timings != nil && ch.Timings.PromptN+ch.Timings.CacheN > 0 {
+					usage.Prompt, usage.Completion = ch.Timings.PromptN+ch.Timings.CacheN, ch.Timings.PredictedN
 				}
 			}
 		}
@@ -473,4 +701,94 @@ func streamChat(ctx context.Context, baseURL, key string, body map[string]any, o
 			return finish, err
 		}
 	}
+}
+
+// withLibDir – wbudowany llama.cpp (paczka .deb) ma biblioteki .so obok programu.
+func withLibDir(env []string, bin string) []string {
+	dir := filepath.Dir(bin)
+	if m, _ := filepath.Glob(filepath.Join(dir, "lib*.so*")); len(m) == 0 {
+		return env
+	}
+	for i, e := range env {
+		if strings.HasPrefix(e, "LD_LIBRARY_PATH=") {
+			env[i] = e + ":" + dir
+			return env
+		}
+	}
+	return append(env, "LD_LIBRARY_PATH="+dir)
+}
+
+// useBundledLlama – silnik dołączony do aplikacji (folder „llama” obok rdzenia): aplikacja sama
+// jest serwerem modeli, bez osobnej instalacji llama.cpp.
+func useBundledLlama() {
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	exe, _ = filepath.EvalSymlinks(exe)
+	ext := ""
+	if runtime.GOOS == "windows" {
+		ext = ".exe"
+	}
+	for _, d := range []string{filepath.Join(filepath.Dir(exe), "llama"), filepath.Join(filepath.Dir(exe), "..", "llama")} {
+		if os.Getenv("SWARM_LLAMA_SERVER") == "" {
+			if p := filepath.Join(d, "llama-server"+ext); fileExists(p) {
+				os.Setenv("SWARM_LLAMA_SERVER", p)
+			}
+		}
+		if os.Getenv("SWARM_RPC_SERVER") == "" {
+			for _, n := range []string{"rpc-server", "ggml-rpc-server", "llama-rpc-server"} {
+				if p := filepath.Join(d, n+ext); fileExists(p) {
+					os.Setenv("SWARM_RPC_SERVER", p)
+				}
+			}
+		}
+	}
+}
+
+func fileExists(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && !st.IsDir()
+}
+
+var reUnknownArch = regexp.MustCompile(`unknown model architecture: '([^']+)'`)
+
+// requestError – silnik odrzucił samo zapytanie (np. za długa rozmowa, obraz dla modelu bez mmproj):
+// ponowienie na tym samym modelu nic nie da, więc zadanie kończy się od razu z czytelnym błędem.
+type requestError struct{ error }
+
+func (e requestError) Unwrap() error { return e.error }
+
+// engineError – czytelny komunikat zamiast surowej odpowiedzi llama-server.
+func engineError(code int, body string) error {
+	err := engineErrorText(code, body)
+	if code >= 400 && code < 500 {
+		return requestError{err}
+	}
+	return err
+}
+
+func engineErrorText(code int, body string) error {
+	low := strings.ToLower(body)
+	switch {
+	case strings.Contains(low, "image input is not supported") || strings.Contains(low, "mmproj"):
+		return fmt.Errorf("ten model nie rozumie obrazów (brak pliku mmproj). Wybierz w czacie „🧠 rój dobiera model(e)” albo pobierz model multimodalny razem z plikiem mmproj: Modele → Modele multimodalne")
+	case strings.Contains(low, "exceeds the available context") || strings.Contains(low, "context size"):
+		var e struct {
+			Error struct {
+				NCtx int `json:"n_ctx"`
+			} `json:"error"`
+		}
+		json.Unmarshal([]byte(body), &e)
+		if e.Error.NCtx > 0 {
+			return fmt.Errorf("rozmowa jest za długa dla tego modelu (kontekst: %d tokenów). Panel skompresuje starszą część rozmowy; możesz też zwiększyć „Kontekst (tokeny)” w ustawieniach urządzenia", e.Error.NCtx)
+		}
+		return fmt.Errorf("rozmowa jest za długa dla tego modelu (kontekst). Panel skompresuje starszą część rozmowy; możesz też zwiększyć „Kontekst (tokeny)” w ustawieniach urządzenia")
+	case strings.Contains(low, "audio input is not supported"):
+		return fmt.Errorf("ten model nie rozumie dźwięku – wybierz model audio z plikiem mmproj (Modele → Modele multimodalne → audio)")
+	}
+	if len(body) > 400 {
+		body = body[:400] + "…"
+	}
+	return fmt.Errorf("silnik zwrócił %d: %s", code, body)
 }

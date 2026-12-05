@@ -5,11 +5,29 @@ package main
 import (
 	"bufio"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
 )
+
+func keepScreenAwake(cfg Config) {
+	if !cfg.KeepScreenOn || os.Getenv("SWARM_KEEP_AWAKE") == "1" || os.Getenv("SWARM_SHELL") == "android" {
+		return
+	}
+	inhibit, err := exec.LookPath("systemd-inhibit")
+	if err != nil {
+		return
+	}
+	args := append([]string{"--what=sleep", "--who=I am THE SWARM", "--why=Swarm workloads and model tasks", "--", os.Args[0]}, os.Args[1:]...)
+	cmd := exec.Command(inhibit, args...)
+	cmd.Env = append(os.Environ(), "SWARM_KEEP_AWAKE=1")
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if cmd.Run() == nil {
+		os.Exit(0)
+	}
+}
 
 func sysMemory() (total, avail uint64) {
 	f, err := os.Open("/proc/meminfo")
@@ -142,4 +160,34 @@ func sysDiskFree(path string) uint64 {
 		return 0
 	}
 	return st.Bavail * uint64(st.Bsize)
+}
+
+func sysDiskTotal(path string) uint64 {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(path, &st); err != nil {
+		return 0
+	}
+	return st.Blocks * uint64(st.Bsize)
+}
+
+// sysSwap – wolny i całkowity swap (Linux, Android: także zram).
+func sysSwap() (free, total uint64) {
+	b, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return 0, 0
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		f := strings.Fields(l)
+		if len(f) < 2 {
+			continue
+		}
+		v, _ := strconv.ParseUint(f[1], 10, 64)
+		switch f[0] {
+		case "SwapTotal:":
+			total = v * 1024
+		case "SwapFree:":
+			free = v * 1024
+		}
+	}
+	return
 }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">I am THE SWARM</string>
+    <string name="notification_channel">Swarm in background</string>
+    <string name="swarm_running">Swarm is running · panel: http://%1$s:%2$d</string>
+    <string name="stop">Stop</string>
+    <string name="wake_status_setup">This device has not joined a swarm yet</string>
+    <string name="wake_status_auto">Joining without confirmation</string>
+    <string name="wake_status_off">Automatic start is disabled</string>
+    <string name="wake_status_asked">Waiting for coordinator approval</string>
+    <string name="wake_status_alone">Coordinator is not responding</string>
+    <string name="wake_status_unknown">Unknown connection status</string>
+</resources>

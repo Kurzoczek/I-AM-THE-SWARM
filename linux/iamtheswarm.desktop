@@ -8,3 +8,16 @@ Terminal=false
 Categories=System;Network;
 Keywords=klaster;rój;AI;llama;
 MimeType=x-scheme-handler/iamtheswarm;
+Actions=UpdateSelf;UpdateAll;Leave;
+
+[Desktop Action UpdateSelf]
+Name=Aktualizuj ten komputer
+Exec=/usr/bin/iamtheswarm --action update=self
+
+[Desktop Action UpdateAll]
+Name=Aktualizuj cały rój (po kolei)
+Exec=/usr/bin/iamtheswarm --action update=all
+
+[Desktop Action Leave]
+Name=Odłącz od roju…
+Exec=/usr/bin/iamtheswarm --action leave

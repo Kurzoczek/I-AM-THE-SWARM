@@ -1,0 +1,120 @@
+480	; in the field
+481	– the style description goes to the tool.
+482	YuE / your own studio with a local API: use
+483	with a script that sends a request to the studio's API and saves the result in {out}.
+484	Video from a description or an image
+485	Generating video requires a very powerful computer (usually a graphics card with 12+ GB of memory).
+486	Install the chosen Python generator (e.g. Wan 2.x, LTX-Video) following its instructions and prepare a script that takes the description, an optional starting image, the length and the output folder.
+487	Video (your own script)
+488	and adjust the arguments to the script.
+489	Several models in one job
+490	Download at least two models (e.g. one for conversation, one for code) – they can be on different devices.
+491	– the swarm matches the model to the question itself.
+492	Or turn on
+493	and choose the models and the model that combines the answers.
+494	Expand the answers of the individual models under the message.
+495	A large model on several devices
+496	Make sure the devices have turned on
+497	Share RAM with others
+498	(Devices → settings → Splitting large models) – on by default.
+499	choose a large model, the main device and the helpers.
+500	The plan shows the memory split and the estimated speed. Click
+501	The chat with this model will be computed on all chosen devices. It works best over cable or on fast Wi‑Fi 5/6.
+502	Home media server (Jellyfin)
+503	and read the description under the list.
+504	If no device has containers, click
+505	– choose a computer and
+506	; after a moment the state changes to “running”.
+507	and go through the Jellyfin wizard; add the libraries /media/wyniki and /media/pobrane.
+508	You can add your own movie folders in
+509	Access to the swarm from the internet (Cloudflare tunnel)
+510	You need a free Cloudflare account and your own domain added to Cloudflare.
+511	(Cloudflared) and copy the token.
+512	– the swarm downloads cloudflared.
+513	→ replace WKLEJ_TOKEN with your token, save.
+514	First create accounts with passwords (
+515	→ Accounts) – the panel on the internet requires login.
+516	Accounts, roles and encryption
+517	create an administrator account with a password.
+518	Add accounts for your household with the role
+519	keep communication encryption (TLS) on – it requires version 0.5.0+ on all devices.
+520	Optionally turn off “Panel on the device itself without login” if several people use the computer.
+521	Connecting another AI app through the API
+522	create
+523	In the app (Open WebUI, Continue, SillyTavern…) choose the “OpenAI-compatible” provider, the address
+524	and the key.
+525	or a specific model from the list.
+526	Test in a terminal:
+527	Updating the whole swarm
+528	New version – ask about installing
+529	Before installing – finish current jobs
+530	, models and services –
+531	keep running
+532	When there is a new version, a bar appears at the top of the panel. Open
+533	and confirm in the question window – the swarm updates the devices one by one, each first finishes its jobs.
+534	The phone will ask for consent to install (Android requires confirmation).
+535	Set the channel (beta/stable) and automatic installation in
+536	Set the time (e.g. 07:30) and days, choose a model and enter the instruction (e.g. “Prepare a plan for the day and a fun fact”).
+537	The result is saved as a file in Wyniki/Rutyny on the chosen device.
+538	Website from GitHub
+539	choose a device and tick “Enable website”.
+540	Enter the GitHub repository address, branch and optionally a subfolder (e.g. dist).
+541	The website updates itself after every change in the repository (every few minutes).
+542	Automatic start and consent
+543	In the device settings (
+544	choose: ask for consent, join without asking or do not start by itself.
+545	With “ask” the request appears on the device itself (notification / window)
+546	on the bar in the coordinator's panel – you can give consent in either place.
+547	The “always allow” option remembers the device at the coordinator.
+548	Waking a computer over the network (Wake on LAN)
+549	Turn on Wake on LAN in the computer's BIOS/UEFI and in the network card settings (preferably a cable connection).
+550	When the computer is off, in
+551	or use Network → Network tools → Wake on LAN.
+552	After starting, the app joins the swarm (according to the autostart setting).
+553	Disconnecting a device from the swarm
+554	(or from the app menu on the device itself).
+555	keep working as a separate swarm
+556	(the device creates its own swarm) or
+557	quit
+558	(the app closes and shows the wizard on the next start).
+559	If you disconnect the coordinator, it first hands the role over to another device.
+560	Descriptions for the system:
+561	Search in {0}…
+562	A description of every part of the app. The “→” buttons take you to the place being described, and the content adapts to the chosen system.
+563	Step-by-step tutorials for all features. The buttons in the steps open the right place in the panel right away.
+564	To begin with
+565	Help sections
+566	A compute cluster made of your devices – computers with Windows, Linux and macOS and Android phones – connected over Wi‑Fi.
+567	This device
+568	Update channel
+569	Author and project
+570	Kurzoczek – the author's GitHub page
+571	all versions and downloadable files
+572	Report a problem
+573	new issue
+574	vulnerability reporting rules
+575	The swarm works entirely in your network. It uses the internet only to check for updates (GitHub), download models (Hugging Face) and programs (GitHub, package managers).
+576	Device versions in the swarm
+577	Thanks to the authors:
+578	(tray icon on Linux). Each of them has its own licence – programs installed by the swarm are downloaded from the authors' official releases.
+579	no connection to Hugging Face: {0}
+580	Hugging Face denied access (the model requires accepting a licence or a token – Settings → Hugging Face)
+581	not found
+582	Downloading from Hugging Face: {0} ({1} files) → {2}
+583	author outside the list of known creators and quantisers
+584	very popular (over 100k downloads)
+585	popular (over 10k downloads)
+586	over a thousand downloads
+587	few downloads – few people have checked it
+588	published recently (less than a month ago)
+589	safe file formats only (GGUF / safetensors)
+590	{0} file(s) in pickle format (.bin/.pt/.ckpt) – they can run code when loaded
+591	no licence given
+592	the Hugging Face scanner marked files as dangerous: {0}
+593	the Hugging Face scanner advises caution: {0}
+594	files checked by the Hugging Face scanner – no issues
+595	Careful
+596	bad repository name
+597	No key
+598	Device “{0}” is not configured yet
+599	Open the first-run wizard on this device:

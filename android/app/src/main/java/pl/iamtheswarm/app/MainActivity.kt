@@ -171,6 +171,11 @@ class MainActivity : Activity() {
         return if (d.scheme == "iamtheswarm") d.toString() else null
     }
 
+    /** Działanie wykonywane przez panel (po zalogowaniu): aktualizacja, odłączenie od roju. */
+    private fun panelAction(a: String) {
+        if (web.parent != null) web.loadUrl("$panel#$a") else Toast.makeText(this, "Panel jeszcze się uruchamia", Toast.LENGTH_SHORT).show()
+    }
+
     private fun panelUrl(): String {
         val j = pendingJoin ?: return panel
         pendingJoin = null
@@ -270,6 +275,16 @@ class MainActivity : Activity() {
 
     // ---------- menu ----------
 
+    override fun onResume() {
+        super.onResume()
+        Updater.writeCaps(this) // np. po włączeniu zgody w ustawieniach – koordynator widzi to od razu
+        // aktualizacja czeka na potwierdzenie (np. przy wyłączonych powiadomieniach) – okno systemu od razu
+        Updater.pendingConfirm?.let { i ->
+            Updater.pendingConfirm = null
+            try { startActivity(i) } catch (_: Exception) {}
+        }
+    }
+
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menu.add(0, 1, 0, "Odśwież panel")
         menu.add(0, 2, 0, "Bez optymalizacji baterii")
@@ -279,6 +294,9 @@ class MainActivity : Activity() {
             isChecked = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("autostart", true)
         }
         menu.add(0, 5, 0, "Dziennik rdzenia")
+        menu.add(0, 8, 0, "⬆ Aktualizuj to urządzenie")
+        menu.add(0, 9, 0, "⬆ Aktualizuj cały rój (po kolei)")
+        menu.add(0, 10, 0, "Odłącz od roju…")
         menu.add(0, 6, 0, "Zamknij (zapyta ponownie po połączeniu z Wi‑Fi)")
         menu.add(0, 7, 0, "Wyłącz udział w roju (do ręcznego uruchomienia)")
         return true
@@ -296,6 +314,9 @@ class MainActivity : Activity() {
             }
             5 -> showLog()
             6 -> { SwarmService.stop(this); finishAndRemoveTask() }
+            8 -> panelAction("update=self")
+            9 -> panelAction("update=all")
+            10 -> panelAction("leave")
             7 -> {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("autostart", false).apply()
                 SwarmService.stop(this); finishAndRemoveTask()

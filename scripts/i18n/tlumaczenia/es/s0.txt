@@ -1,0 +1,280 @@
+0	limitado por la memoria libre
+1	Modo Forzar suavizado tras el cierre forzado del proceso (paso {0})
+2	esperando un cargador
+3	demasiado caliente ({0}°C)
+4	el sistema informa de sobrecalentamiento
+5	actualización – terminando las tareas en curso
+6	moviendo los modelos a una nueva carpeta
+7	ahorro de batería
+8	enfriando
+9	dispositivo ocupado con otros programas
+10	Liberando el modelo {0} – el dispositivo {1} dejó de compartir memoria ({2})
+11	Tarea {0} – error (se reintentará): {1}
+12	Tarea {0} – error: {1}
+13	, {0} tokens de {1}
+14	, archivos: {0}
+15	herramienta {0}
+16	, modelo dividido: {0} dispositivos auxiliares
+17	Tarea {0} – interrumpida tras {1} (cancelada o asumida por otro dispositivo)
+18	cargando el modelo {0} en memoria – {1}
+19	cargando el modelo {0} en memoria – {1}% ({2})
+20	modelo {0} cargado en {1}
+21	solicitud incorrecta: {0}
+22	la herramienta {0} no está en este dispositivo
+23	no se pudo descargar el archivo de entrada: {0}
+24	al dispositivo {0} le falta el programa «{1}» – instala {2} (Herramientas → Programas)
+25	no se puede iniciar: {0}
+26	reanudado en la misma carpeta
+27	herramienta «{0}»
+28	el programa terminó con un error: {0}
+29	Listo: {0} archivo(s) en {1}
+30	el archivo {0} no existe
+31	Historial de eventos borrado ({0} entradas) – {1}
+32	externos
+33	herramientas
+34	recursos compartidos
+35	sin cambios
+36	no disponible
+37	El enjambre requiere cifrado – actualiza la aplicación en este dispositivo
+38	El asistente solo está disponible en este dispositivo (http://127.0.0.1)
+39	Falta la clave del clúster o es incorrecta
+40	Código QR solo para direcciones https:// (hasta 600 caracteres)
+41	Para leer la batería y el Wi‑Fi: instala la aplicación Termux:API y ejecuta pkg install termux-api
+42	No se encontró llama-server – indica su ruta o añade un servidor externo (p. ej. Ollama)
+43	Código de unión no válido
+44	Introduce el código de unión (QR) o la dirección y la clave del enjambre
+45	clave del enjambre incorrecta
+46	No se pudo unir: {0}
+47	Ajustes del dispositivo cambiados ({0}): {1}
+48	El dispositivo no responde: {0}
+49	no puedo asumir el rol
+50	Nueva tarea: «{0}»
+51	Actualizaciones sin preguntar {0} para {1} ({2})
+52	ACTIVADAS
+53	desactivadas
+54	no se puede eliminar el coordinador
+55	Dispositivo eliminado {0}
+56	Copiando «{0}» a {1}
+57	no existe ese archivo en el enjambre (eliminado o de otro enjambre)
+58	el archivo «{0}» desapareció del disco de este dispositivo y no hay otras copias
+59	no hay ningún dispositivo disponible con una copia del archivo
+60	Ningún modelo del enjambre entiende imágenes. Descarga un modelo multimodal junto con su archivo mmproj: Modelos → Modelos multimodales (p. ej. Gemma 3, Qwen2.5-VL, SmolVLM).
+61	el modelo elegido no entiende imágenes – se usó un modelo multimodal
+62	No se pudo encargar la tarea: {0}
+63	datos del dispositivo incorrectos
+64	Se unió el dispositivo {0} ({1})
+65	Guardado «{0}» en {1}
+66	el dispositivo aún no está en el enjambre
+67	Falta la clave API o es incorrecta (Ajustes → API en el panel del enjambre)
+68	Los modelos se descargan en el panel del enjambre (pestaña Modelos)
+69	Puerto compatible con Ollama {0} no disponible ({1}) – ¿quizá aquí funciona un Ollama real? Cambia el puerto en Ajustes → API
+70	API compatible con Ollama en el puerto {0}
+71	no se pudo encargar la tarea: {0}
+72	ningún dispositivo disponible tiene el modelo de embeddings {0}
+73	sin resultado
+74	ningún dispositivo disponible tiene la herramienta {0}
+75	no hay ninguna herramienta en el enjambre para: {0} (añádela en el panel: Dispositivos → Ajustes → Herramientas)
+76	otras tareas
+77	imágenes
+78	tarea fallida
+79	se superó el tiempo de espera – revisa la tarea más tarde
+80	la herramienta no creó un archivo de audio
+81	se esperaba multipart/form-data con el campo file
+82	no hay archivo
+83	JSON incorrecto
+84	no existe esa tarea
+85	la tarea aún no tiene archivo de resultado
+86	Aplicación (núcleo)
+87	Motor de modelos (llama-server)
+88	Compartir memoria (rpc-server)
+89	Servicio: {0}
+90	no existe ese registro
+91	el modelo {0} no está disponible en este dispositivo
+92	no se puede iniciar llama-server: {0}
+93	motor de modelos (llama-server, {0})
+94	Cargando el modelo {0} ({1}, {2} hilos)…
+95	el motor integrado (llama.cpp {0}) no conoce la arquitectura del modelo «{1}» – se necesita una versión más nueva de la aplicación o del motor (Herramientas → Programas → llama.cpp)
+96	llama-server se detuvo:\n{0}
+97	se agotó el tiempo de carga del modelo
+98	Liberando el modelo {0} (inactivo)
+99	contexto de {0} tokens (configurado {1} – es lo que permiten el modelo y la memoria libre)
+100	el dispositivo no está compartiendo memoria ahora
+101	rpc-server terminó inesperadamente ({0}): {1}
+102	rpc-server (compartir memoria)
+103	rpc-server iniciado en el puerto {0} (compartir RAM)
+105	este modelo no entiende imágenes (no tiene archivo mmproj). En el chat elige «🧠 el enjambre elige el/los modelo(s)» o descarga un modelo multimodal con su archivo mmproj: Modelos → Modelos multimodales
+106	la conversación es demasiado larga para este modelo (contexto: {0} tokens). El panel comprimirá la parte más antigua de la conversación; también puedes aumentar «Contexto (tokens)» en los ajustes del dispositivo
+107	la conversación es demasiado larga para este modelo (contexto). El panel comprimirá la parte más antigua de la conversación; también puedes aumentar «Contexto (tokens)» en los ajustes del dispositivo
+108	este modelo no entiende sonido – elige un modelo de audio con archivo mmproj (Modelos → Modelos multimodales → audio)
+109	el motor devolvió {0}: {1}
+110	modelos pequeños de 0,5–1B (p. ej. Qwen3‑0.6B, Llama‑3.2‑1B en Q4_K_M) o tareas auxiliares (embeddings, Whisper tiny/base)
+111	modelos de 1–2B en Q4_K_M (p. ej. Qwen3‑1.7B, Llama‑3.2‑1B Q8)
+112	modelos de 3–4B en Q4_K_M (p. ej. Qwen3‑4B, Llama‑3.2‑3B)
+113	modelos de 7–8B en Q4_K_M (p. ej. Qwen3‑8B, Llama‑3.1‑8B)
+114	modelos de 12–14B en Q4_K_M (p. ej. Qwen3‑14B)
+115	modelos de 30B+ en Q4 (o dividir modelos más grandes con otros)
+116	Recomendado: archivo de modelo de hasta ~{0} GB → {1}. Velocidad estimada: ~{2} tok/s.
+117	este dispositivo no es el coordinador ahora
+118	Toma de control de emergencia: el coordinador es {0} (los votantes habituales no están disponibles)
+119	Ahora el coordinador es {0}
+120	Me he convertido en coordinador (mandato {0})
+121	Perdida la mayoría de votantes – cedo el rol de coordinador
+122	Detectado un segundo grupo de dispositivos tras un fallo de red – uniendo los enjambres
+123	Sin coordinador – elección en curso, inténtalo en un momento
+124	error interno de reenvío
+125	El coordinador no responde: {0}
+126	sin coordinador
+127	Cediendo el rol de coordinador al dispositivo {0}
+128	Descubrimiento UDP no disponible ({0}) – usa una dirección manual
+129	mDNS no disponible ({0}) – abre el panel por dirección IP
+130	reanudado tras el reinicio
+131	los modelos se están moviendo a una nueva carpeta en este dispositivo – inténtalo en un momento
+132	dirección no válida
+133	Eliminado del disco: {0}
+134	Eliminado archivo huérfano: {0}
+135	Encontrado el archivo «{0}» en {1} (no estaba en la lista – p. ej. tras un corte de luz)
+136	Modo Forzar: el sistema cerró {0} – los ajustes ya están al nivel del modo automático
+137	Modo Forzar: el sistema cerró a la fuerza {0} – ajustes más ligeros (paso {1}: hilos −{2}, RAM −{3} GB)
+138	no es un archivo GGUF
+139	cabecera GGUF dañada
+140	texto demasiado largo en GGUF
+141	tipo de matriz desconocido en GGUF
+142	tipo desconocido en GGUF
+143	servicios {0}
+144	Cerrado proceso huérfano {0} (PID {1})
+145	El modelo {0} sigue funcionando – motor recuperado tras el reinicio (PID {1})
+146	rpc-server sigue funcionando (recuperado tras el reinicio)
+147	esperando a que terminen {0} tareas
+148	Actualización: se agotó la espera de las tareas – las terminará otro dispositivo
+149	I am THE SWARM une tus dispositivos (ordenadores, teléfonos) en un solo
+150	, que calcula juntos tareas de IA: conversaciones, imágenes, voz, música y servicios domésticos. Cada dispositivo puede ser
+151	(reparte el trabajo) o
+152	(calcula). El enjambre elige el rol por sí mismo – y lo traspasa cuando el coordinador desaparece.
+153	Instalación en este sistema ({0})
+154	Más dispositivos
+155	código QR del enjambre
+156	(el teléfono lo escanea con la cámara) y el
+157	código QR para descargar la aplicación
+158	(ordenadores con procesador ARM:
+159	Descomprime en una carpeta permanente (p. ej. Documentos\IamTheSwarm) y ejecuta
+160	En el primer inicio Windows SmartScreen puede avisar de un editor desconocido:
+161	Más información → Ejecutar de todos modos
+162	El Firewall de Windows pedirá acceso a la red – permítelo para
+163	Sigue el asistente: crea un enjambre nuevo o se une a uno existente en la red.
+164	Debian/Ubuntu/Mint: descarga el paquete
+165	– descomprime y ejecuta {0} (instalación en la carpeta personal, sin sudo).
+166	Inicia «I am THE SWARM» desde el menú de aplicaciones. La aplicación funciona como servicio de usuario (systemd) y arranca tras iniciar sesión; el icono aparece en la bandeja.
+167	Sigue el asistente en el navegador que se abrió.
+168	Descarga el APK: la mayoría de teléfonos –
+169	; Chromebooks y emuladores –
+170	; si no lo sabes –
+171	(más grande, funciona en todas partes).
+172	Abre el archivo y permite al navegador/gestor de archivos instalar desde orígenes desconocidos.
+173	Play Protect puede avisar de que la aplicación es desconocida:
+174	Más detalles → Instalar de todos modos
+175	. La aplicación no viene de Play Store, así que el aviso es normal.
+176	Inicia la aplicación, permite las notificaciones y el trabajo en segundo plano (sin optimización de batería).
+177	En el asistente pulsa
+178	y escanea el código del panel de otro dispositivo – o crea un enjambre nuevo.
+179	Descomprime y arrastra
+180	a la carpeta Aplicaciones.
+181	La aplicación no está firmada por Apple: en el primer inicio haz clic derecho sobre ella →
+182	. Si macOS la sigue bloqueando: Ajustes del sistema → Privacidad y seguridad →
+183	Abrir igualmente
+184	El panel se abre en el navegador. Inicio automático: la aplicación se añade a los elementos que se abren al iniciar sesión.
+185	Mostrar ahora
+186	Todos los dispositivos deben estar en la misma red Wi‑Fi/LAN. El enjambre se encuentra solo (difusión UDP en el puerto 7701).
+187	🏠 Escritorio
+188	Resumen del enjambre: la barra de estado (verde – todo funciona, amarillo – falta algo, rojo – no hay coordinador), tarjetas de dispositivos con carga de CPU, RAM, temperatura y batería, y los últimos eventos.
+189	Cada pestaña tiene su propia dirección (p. ej.
+190	) – ábrela en otra pestaña o ventana del navegador con Ctrl+clic, el botón central del ratón o el menú «Abrir en una pestaña nueva».
+191	– dispositivos que votan al elegir un nuevo coordinador.
+192	– el dispositivo no acepta trabajo temporalmente (batería, temperatura, pausa manual).
+193	– el dispositivo comparte memoria para dividir un modelo grande.
+194	– el modelo cargado y qué porcentaje del modelo tiene el dispositivo: 100% – todo el modelo está aquí; con un modelo dividido entre dispositivos – la parte de cada uno y el dispositivo que lo dirige.
+195	RAM para el clúster
+196	hilos para el clúster
+197	– cuánto recibe realmente el enjambre. Cuando es menos de lo configurado, el motivo aparece entre paréntesis: en modo automático el enjambre toma solo la memoria que no usan otros programas y reduce los hilos al ahorrar batería, al enfriar o cuando otros programas cargan el dispositivo; el número de hilos nunca supera el de núcleos (excepción: modo ⚠ Forzar, marcado en la tarjeta con la insignia «límites forzados»).
+198	Al hacer clic en la tarjeta de un dispositivo se abren sus ajustes.
+199	💬 Chat
+200	Conversación con los modelos de IA del enjambre. El coordinador elige el dispositivo que mejor puede hacerlo; si desaparece a mitad, la respuesta se termina en otro.
+201	Memoria de la conversación y compresión
+202	Adjuntos
+203	Elección del modelo
+204	– conversación y análisis (modelo de lenguaje).
+205	– escribir, corregir, traducir y resumir textos.
+206	– preguntas sobre imágenes, capturas y documentos (un modelo con el archivo
+207	– una tarea para la herramienta del enjambre con ese propósito. ⚠ junto al modo significa que ningún dispositivo tiene esa herramienta – añádela en la pestaña
+208	Con cada pregunta el modelo recibe toda la conversación – también los errores del modelo y los resultados de las herramientas. Toda la conversación se guarda en el navegador (sin límite de mensajes); «Borrar» empieza de nuevo.
+209	Cuando la conversación ocupa cerca del 70% del contexto del modelo (se ve bajo la respuesta: «contexto X% de N») o deja de caber, el panel
+210	la parte más antigua: el modelo escribe un resumen y los cuatro últimos mensajes se quedan completos. El botón
+211	lo hace a petición.
+212	Los mensajes comprimidos no desaparecen – están en «🗜 Mensajes comprimidos» para leerlos, junto con los resúmenes anteriores.
+213	El contexto se configura en los ajustes del dispositivo («Contexto (tokens)», 16 384 por defecto, 8 192 en el teléfono). El núcleo lo reduce solo cuando el modelo se entrenó con uno más corto o cuando la caché de contexto no cabe en la RAM junto al modelo.
+214	📎 adjunta archivos; también puedes
+215	pegar
+216	(Ctrl+V) una imagen o archivo del portapapeles o arrastrarlo a la ventana.
+217	Las imágenes van a un modelo multimodal; los archivos de texto se pegan en la conversación; el audio y el vídeo – a las herramientas.
+218	elige el modo 🖼 Imagen – un modelo de lenguaje describirá la imagen, pero no la cambiará.
+219	«El adjunto ya no está disponible» – el archivo se eliminó del enjambre (pestaña Archivos) o la conversación viene de otro enjambre. Borra la conversación (botón «Borrar»).
+220	– el mejor modelo disponible para conversar.
+221	🧠 el enjambre elige el/los modelo(s)
+222	– el enjambre elige el modelo para la tarea (código, imágenes, conversación); si el mensaje tiene imágenes, primero las describe un modelo multimodal y responde un modelo de texto más potente.
+223	– la misma pregunta va a varios modelos en paralelo (también en distintos dispositivos) y uno de ellos combina las respuestas. Despliega los detalles de cada respuesta bajo el mensaje.
+224	(modo estricto) – no bajes a un modelo más pequeño cuando los dispositivos potentes están ocupados; espera.
+225	El error «este modelo no entiende imágenes» indica un modelo sin archivo mmproj. Descarga un modelo de Modelos → Modelos multimodales.
+226	Lista de todas las tareas: conversaciones, herramientas, rutinas. Estados:
+227	(sin dispositivo – el enjambre esperará y lo reintentará),
+228	Haz clic en una tarea para ver su resultado, archivos, parámetros y el registro del programa.
+229	Una tarea interrumpida porque un dispositivo desapareció se traslada automáticamente a otro (las herramientas que admiten reanudación continúan donde se quedaron).
+230	– ejecuta cualquier herramienta con un formulario de parámetros.
+231	📁 Archivos y recursos compartidos
+232	Resultados de herramientas y archivos subidos desde el navegador. Un archivo puede tener copias en varios dispositivos – puedes descargarlo mientras alguna copia esté disponible.
+233	– el archivo va a este dispositivo y es visible en todo el enjambre.
+234	– copia el archivo por Wi‑Fi al dispositivo elegido.
+235	– explorar, subir y descargar archivos de carpetas compartidas por los dispositivos (se configuran en el dispositivo).
+236	Eliminar un archivo lo borra de los discos de todos los dispositivos – también de los que vuelvan a la red más tarde.
+237	Todos los modelos visibles en el enjambre y fuentes de modelos nuevos.
+238	Categorías y Hugging Face
+239	Gestión
+240	– modelos agrupados por uso (chat, código, imágenes, voz, música, vídeo,
+241	divididos por tipos).
+242	– un buscador con todas las categorías de Hugging Face, filtros (orden, biblioteca/formato, idioma, licencia, autor) y la opción
+243	solo sin censura
+244	En cada modelo: número de descargas, «me gusta», debates de usuarios (opiniones) y
+245	: De confianza / Bastante fiable / Con cuidado / No fiable – con motivos (autor, popularidad, antigüedad, formato de archivo seguro, licencia, análisis de Hugging Face).
+246	Descarga: elige archivos o todo el repositorio y el dispositivo de destino. Para modelos GGUF elige una sola cuantización –
+247	es un buen equilibrio; el modelo debería ocupar como máximo ~70% de la RAM libre del dispositivo.
+248	Algunos modelos requieren aceptar una licencia – entonces añade
+249	(botón en el buscador).
+250	: Google (Gemma), OpenAI (gpt-oss, Whisper), Meta (Llama), Mistral AI, Cohere (Command, Aya), DeepSeek – modelos oficiales de Hugging Face; el botón
+251	busca versiones que funcionen en el enjambre.
+252	no publican los pesos de sus modelos – no hay nada que descargar. Puedes ver repositorios de otros autores con su nombre (marcados ⚠ NO OFICIAL).
+253	no ha publicado ningún modelo. La opción experimental muestra repositorios que dicen ser de SSI – no proceden de SSI, pueden ser falsos o dañinos; bajo tu responsabilidad.
+254	: modelos para ACE-Step, acestep.cpp, audio.cpp, HOT-Step, MiniMax Music 3, YuE (YuE2 Studio) y HeartMuLa. El repositorio descargado va a Modelos/<autor>__<nombre> – indica esa carpeta en la aplicación.
+255	Cada modelo descargable tiene una insignia:
+256	(filtro de rechazos eliminado – abliterated/uncensored),
+257	(modelo de chat oficial, rechaza algunas peticiones; los modelos de China además evitan temas políticos),
+258	(sin ajuste para conversación),
+259	Es una valoración automática por nombre y etiquetas – pasa el ratón por la insignia para ver el motivo. En el buscador el filtro
+260	muestra solo el tipo elegido.
+261	Los modelos sin censura también responden a peticiones de contenido dañino – los usas bajo tu responsabilidad.
+262	Todos los modelos del enjambre
+263	– una tabla: qué modelo está en qué dispositivo; configura el número de copias (el enjambre copia el modelo a más dispositivos por sí mismo) y elimina un modelo (🗑) de un dispositivo o de todo el enjambre.
+264	🐝 Clúster de modelo
+265	– un modelo grande calculado en varios dispositivos a la vez (dispositivo principal + ayudantes que comparten RAM).
+266	– qué hacer cuando falta un dispositivo potente: el enjambre espera un número de segundos (Ajustes → Continuidad del trabajo) y luego usa un modelo más pequeño.
+267	(pestaña API) – indicar a mano para qué sirve un modelo cuando el enjambre lo reconoció mal por su nombre.
+268	🛠 Herramientas
+269	Las herramientas son programas que ejecuta el enjambre: generación de imágenes, transcripción, lectura de texto, música, vídeo, conversiones. Cada dispositivo tiene su propia lista – la tarea va al dispositivo que tiene una herramienta con el propósito necesario y suficiente memoria.
+270	Formulario de la herramienta
+271	elige un dispositivo e instala el programa necesario (p. ej. stable-diffusion.cpp) – el enjambre lo descarga solo.
+272	elige un dispositivo y una plantilla, haz clic en
+273	En el formulario revisa el programa y los parámetros, guarda. La tabla mostrará ✓ cuando el programa esté disponible.
+274	La herramienta funciona al instante en el chat (modos 🖼 🎬 🎵) y en la API.
+275	– el comando (p. ej. sd-cli) o la ruta completa.
+276	– uno por línea. Variables: {0}, {1} – carpeta de resultados, {2} – hilos asignados, {3} – carpeta de modelos, {4} – carpeta de programas, {5}, {6} – dispositivos del grupo de potencia.
+277	Una línea entre corchetes es
+278	– p. ej. {0} entra en el comando solo cuando el usuario adjunta una imagen.
+279	Texto de entrada
+280	– contenido que se pasa al programa por la entrada estándar (p. ej. texto para Piper).

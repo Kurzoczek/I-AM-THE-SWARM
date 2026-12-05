@@ -1,13 +1,22 @@
 #!/bin/sh
 # I am THE SWARM – uruchamia rój jako usługę użytkownika i otwiera panel.
+# rdzeń działa jeszcze ze starego pliku (po instalacji nowej wersji) → uruchom ponownie
+stale=""
+for p in $(pgrep -u "$(id -u)" -x swarm-core 2>/dev/null); do
+  case "$(readlink "/proc/$p/exe" 2>/dev/null)" in *"(deleted)"*) stale=1; kill "$p" 2>/dev/null ;; esac
+done
 if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
   systemctl --user enable --now iamtheswarm.service >/dev/null 2>&1
+  [ -n "$stale" ] && systemctl --user restart iamtheswarm.service >/dev/null 2>&1
 else
   pgrep -x swarm-core >/dev/null || (nohup /usr/lib/iamtheswarm/swarm-core >/dev/null 2>&1 &)
 fi
+# ikona w zasobniku (stan roju, powiadomienia)
+pgrep -u "$(id -u)" -f iamtheswarm-tray >/dev/null 2>&1 || (nohup /usr/bin/iamtheswarm-tray >/dev/null 2>&1 &)
 sleep 1
 URL=http://127.0.0.1:7700
 case "$1" in
+  --action) URL="$URL/#$2" ;;
   iamtheswarm://*) URL="$URL/#join=$(printf %s "$1" | python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.stdin.read(),safe=""))' 2>/dev/null || printf %s "$1")";;
 esac
 xdg-open "$URL" >/dev/null 2>&1 &

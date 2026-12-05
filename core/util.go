@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.5.1"
+const appVersion = "0.7.1"
 
 func newID() string {
 	b := make([]byte, 8)
@@ -176,7 +176,8 @@ type httpStatusError struct {
 
 func (e *httpStatusError) Error() string { return fmt.Sprintf("HTTP %d: %s", e.Code, e.Body) }
 
-func logf(format string, a ...any) { log.Printf(format, a...) }
+// logf – log line in the device language (texts are looked up in the translation catalogue).
+func logf(format string, a ...any) { log.Print(trFormat(logLang, format, a...)) }
 
 func minInt(a, b int) int {
 	if a < b {
@@ -264,3 +265,59 @@ func selfHTTP() string {
 }
 
 func setSelfHTTP(a string) { selfAddr.Store(a) }
+
+// fileTail – ostatnie n wierszy pliku tekstowego (dziennik silnika, usługi).
+func fileTail(path string, n int) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err == nil && st.Size() > 64<<10 {
+		f.Seek(st.Size()-64<<10, 0)
+	}
+	b, _ := io.ReadAll(f)
+	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
+}
+
+// setupResolver – Android (i systemy bez /etc/resolv.conf): rdzeń Go pytał localhost:53 i nie
+// rozwiązywał nazw (aktualizacje, Hugging Face). Używamy serwerów DNS sieci podanych przez
+// aplikację (SWARM_DNS, bez adresów lokalnych), a w zapasie publicznych.
+func setupResolver() {
+	_, err := os.Stat("/etc/resolv.conf")
+	if err == nil && !isAndroid() && os.Getenv("SWARM_DNS") == "" {
+		return
+	}
+	var servers []string
+	for _, s := range strings.Split(os.Getenv("SWARM_DNS"), ",") {
+		s = strings.TrimSpace(s)
+		ip := net.ParseIP(strings.Split(s, "%")[0])
+		if ip == nil || ip.IsLoopback() || ip.IsUnspecified() {
+			continue // [::1]:53 i 127.0.0.1:53 na telefonie nie odpowiadają
+		}
+		servers = append(servers, net.JoinHostPort(s, "53"))
+	}
+	servers = append(servers, "1.1.1.1:53", "8.8.8.8:53", "9.9.9.9:53", "[2606:4700:4700::1111]:53")
+	net.DefaultResolver = dnsResolver(servers)
+}
+
+// dnsResolver – pytania DNS po TCP do kolejnych serwerów: przy UDP „połączenie” udaje się zawsze
+// i odmowa wychodzi dopiero przy odczycie, więc nie dałoby się przejść do następnego serwera.
+func dnsResolver(servers []string) *net.Resolver {
+	return &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		d := net.Dialer{Timeout: 3 * time.Second}
+		var last error
+		for _, s := range servers {
+			c, err := d.DialContext(ctx, "tcp", s)
+			if err == nil {
+				return c, nil
+			}
+			last = err
+		}
+		return nil, last
+	}}
+}

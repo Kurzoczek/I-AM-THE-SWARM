@@ -1,0 +1,280 @@
+281	– champs de la fenêtre de lancement : texte, texte long, nombre, liste de choix (options séparées par |), fichier (envoyé vers l'appareil), modèle de l'essaim (récupéré si l'appareil ne l'a pas).
+282	Le programme reçoit aussi les variables d'environnement SWARM_OUT, SWARM_THREADS, SWARM_RAM_MB et SWARM_RESUME ; affichez la progression en écrivant « NN% ».
+283	– fichiers prêts à l'emploi des versions officielles, sans droits d'administrateur (dossier Narzedzia à côté des données de l'essaim), vérifiés par somme SHA-256.
+284	(Linux depuis le paquet .deb/.rpm) – apt/dnf/zypper/pacman via le service système de l'application ; uniquement les programmes de la liste.
+285	(Windows) et
+286	(macOS) – Windows peut demander l'accord de l'administrateur.
+287	Android n'autorise pas l'exécution de programmes téléchargés – les outils tournent sur les ordinateurs de l'essaim, et le téléphone peut les commander.
+288	🧩 Services
+289	Programmes permanents tournant dans l'essaim : serveur multimédia, synchronisation de fichiers, gestionnaire de mots de passe, maison connectée, tunnel internet, site web et routines d'IA. L'essaim choisit l'appareil et, s'il disparaît, démarre le service sur un autre.
+290	Choisissez un service dans la liste – en dessous vous verrez une description, les programmes requis, les appareils sur lesquels il peut tourner et un
+291	tutoriel pas à pas
+292	(Jellyfin, Syncthing…) nécessitent Podman ou Docker sur l'ordinateur – le lien
+293	s'en charge pour vous.
+294	– épingler à un appareil et la définition complète (ports, dossiers, variables).
+295	Dans les chemins de dossiers vous pouvez utiliser {0} (données du service), {1}, {2}, {3}.
+296	– un serveur web simple avec déploiement automatique depuis un dépôt GitHub.
+297	Podman sous Windows nécessite WSL2. Après l'installation, lancez dans un terminal :
+298	Les téléphones n'exécutent pas de services en conteneurs – choisissez un ordinateur de l'essaim.
+299	📱 Appareils
+300	Liste des appareils de l'essaim avec la version de l'application, l'état et la gestion.
+301	Gestion de l'appareil
+302	– le code QR de l'essaim (le téléphone le scanne avec l'appareil photo ou le bouton de l'assistant), un code d'adhésion à coller sur un ordinateur et
+303	pour le système et l'architecture choisis.
+304	Le code contient la clé de l'essaim – ne le montrez pas à des inconnus.
+305	(application, moteur de modèles, rpc-server et services ; recherche, mise en évidence des erreurs, téléchargement complet – fichiers dans le dossier de données de l'application, sous-dossier
+306	, avec une date sur chaque ligne, 5 fichiers de 5 Mo),
+307	⛓ Se déconnecter de l'essaim
+308	(avec une question : continuer comme essaim séparé ou quitter).
+309	– nom, dossiers des résultats, fichiers téléchargés et cache. Le dossier des modèles se change dans
+310	Paramètres → Emplacement des modèles
+311	y mène) – les modèles téléchargés se déplacent avec lui, p. ex. vers un disque plus grand ou une carte mémoire.
+312	– mode automatique (l'application s'adapte à la batterie et à la température) ou limites manuelles ; le nombre de threads réglé s'applique dans les deux modes (en automatique l'essaim le réduit selon la batterie, la chaleur et la charge), la limite de RAM en mode automatique ne couvre que la mémoire libre. Vous pouvez aussi changer le mode avec les boutons dans
+313	Paramètres → Mode de travail des appareils
+314	(chaque appareil ou tous à la fois). Le mode
+315	prend exactement les valeurs réglées – des threads même au-delà du nombre de cœurs, toute la limite de RAM même au détriment d'autres programmes, sans réduction sous charge ; l'appareil peut alors ralentir et, dans les cas extrêmes, le système peut arrêter de force des processus – l'appareil passe alors de lui-même à des réglages plus légers (threads −1, RAM −1 Go par étape, jusqu'aux valeurs du mode automatique ; modifier les réglages repart de zéro ; les seuils de batterie et de température restent actifs).
+316	: quand un modèle ou un outil ne tient dans la RAM d'aucun appareil, même réparti, l'essaim le lance sur l'appareil où il tient avec le swap (plus lent ; désactivable dans les paramètres de l'appareil) ; tâches simultanées ; rôle dans l'essaim ; que faire après connexion au Wi‑Fi (demander l'accord / rejoindre seul / ne pas démarrer).
+317	– chemin de llama-server (vide = intégré), contexte, arguments supplémentaires, garder le modèle en mémoire.
+318	– partager la RAM avec d'autres (rpc-server).
+319	Serveurs externes
+320	– Ollama, LM Studio et d'autres serveurs compatibles OpenAI comme sources de modèles supplémentaires.
+321	– mesure la puissance de calcul et la mémoire ; le résultat aide l'essaim à attribuer les tâches.
+322	demander avant d'installer
+323	(par défaut – chaque appareil demande : le téléphone par une notification à boutons, Windows par une fenêtre, Linux par une notification du bureau, macOS par une fenêtre ; réponses : Installer / Plus tard – dans 24 h / Ignorer cette version),
+324	afficher seulement
+325	Avant l'installation, l'appareil peut
+326	terminer les tâches en cours
+327	(n'en prend pas de nouvelles, attend au plus le nombre de minutes réglé).
+328	Après la mise à jour l'application redémarre, et le
+329	modèle chargé, rpc-server et les services continuent de tourner
+330	(ou – au choix – se rechargent / redémarrent). Sous Android et Windows, le remplacement complet de l'application recharge les modèles.
+331	Pour chaque appareil :
+332	(le modèle et les services restent) et
+333	affiche la version de chaque appareil et la version disponible.
+334	le fait un par un, sans arrêter l'essaim.
+335	(chaque nouvelle version) ou
+336	– dans Paramètres.
+337	Vous pouvez aussi lancer la mise à jour de cet appareil ou de tout l'essaim depuis le menu de l'application (Android), l'icône de la zone de notification (Windows, Linux) et le raccourci du menu des applications (Linux).
+338	📶 Réseau
+339	Latences entre appareils, force du signal Wi‑Fi et outils réseau :
+340	(réveil des ordinateurs), ping, DNS, route, analyse des ports et test de débit entre appareils.
+341	Ports utilisés par l'essaim
+342	Une latence élevée sur les téléphones signifie généralement l'économie d'énergie du Wi‑Fi – l'application active le mode faible latence pendant le travail.
+343	– panneau et API
+344	– découverte des appareils sur le réseau
+345	– communication chiffrée entre appareils (TLS)
+346	Avec le pare-feu ufw :
+347	sudo ufw allow from 192.168.0.0/16 to any port 7700:7703 proto tcp
+348	🔌 API pour d'autres applications
+349	L'essaim fournit une API compatible avec
+350	Ollama
+351	– vous pouvez connecter Open WebUI, Continue, SillyTavern, vos propres scripts, etc. Envoyez la requête à n'importe quel appareil, et l'essaim choisit lui-même le modèle et l'appareil.
+352	http://ADRESSE-DE-L-APPAREIL:7700/v1
+353	Adresse : {0}, clé API : la clé d'application de l'onglet API (ou la clé de l'essaim).
+354	Modèles virtuels : {0}, {1} (l'essaim choisit le modèle/la chaîne de modèles), {2}, {3}, {4}, {5}.
+355	Plusieurs modèles à la fois : {0} avec les champs models, messages, combine.
+356	Images, voix, transcription, musique, vidéo : {0}, {1}, {2}, {3}, {4} – ils utilisent les outils de l'essaim.
+357	Chaque application peut avoir sa propre clé avec un réglage : uniquement le modèle indiqué (strict) ou attente d'un appareil plus puissant.
+358	Chronologie de l'essaim : changements de coordinateur, arrivées et départs d'appareils, tâches, téléchargements, installations de programmes, mises à jour et erreurs. Les événements les plus importants apparaissent aussi en notifications (téléphone) et en bulles à l'icône de la zone de notification (ordinateur).
+359	– nom de l'essaim, modèle par défaut, canal de mise à jour (bêta/stable) et mode de mise à jour (notifier seulement / installer seul).
+360	sur chaque appareil ; que faire des fichiers que l'essaim ne connaît pas.
+361	– connexion par mot de passe depuis d'autres appareils. Rôles :
+362	(lecture seule),
+363	(appareils, services, outils),
+364	(tout, y compris l'installation de programmes et les clés).
+365	Emplacement des modèles
+366	– le dossier des modèles de chaque appareil, l'espace disque libre et la place prise par les modèles téléchargés.
+367	Déplacer vers un autre dossier
+368	ouvre un sélecteur de dossier (sur l'ordinateur lui-même) ou affiche d'autres disques et cartes mémoire avec un champ de chemin ; vous voyez ensuite combien il faut copier et combien de place il y a, et
+369	démarre avec une progression et le bouton
+370	. Rien n'est copié sur le même disque ; sur un autre – la copie est vérifiée fichier par fichier et seulement ensuite l'application bascule dessus, et l'ancienne disparaît. Un déplacement interrompu laisse les modèles là où ils étaient.
+371	Retour au dossier de l'application
+372	rétablit le dossier par défaut. Pendant le déplacement le moteur est arrêté et l'appareil ne prend pas de tâches ; le déplacement ne démarre pas pendant le téléchargement d'un modèle.
+373	– chiffrement de la communication entre appareils (TLS avec les certificats de l'essaim), chiffrement de la répartition des modèles, panneau sans connexion sur l'appareil lui-même. Vous pouvez installer le certificat de l'essaim dans le navigateur pour que HTTPS n'avertisse plus.
+374	– le secret principal de l'essaim. Le changer déconnecte les appareils qui ne le connaissent pas.
+375	– votre propre fond du panneau (enregistré uniquement dans ce navigateur).
+376	🔔 Icône, notifications et démarrage automatique
+377	Icône dans la zone de notification près de l'horloge : le survol affiche l'état de l'essaim, les tâches et la charge ; des bulles signalent les événements importants.
+378	Menu de l'icône : ouvrir le panneau, mettre à jour cet appareil / tout l'essaim, se déconnecter de l'essaim, quitter.
+379	Démarrage automatique : une tâche du Planificateur de tâches lancée après la connexion de session et après la connexion au réseau (avec demande d'accord, si réglé ainsi).
+380	L'icône de la zone de notification (KDE, GNOME avec l'extension AppIndicator, XFCE…) nécessite le paquet
+381	; le survol affiche l'état de l'essaim.
+382	Menu du raccourci « I am THE SWARM » dans le menu des applications : mettre à jour cet appareil, mettre à jour tout l'essaim, se déconnecter de l'essaim.
+383	Service utilisateur :
+384	Une notification permanente affiche l'état de l'essaim, les tâches en cours et la charge ; dépliez-la pour en voir plus.
+385	Notifications séparées pour les événements importants (canal « Événements de l'essaim »).
+386	Après connexion à un réseau Wi‑Fi où se trouve l'essaim, l'application peut demander l'accord pour démarrer (notification à boutons) ou démarrer seule – réglez-le dans Appareils → Ressources et comportement.
+387	Désactivez l'optimisation de la batterie pour l'application, sinon Android peut la mettre en veille.
+388	Le panneau s'ouvre dans le navigateur ; l'application s'ajoute aux éléments ouverts à la connexion.
+389	Les demandes d'accord au démarrage s'affichent dans une fenêtre système.
+390	🩺 Dépannage
+391	Un nouvel appareil ne voit pas l'essaim
+392	« llama-server introuvable »
+393	« Ce modèle ne comprend pas les images »
+394	Le modèle n'a pas le fichier
+395	(projecteur d'image). Téléchargez un modèle de la catégorie Modèles multimodaux avec le fichier mmproj ou choisissez « 🧠 l'essaim choisit le(s) modèle(s) » dans le chat.
+396	Une pièce jointe « indisponible » dans une ancienne conversation
+397	Le fichier a été supprimé de l'essaim ou la conversation vient d'un essaim précédent. La conversation continue de fonctionner – le fichier manquant est ignoré. Le bouton « Effacer » recommence à zéro.
+398	Android : « l'application peut être dangereuse »
+399	Avertissement de Play Protect pour les applications hors Play Store avec une signature et des autorisations inconnues (installation de mises à jour, travail en arrière-plan, accès aux fichiers). Choisissez
+400	Les versions jusqu'à 0.7.0 sous Android ne trouvaient pas les adresses internet (pas de réglages DNS pour le cœur). Depuis 0.7.1 l'application transmet au cœur les serveurs DNS du réseau. Installez la 0.7.1 manuellement une fois (fichier APK via le code QR dans « Ajouter un appareil » ou depuis la page des versions) – les mises à jour suivantes passeront par le panneau.
+401	Android : la mise à jour ne s'installe pas sur l'ancienne version
+402	Les versions signées avec une autre clé nécessitent de désinstaller l'application une fois. Ensuite les mises à jour s'installent normalement.
+403	. L'application n'a pas de certificat d'éditeur payant.
+404	Linux : l'ancienne version tourne après l'installation
+405	L'installateur ferme les anciens processus et redémarre le service. S'il reste quelque chose :
+406	L'installation du programme a échoué
+407	Les deux appareils sur le même réseau (pas un réseau invité, pas d'isolation des clients Wi‑Fi dans le routeur).
+408	Pare-feu : autorisez l'application sur un réseau privé (ports dans la section Réseau).
+409	Saisissez l'adresse manuellement : le code d'adhésion contient les adresses du coordinateur.
+410	Les applications pour Android, Windows x64/ARM64, Linux x64 et macOS ont un moteur intégré – mettez à jour l'application.
+411	Sur d'autres architectures, installez llama.cpp dans
+412	ou indiquez le chemin dans les paramètres de l'appareil.
+413	Erreur de téléchargement depuis GitHub – vérifiez l'internet de l'appareil ; GitHub limite le nombre de requêtes (réessayez dans une heure).
+414	« il n'y a pas de version prête pour … » – pas de fichiers prêts pour cette architecture ; utilisez la commande manuelle indiquée à côté du programme.
+415	Linux sans le paquet de l'application (.deb/.rpm) n'a pas de service système – installez le programme avec la commande affichée dans le panneau.
+416	Premier essaim : ordinateur + téléphone
+417	Installez l'application sur l'ordinateur (Aide → Premiers pas) et suivez l'assistant – il crée un nouvel essaim et l'ordinateur devient le coordinateur.
+418	Sur l'ordinateur ouvrez
+419	et cliquez sur
+420	ou ici
+421	Dans la fenêtre, choisissez le système du téléphone (Android – téléphone) et scannez
+422	avec l'appareil photo du téléphone – le bon APK se téléchargera.
+423	Installez l'APK, lancez l'application et dans l'assistant appuyez sur
+424	Après quelques secondes le téléphone apparaît sur le
+425	. Terminé – les deux appareils calculent ensemble.
+426	Télécharger le premier modèle de langage
+427	, dans le filtre de format choisissez
+428	Cliquez sur un modèle, vérifiez la
+429	note de confiance
+430	, les téléchargements et les avis.
+431	Choisissez un fichier – une quantification
+432	– d'une taille jusqu'à ~70% de la RAM libre de l'appareil (p. ex. un modèle 7–8B ≈ 4,5–5 Go pour un ordinateur avec 8 Go).
+433	Choisissez un appareil et cliquez sur
+434	. Vous verrez la progression dans la liste des téléchargements ; le modèle apparaît automatiquement dans le chat.
+435	Vous voulez le modèle sur plusieurs appareils ? Dans le tableau
+436	réglez le nombre de copies.
+437	Un modèle d'un éditeur choisi (Google, Meta, OpenAI…)
+438	et choisissez l'entreprise.
+439	À côté du modèle vous verrez la confiance, les téléchargements et
+440	– survolez-le pour les détails.
+441	Les originaux des éditeurs sont généralement dans un format pour cartes graphiques. Cliquez sur
+442	pour trouver une version qui fonctionne dans l'essaim, et téléchargez un fichier (Q4_K_M).
+443	Les modèles Meta et Google exigent d'accepter la licence sur la page du modèle et
+444	(bouton dans la recherche Hugging Face).
+445	Modèles pour YuE2 Studio, HOT-Step et d'autres applications musicales
+446	Choisissez l'application (ACE-Step, acestep.cpp, audio.cpp, HOT-Step, MiniMax Music 3, YuE, HeartMuLa) et lisez la description – exigences matérielles et licence.
+447	Téléchargez tout le dépôt
+448	sur l'ordinateur où tourne l'application.
+449	Dans l'application (p. ex. YuE2 Studio), indiquez le dossier Modèles/&lt;auteur&gt;__&lt;nom&gt; ou faites-en un outil de l'essaim (
+450	Un modèle qui comprend les images
+451	ouvrez la catégorie
+452	Choisissez un modèle GGUF avec le fichier
+453	fichiers : le modèle (p. ex. Q4_K_M) et mmproj (p. ex. f16) – de préférence avec l'option de téléchargement des fichiers choisis dans un seul dossier.
+454	joignez une image (📎 ou Ctrl+V) et posez une question. Le modèle « auto » passera seul à un modèle multimodal.
+455	Pour modifier une image, utilisez le mode
+456	(tutoriel « Images à partir d'une description »).
+457	Images à partir d'une description et retouche de photos (stable-diffusion.cpp)
+458	, dans la section
+459	choisissez un ordinateur et cliquez sur
+460	Téléchargez un modèle : dans
+461	et téléchargez un fichier .gguf ou .safetensors (SD 1.5 Q8 ≈ 1,7 Go – bon pour commencer).
+462	choisissez le même appareil et le modèle de configuration
+463	; dans le paramètre
+464	réglez le modèle par défaut et enregistrez.
+465	et décrivez l'image (de préférence en anglais, p. ex.
+466	Retouche : en mode 🖼 Image, joignez une photo et décrivez le changement – l'outil l'utilisera comme point de départ (force de retouche 0,6).
+467	Le résultat apparaît dans le chat et dans
+468	Transformer un enregistrement en texte (whisper.cpp)
+469	(Windows : téléchargement depuis GitHub ; Linux :
+470	, si la distribution l'a, ou compilation depuis les sources ; macOS : Homebrew).
+471	avec le modèle « base » (rapide) ou « small » (plus précis).
+472	Ajoutez un outil depuis le modèle de configuration
+473	→ choisissez le fichier d'enregistrement, la langue
+474	Résultat : un fichier .txt et des sous-titres .srt dans
+475	Lecture de texte à voix haute (Piper)
+476	et téléchargez une voix pour votre langue.
+477	Lancez-le, collez le texte et choisissez une voix – le fichier mowa.wav apparaît dans Fichiers. Depuis l'API :
+478	La musique est générée par de grands modèles Python installés manuellement sur un ordinateur puissant (de préférence avec une carte graphique).
+479	Installez ACE-Step selon ses instructions (dépôt ACE-Step sur GitHub) et préparez un script de génération qui prend la description, les paroles, la durée et le dossier de sortie.
+480	; dans le champ
+481	– la description du style va à l'outil.
+482	YuE / votre propre studio avec une API locale : utilisez
+483	avec un script qui envoie une requête à l'API du studio et enregistre le résultat dans {out}.
+484	Vidéo à partir d'une description ou d'une image
+485	Générer de la vidéo exige un ordinateur très puissant (généralement une carte graphique avec 12+ Go de mémoire).
+486	Installez le générateur Python choisi (p. ex. Wan 2.x, LTX-Video) selon ses instructions et préparez un script qui prend la description, une image de départ facultative, la durée et le dossier de sortie.
+487	Vidéo (votre propre script)
+488	et adaptez les arguments au script.
+489	Plusieurs modèles dans une tâche
+490	Téléchargez au moins deux modèles (p. ex. un pour la conversation, un pour le code) – ils peuvent être sur des appareils différents.
+491	– l'essaim adapte lui-même le modèle à la question.
+492	Ou activez
+493	et choisissez les modèles ainsi que le modèle qui combine les réponses.
+494	Dépliez les réponses de chaque modèle sous le message.
+495	Un grand modèle sur plusieurs appareils
+496	Vérifiez que les appareils ont activé
+497	Partager la RAM avec d'autres
+498	(Appareils → paramètres → Répartition des grands modèles) – activé par défaut.
+499	choisissez un grand modèle, l'appareil principal et les assistants.
+500	Le plan montre la répartition de la mémoire et la vitesse estimée. Cliquez sur
+501	Le chat avec ce modèle sera calculé sur tous les appareils choisis. Cela fonctionne au mieux en filaire ou en Wi‑Fi 5/6 rapide.
+502	Serveur multimédia domestique (Jellyfin)
+503	et lisez la description sous la liste.
+504	Si aucun appareil n'a de conteneurs, cliquez sur
+505	– choisissez un ordinateur et
+506	; après un instant l'état passe à « en marche ».
+507	et suivez l'assistant de Jellyfin ; ajoutez les bibliothèques /media/wyniki et /media/pobrane.
+508	Vous pouvez ajouter vos propres dossiers de films dans
+509	Accès à l'essaim depuis internet (tunnel Cloudflare)
+510	Il vous faut un compte Cloudflare gratuit et votre propre domaine ajouté à Cloudflare.
+511	(Cloudflared) et copiez le jeton.
+512	– l'essaim télécharge cloudflared.
+513	→ remplacez WKLEJ_TOKEN par votre jeton, enregistrez.
+514	Créez d'abord des comptes avec mot de passe (
+515	→ Comptes) – le panneau sur internet exige une connexion.
+516	Comptes, rôles et chiffrement
+517	créez un compte administrateur avec un mot de passe.
+518	Ajoutez des comptes pour votre foyer avec le rôle
+519	laissez le chiffrement des communications (TLS) activé – il nécessite la version 0.5.0+ sur tous les appareils.
+520	Facultatif : désactivez « Panneau sur l'appareil lui-même sans connexion » si plusieurs personnes utilisent l'ordinateur.
+521	Connecter une autre application d'IA par l'API
+522	créez
+523	Dans l'application (Open WebUI, Continue, SillyTavern…) choisissez le fournisseur « OpenAI-compatible », l'adresse
+524	et la clé.
+525	ou un modèle précis de la liste.
+526	Test dans un terminal :
+527	Mettre à jour tout l'essaim
+528	Nouvelle version – demander avant d'installer
+529	Avant l'installation – terminer les tâches en cours
+530	, modèles et services –
+531	continuent de tourner
+532	Quand une nouvelle version existe, une barre apparaît en haut du panneau. Ouvrez
+533	et confirmez dans la fenêtre de question – l'essaim met à jour les appareils un par un, chacun termine d'abord ses tâches.
+534	Le téléphone demandera l'accord pour installer (Android exige une confirmation).
+535	Le canal (bêta/stable) et l'installation automatique se règlent dans
+536	Réglez l'heure (p. ex. 07:30) et les jours, choisissez un modèle et saisissez l'instruction (p. ex. « Prépare un programme de la journée et une anecdote »).
+537	Le résultat est enregistré dans un fichier dans Wyniki/Rutyny sur l'appareil choisi.
+538	Site web depuis GitHub
+539	choisissez un appareil et cochez « Activer le site ».
+540	Saisissez l'adresse du dépôt GitHub, la branche et éventuellement un sous-dossier (p. ex. dist).
+541	Le site se met à jour seul après chaque modification du dépôt (toutes les quelques minutes).
+542	Démarrage automatique et accord
+543	Dans les paramètres de l'appareil (
+544	choisissez : demander l'accord, rejoindre sans demander ou ne pas démarrer seul.
+545	Avec « demander », la demande apparaît sur l'appareil lui-même (notification / fenêtre)
+546	sur la barre du panneau du coordinateur – vous pouvez donner l'accord à l'un ou l'autre endroit.
+547	L'option « toujours autoriser » mémorise l'appareil chez le coordinateur.
+548	Réveiller un ordinateur par le réseau (Wake on LAN)
+549	Activez Wake on LAN dans le BIOS/UEFI de l'ordinateur et dans les paramètres de la carte réseau (de préférence en filaire).
+550	Quand l'ordinateur est éteint, dans
+551	ou utilisez Réseau → Outils réseau → Wake on LAN.
+552	Après le démarrage, l'application rejoint l'essaim (selon le réglage de démarrage automatique).
+553	Déconnecter un appareil de l'essaim
+554	(ou depuis le menu de l'application sur l'appareil lui-même).
+555	continuer comme essaim séparé
+556	(l'appareil crée son propre essaim) ou
+557	quitter
+558	(l'application se ferme et affiche l'assistant au prochain démarrage).
+559	Si vous déconnectez le coordinateur, il transmet d'abord son rôle à un autre appareil.
+560	Descriptions pour le système :

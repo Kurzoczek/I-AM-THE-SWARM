@@ -1,0 +1,118 @@
+1080	Help → Getting started
+1081	in the wizard press “Scan QR code” and scan the
+1082	– or scan it with the regular camera.
+1083	in the wizard paste the join code (below) or click it as a link.
+1084	The app chooses the role (coordinator or member) by itself.
+1085	Join code
+1086	The second code contains the swarm key – whoever has it can add a device and control the swarm. Do not show it outside your home. The first code is only the address of a file on GitHub.
+1087	Creates an image from a description; when you attach an image (e.g. in the chat in 🖼 Image mode), it edits it according to the description (img2img). Model: a Stable Diffusion / SDXL .gguf or .safetensors file from the Models tab.
+1089	Image description (preferably in English)
+1090	What to avoid (optional)
+1091	Image to edit (optional)
+1092	Edit strength 0–1 (the more, the less of the original)
+1093	Width
+1094	Height
+1095	Steps (more = more accurate, slower)
+1096	Following the description (CFG)
+1097	Turns a recording into text and .srt subtitles. Download a whisper model in the Programs section (whisper.cpp → models).
+1098	Audio file (wav, mp3, flac, ogg)
+1099	Whisper model file
+1100	Language (pl, en, auto…)
+1101	Reads text aloud and saves a .wav file. Download a voice in the Programs section (Piper → voices).
+1102	Text to read
+1103	Voice (.onnx)
+1104	Input file
+1105	Output format
+1106	Requires an installed ACE-Step and a generating script (e.g. generate_small_ace_android.py) in the working folder – see Tutorials → Music.
+1107	Length (s)
+1108	A template for your own video-generating script (e.g. Wan, LTX-Video in Python). The script gets the description and the output folder {out}.
+1109	My tool
+1110	Tools in the swarm
+1111	▶ Run a tool
+1112	❓ Help
+1113	Tools are programs run by the swarm: images, music, video, speech, transcription, conversions. Each device has its own list – the swarm gives the job to the one that has a tool with the needed purpose and enough memory. The chat modes 🖼 Image, 🎬 Video and 🎵 Music use them.
+1114	Loading tools from devices…
+1115	Add a tool
+1116	+ Add and customise
+1117	Programs for tools and services
+1118	– install it next to it, in the “Programs” section.
+1119	Copy to…
+1120	✗ “{0}” not found
+1121	No device has tools yet – add the first one from a template below.
+1122	Delete the tool “{0}” from device {1}?
+1123	The tool definition goes to the chosen devices. The program ({0}) must be installed there – check it in the table.
+1124	No other devices available.
+1125	long text
+1126	model from the swarm
+1127	New tool
+1128	Edit tool
+1129	Name (no spaces)
+1130	Title
+1131	Program (command or full path)
+1132	Arguments – one per line. Variables: {nazwa_parametru}, {out}, {threads}, {models}, {tools}, {job}, {rpc}. A line in [brackets] is optional, e.g.
+1134	Text for the program's input (stdin, optional)
+1135	Parameters (fields in the launch window)
+1136	Default
+1137	Result files
+1138	Can be resumed after a break (the program supports SWARM_RESUME)
+1139	Load from JSON
+1140	Save on the device
+1141	JSON error:
+1142	Name: only letters, digits, - _ .
+1143	There already is a tool with this name on this device
+1144	Tool saved
+1145	download from GitHub
+1146	system package manager
+1147	Android does not allow running downloaded programs – on the phone only the chat engine built into the app and tools on other swarm devices work.
+1148	Installing from the package manager works after installing the app from a .deb/.rpm package – otherwise use the command given next to the program.
+1149	Programs downloaded by the swarm go to the folder
+1150	Manually:
+1151	Installing programs requires the administrator role
+1152	Installation started on
+1153	Loading settings…
+1154	the model in memory and the services keep running
+1155	When a model or tool does not fit in the RAM of any device (even after splitting), the swarm runs it on the device where it fits together with swap (page file on Windows, zram/swap on Linux and Android). It then runs slower.
+1156	e.g. /usr/bin/llama-server or C:\llama.cpp\llama-server.exe
+1157	↻ Restart the app
+1158	↻ Restart services
+1159	⏹ Quit the app
+1160	⛓ Disconnect from the swarm…
+1161	General and folders
+1162	Device name
+1163	App language on this device (notifications, log, panel)
+1164	Move…
+1165	Job results
+1166	Downloaded / saved from the chat
+1167	Cache
+1168	Resources and behaviour
+1169	Automatic – the app adapts itself to battery, temperature and load
+1170	Manual – fixed values below (threads at most as many as cores)
+1171	⚠ Force – exactly the set values, without any limits
+1172	Max. RAM for the cluster (%)
+1173	Threads (0 = auto)
+1174	Jobs at once
+1175	Min. battery without a charger (%)
+1176	Work only while charging
+1177	Role in the swarm
+1178	After start or connecting to Wi‑Fi
+1179	llama-server path (@wbudowany = from the Android app)
+1180	Keep the model in memory (faster answers, takes RAM)
+1181	Splitting large models
+1182	Share RAM with others (rpc-server)
+1183	rpc-server path
+1184	How many MB to share (0 = limit)
+1185	⚠ rpc-server has no password – turn it on only in a trusted home network.
+1186	External servers (Ollama, LM Studio…)
+1187	Performance test
+1188	Release the model from RAM
+1189	Tools on this device
+1190	Manage in the Tools tab →
+1191	Save device settings
+1192	▶ Resume work
+1193	⏸ Pause work
+1194	👑 Make coordinator
+1195	system language
+1196	· this device has no swap
+1197	ask for consent (here or in the coordinator's panel)
+1198	join the swarm without asking
+1199	do not start by itself
