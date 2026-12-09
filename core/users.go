@@ -312,137 +312,170 @@ type userView struct {
 	Sessions  int       `json:"sessions"`
 }
 
+// minPasswordLen – minimum password length (in characters).
+const minPasswordLen = 8
+
+const msgPasswordTooShort = "Hasło musi mieć co najmniej 8 znaków"
+
+// handleUsers – account management (admins): list, create, change, delete.
 func (a *App) handleUsers(w http.ResponseWriter, r *http.Request) {
 	name := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/users"), "/")
-	me := a.identity(r)
 	switch {
 	case r.Method == "GET":
-		var out []userView
-		a.cl.View(func(s *State) {
-			for _, u := range s.Users {
-				n := 0
-				for _, ses := range s.Sessions {
-					if userKey(ses.User) == userKey(u.Name) && time.Now().Before(ses.Expires) {
-						n++
-					}
-				}
-				out = append(out, userView{u.Name, u.Role, u.Disabled, u.Created, u.LastLogin, n})
-			}
-		})
-		writeJSON(w, 200, out)
+		writeJSON(w, 200, a.listUsers())
 	case r.Method == "POST" && name == "":
-		var q struct{ Name, Password, Role string }
-		if err := readJSON(r, &q); err != nil {
-			httpErr(w, 400, err.Error())
-			return
-		}
-		q.Name = strings.TrimSpace(q.Name)
-		if !reUserName.MatchString(q.Name) {
-			httpErr(w, 400, "Nazwa: 2–40 znaków (litery, cyfry, spacja, . _ -)")
-			return
-		}
-		if len([]rune(q.Password)) < 8 {
-			httpErr(w, 400, "Hasło musi mieć co najmniej 8 znaków")
-			return
-		}
-		if roleLevel[q.Role] == 0 {
-			q.Role = "user"
-		}
-		salt, hash, iter := hashPassword(q.Password)
-		exists := false
-		_, err := a.cl.Apply(func(st *State) {
-			if st.Users[userKey(q.Name)] != nil {
-				exists = true
-				return
-			}
-			st.Users[userKey(q.Name)] = &User{Name: q.Name, Role: q.Role, Salt: salt, Hash: hash, Iter: iter, Created: time.Now()}
-			st.addEvent("info", "Utworzono konto „"+q.Name+"” ("+q.Role+") – "+me.Name)
-		})
-		if err != nil {
-			httpErr(w, 503, err.Error())
-			return
-		}
-		if exists {
-			httpErr(w, 409, "Takie konto już istnieje")
-			return
-		}
-		writeJSON(w, 200, map[string]any{"ok": true})
+		a.createUser(w, r)
 	case (r.Method == "PUT" || r.Method == "POST") && name != "":
-		var q struct {
-			Role, Password string
-			Disabled       *bool
-			Logout         bool
-		}
-		if err := readJSON(r, &q); err != nil {
-			httpErr(w, 400, err.Error())
-			return
-		}
-		if q.Password != "" && len([]rune(q.Password)) < 8 {
-			httpErr(w, 400, "Hasło musi mieć co najmniej 8 znaków")
-			return
-		}
-		var salt, hash string
-		var iter int
-		if q.Password != "" {
-			salt, hash, iter = hashPassword(q.Password)
-		}
-		msg := ""
-		a.cl.Apply(func(st *State) {
-			u := st.Users[userKey(name)]
-			if u == nil {
-				msg = "nie ma takiego konta"
-				return
-			}
-			if q.Role != "" && roleLevel[q.Role] > 0 {
-				if u.Role == "admin" && q.Role != "admin" && st.adminCount() <= 1 {
-					msg = "To ostatni administrator – najpierw nadaj rolę administratora innemu kontu"
-					return
-				}
-				u.Role = q.Role
-			}
-			if q.Disabled != nil {
-				if *q.Disabled && u.Role == "admin" && st.adminCount() <= 1 {
-					msg = "Nie można zablokować ostatniego administratora"
-					return
-				}
-				u.Disabled = *q.Disabled
-			}
-			if q.Password != "" {
-				u.Salt, u.Hash, u.Iter = salt, hash, iter
-			}
-			if q.Password != "" || q.Logout || u.Disabled {
-				st.logoutUser(u.Name)
-			}
-			st.addEvent("info", "Zmieniono konto „"+u.Name+"” – "+me.Name)
-		})
-		if msg != "" {
-			httpErr(w, 400, msg)
-			return
-		}
-		writeJSON(w, 200, map[string]any{"ok": true})
+		a.updateUser(w, r, name)
 	case r.Method == "DELETE" && name != "":
-		msg := ""
-		a.cl.Apply(func(st *State) {
-			u := st.Users[userKey(name)]
-			if u == nil {
-				return
-			}
-			if u.Role == "admin" && st.adminCount() <= 1 {
-				msg = "Nie można usunąć ostatniego administratora"
-				return
-			}
-			st.logoutUser(u.Name)
-			delete(st.Users, userKey(name))
-			st.addEvent("info", "Usunięto konto „"+u.Name+"” – "+me.Name)
-		})
-		if msg != "" {
-			httpErr(w, 400, msg)
-			return
-		}
-		writeJSON(w, 200, map[string]any{"ok": true})
+		a.deleteUser(w, r, name)
 	default:
 		httpErr(w, 405, "GET, POST, PUT, DELETE")
 	}
+}
+
+// listUsers – accounts with the number of their active sessions (sessions are counted in one
+// pass instead of once per account).
+func (a *App) listUsers() []userView {
+	var out []userView
+	a.cl.View(func(s *State) {
+		now := time.Now()
+		active := map[string]int{}
+		for _, ses := range s.Sessions {
+			if now.Before(ses.Expires) {
+				active[userKey(ses.User)]++
+			}
+		}
+		for _, u := range s.Users {
+			out = append(out, userView{u.Name, u.Role, u.Disabled, u.Created, u.LastLogin, active[userKey(u.Name)]})
+		}
+	})
+	return out
+}
+
+func passwordTooShort(p string) bool { return len([]rune(p)) < minPasswordLen }
+
+func (a *App) createUser(w http.ResponseWriter, r *http.Request) {
+	me := a.identity(r)
+	var q struct{ Name, Password, Role string }
+	if err := readJSON(r, &q); err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
+	q.Name = strings.TrimSpace(q.Name)
+	if !reUserName.MatchString(q.Name) {
+		httpErr(w, 400, "Nazwa: 2–40 znaków (litery, cyfry, spacja, . _ -)")
+		return
+	}
+	if passwordTooShort(q.Password) {
+		httpErr(w, 400, msgPasswordTooShort)
+		return
+	}
+	if roleLevel[q.Role] == 0 {
+		q.Role = "user"
+	}
+	salt, hash, iter := hashPassword(q.Password)
+	exists := false
+	_, err := a.cl.Apply(func(st *State) {
+		if st.Users[userKey(q.Name)] != nil {
+			exists = true
+			return
+		}
+		st.Users[userKey(q.Name)] = &User{Name: q.Name, Role: q.Role, Salt: salt, Hash: hash, Iter: iter, Created: time.Now()}
+		st.addEvent("info", "Utworzono konto „"+q.Name+"” ("+q.Role+") – "+me.Name)
+	})
+	if err != nil {
+		httpErr(w, 503, err.Error())
+		return
+	}
+	if exists {
+		httpErr(w, 409, "Takie konto już istnieje")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+// updateUser – role, blocking, password, logout. The last administrator cannot lose the role
+// or be blocked.
+func (a *App) updateUser(w http.ResponseWriter, r *http.Request, name string) {
+	me := a.identity(r)
+	var q struct {
+		Role, Password string
+		Disabled       *bool
+		Logout         bool
+	}
+	if err := readJSON(r, &q); err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
+	if q.Password != "" && passwordTooShort(q.Password) {
+		httpErr(w, 400, msgPasswordTooShort)
+		return
+	}
+	var salt, hash string
+	var iter int
+	if q.Password != "" {
+		salt, hash, iter = hashPassword(q.Password) // slow on purpose – outside the state lock
+	}
+	msg := ""
+	a.cl.Apply(func(st *State) {
+		u := st.Users[userKey(name)]
+		if u == nil {
+			msg = "nie ma takiego konta"
+			return
+		}
+		lastAdmin := u.Role == "admin" && st.adminCount() <= 1
+		if q.Role != "" && roleLevel[q.Role] > 0 {
+			if lastAdmin && q.Role != "admin" {
+				msg = "To ostatni administrator – najpierw nadaj rolę administratora innemu kontu"
+				return
+			}
+			u.Role = q.Role
+		}
+		if q.Disabled != nil {
+			if *q.Disabled && u.Role == "admin" && st.adminCount() <= 1 {
+				msg = "Nie można zablokować ostatniego administratora"
+				return
+			}
+			u.Disabled = *q.Disabled
+		}
+		if q.Password != "" {
+			u.Salt, u.Hash, u.Iter = salt, hash, iter
+		}
+		if q.Password != "" || q.Logout || u.Disabled {
+			st.logoutUser(u.Name)
+		}
+		st.addEvent("info", "Zmieniono konto „"+u.Name+"” – "+me.Name)
+	})
+	if msg != "" {
+		httpErr(w, 400, msg)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+// deleteUser – removes an account (a missing account is not an error); not the last administrator.
+func (a *App) deleteUser(w http.ResponseWriter, r *http.Request, name string) {
+	me := a.identity(r)
+	msg := ""
+	a.cl.Apply(func(st *State) {
+		u := st.Users[userKey(name)]
+		if u == nil {
+			return
+		}
+		if u.Role == "admin" && st.adminCount() <= 1 {
+			msg = "Nie można usunąć ostatniego administratora"
+			return
+		}
+		st.logoutUser(u.Name)
+		delete(st.Users, userKey(name))
+		st.addEvent("info", "Usunięto konto „"+u.Name+"” – "+me.Name)
+	})
+	if msg != "" {
+		httpErr(w, 400, msg)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
 func (s *State) adminCount() int {
@@ -471,8 +504,8 @@ func (a *App) handlePassword(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, err.Error())
 		return
 	}
-	if len([]rune(q.New)) < 8 {
-		httpErr(w, 400, "Hasło musi mieć co najmniej 8 znaków")
+	if passwordTooShort(q.New) {
+		httpErr(w, 400, msgPasswordTooShort)
 		return
 	}
 	var u *User
