@@ -7,7 +7,7 @@ Klaster obliczeniowy z Twoich urządzeń: komputerów z Windows, Linuksem i macO
 | System | Plik | Co jest w środku |
 |---|---|---|
 | Android 10+ | **APK**: `arm64` (większość telefonów), `armv7` (starsze 32-bit), `x86_64` (Chromebooki, emulatory), `universal` | rdzeń roju + wbudowany llama.cpp; panel, praca w tle, powiadomienia, autostart |
-| Windows 10/11 | **ZIP z EXE**: `x64`, `arm64`, `x86` | okno z panelem (WebView2), ikona w zasobniku, autostart, wbudowany llama.cpp (x64, ARM64) |
+| Windows 10/11 | **instalator `setup.exe`** albo ZIP: `x64`, `arm64`, `x86` | panel w przeglądarce, ikona w zasobniku, autostart, wbudowany llama.cpp (x64, ARM64) |
 | Debian / Ubuntu / Raspberry Pi OS | **.deb**: `amd64`, `arm64`, `armhf`, `i386`, `riscv64` | usługa użytkownika systemd, ikona w zasobniku, skrót w menu, wbudowany llama.cpp (amd64, arm64) |
 | Fedora / openSUSE | **.rpm**: `x86_64`, `aarch64` | jak .deb |
 | Inny Linux | **.tar.gz** + `install.sh` (`amd64`, `arm64`) | instalacja w katalogu domowym, bez sudo |
@@ -64,7 +64,8 @@ Każda zmiana wypchnięta na `main` jest automatycznie budowana i publikowana w 
 ```
 core/                    rdzeń roju (Go, bez zewnętrznych zależności) + panel WWW (core/web/index.html)
 android/                 aplikacja Android (Kotlin, Gradle)
-windows/IamTheSwarm/     aplikacja Windows (C#, .NET 8, WinForms + WebView2)
+windows/IamTheSwarm/     aplikacja Windows (C#, .NET 8, WinForms – ikona w zasobniku, panel w przeglądarce)
+windows/installer/       instalator Windows (Inno Setup)
 linux/                   pliki paczki .deb (skrót, usługa systemd, ikona)
 scripts/                 build-llama-android.sh (llama.cpp przez NDK), build-deb.sh
 .github/workflows/       build.yml – GitHub Actions buduje wszystko
@@ -77,7 +78,7 @@ scripts/                 build-llama-android.sh (llama.cpp przez NDK), build-deb
 2. Zakładka **Actions** → „Zbuduj wszystko” rusza sama po każdej zmianie (albo ręcznie: „Run workflow”).
 3. Po około 15–25 minutach pliki są w wyniku przebiegu, w sekcji **Artifacts**:
    - `android` → `IamTheSwarm-android-arm64.apk`
-   - `windows` → `IamTheSwarm-windows-x64.zip` (rozpakuj i uruchom `IamTheSwarm.exe`)
+   - `windows` → `IamTheSwarm-windows-x64-setup.exe` (instalator) i `IamTheSwarm-windows-x64.zip` (wersja przenośna)
    - `linux` → `iamtheswarm_*_amd64.deb`, `iamtheswarm_*_arm64.deb`
 4. **Wydanie z plikami do pobrania:** utwórz tag `v0.2.0` (Releases → „Draft a new release” → nowy tag). Wszystkie pliki trafią do wydania.
 
@@ -110,10 +111,10 @@ Na Androidzie 12+ ustaw dodatkowo przez adb, żeby system nie zabijał silnika l
 adb shell settings put global settings_enable_monitor_phantom_procs false
 ```
 
-**Windows:** rozpakuj ZIP w stałym miejscu (np. `C:\Programy\IamTheSwarm`) i uruchom `IamTheSwarm.exe`.
+**Windows:** uruchom instalator `IamTheSwarm-windows-x64-setup.exe` (bez uprawnień administratora; instaluje do `%LOCALAPPDATA%\Programs\IamTheSwarm`, dodaje menu Start i – do wyboru – autostart). Wersja przenośna: rozpakuj ZIP w stałym miejscu i uruchom `IamTheSwarm.exe`.
+- Panel roju otwiera się w domyślnej przeglądarce; aplikacja działa w tle jako ikona w zasobniku (dwuklik – panel, prawy przycisk – menu).
 - Gdy zapora zapyta o `swarm-core`, zezwól na **sieć prywatną**.
-- Zamknięcie okna chowa aplikację do zasobnika; rój działa dalej.
-- W menu ikony w zasobniku: „Uruchamiaj z Windows”.
+- Odinstalowanie: Ustawienia → Aplikacje. Dane roju (ustawienia, modele, wyniki) zostają w `%LOCALAPPDATA%\IamTheSwarm`.
 
 **Linux:**
 ```

@@ -251,6 +251,21 @@ jobs:
           if ((Get-ChildItem llama -ErrorAction SilentlyContinue).Count -gt 0) { Copy-Item -Recurse llama publish/llama }
           Get-ChildItem publish -Filter *.pdb | Remove-Item
           Compress-Archive -Path publish/* -DestinationPath dist/IamTheSwarm-windows-${{ matrix.arch }}.zip
+      - name: Instalator (setup.exe)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y | Out-Null }
+          if (-not (Test-Path $iscc)) { Write-Error "Inno Setup not found"; exit 1 }
+          $v = (Select-String -Path core/util.go -Pattern 'appVersion = "([^"]+)"').Matches[0].Groups[1].Value
+          $msg = (git log -1 --format=%B) -join "`n"
+          if ("$env:GITHUB_REF" -like "refs/tags/v*") { $disp = "$env:GITHUB_REF_NAME".TrimStart('v') }
+          elseif ($msg.Contains("[wydanie]")) { $disp = $v }
+          else { $disp = "$v-beta.${{ github.run_number }}" }
+          $num = ($v -replace '[^0-9.]', '') + ".${{ github.run_number }}"
+          & $iscc /Q "/DAppVersion=$disp" "/DNumVersion=$num" "/DArch=${{ matrix.arch }}" "/DSrcDir=$PWD\publish" "/O$PWD\dist" windows/installer/IamTheSwarm.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem dist
       - uses: actions/upload-artifact@v4
         with:
           name: windows-${{ matrix.arch }}
@@ -306,7 +321,8 @@ jobs:
 
           ## Pliki do pobrania
           - **Android 10+:** \`IamTheSwarm-android-arm64.apk\` (większość telefonów), \`-armv7.apk\` (starsze 32-bit), \`-x86_64.apk\` (Chromebooki, emulatory), \`-universal.apk\` (wszystkie naraz)
-          - **Windows 10/11:** \`IamTheSwarm-windows-x64.zip\`, \`-arm64.zip\` (Snapdragon), \`-x86.zip\` (32-bit) – rozpakuj i uruchom \`IamTheSwarm.exe\`
+          - **Windows 10/11 – instalator:** \`IamTheSwarm-windows-x64-setup.exe\`, \`-arm64-setup.exe\` (Snapdragon), \`-x86-setup.exe\` (32-bit) – bez uprawnień administratora; menu Start, autostart, odinstalowanie w Ustawieniach. Panel otwiera się w przeglądarce, aplikacja działa jako ikona w zasobniku.
+          - **Windows – wersja przenośna:** \`IamTheSwarm-windows-x64.zip\`, \`-arm64.zip\`, \`-x86.zip\` – rozpakuj i uruchom \`IamTheSwarm.exe\`
           - **Debian/Ubuntu/Raspberry Pi OS:** \`iamtheswarm_*_amd64.deb\`, \`_arm64.deb\`, \`_armhf.deb\`, \`_i386.deb\`, \`_riscv64.deb\`
           - **Fedora/openSUSE:** \`iamtheswarm-*.x86_64.rpm\`, \`.aarch64.rpm\`
           - **Inny Linux:** \`IamTheSwarm-linux-amd64.tar.gz\` / \`-arm64.tar.gz\` – rozpakuj i uruchom \`./install.sh\`
@@ -320,7 +336,7 @@ jobs:
           EOT
           sed -i 's/^          //' body.md
           shopt -s nullglob
-          FILES=(art/*.apk art/*.zip art/*.deb art/*.rpm art/*.tar.gz art/swarm-*)
+          FILES=(art/*.apk art/*-setup.exe art/*.zip art/*.deb art/*.rpm art/*.tar.gz art/swarm-*)
           [ ${#FILES[@]} -gt 0 ] || { echo "Brak plików do wydania"; exit 1; }
           if DRAFT=$(gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name==\"$TAG\") | .draft" 2>/dev/null) && [ -n "$DRAFT" ]; then
             [ "$DRAFT" = "true" ] || { echo "Wydanie $TAG jest już opublikowane – pomijam"; exit 0; }

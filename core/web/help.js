@@ -29,8 +29,10 @@ const HELP = [
     <p>I am THE SWARM łączy Twoje urządzenia (komputery, telefony) w jeden <b>rój</b>, który razem liczy zadania AI: rozmowy, obrazy, mowę i muzykę. Każde urządzenie może być <b>koordynatorem</b> (rozdziela pracę) albo <b>elementem</b> (liczy). Rolę rój wybiera sam – i przekazuje ją dalej, gdy koordynator zniknie.</p>
     <h4>Instalacja na tym systemie (${HELP_OS[helpOS()]})</h4>
     ${hos("windows", hsteps([
-      `Pobierz <b>IamTheSwarm-windows-x64.zip</b> (komputery z procesorem ARM: <b>-arm64.zip</b>, stare 32-bitowe: <b>-x86.zip</b>) z ${hb("strony wydań", `window.open('${REPO}/releases')`)}`,
-      "Rozpakuj do stałego folderu (np. Dokumenty\\IamTheSwarm) i uruchom <b>IamTheSwarm.exe</b>.",
+      `Pobierz instalator <b>IamTheSwarm-windows-x64-setup.exe</b> (komputery z procesorem ARM: <b>-arm64-setup.exe</b>, stare 32-bitowe: <b>-x86-setup.exe</b>) z ${hb("strony wydań", `window.open('${REPO}/releases')`)}`,
+      "Uruchom instalator – nie potrzebuje uprawnień administratora. Doda aplikację do menu Start i (do wyboru) do autostartu; odinstalujesz ją w Ustawieniach → Aplikacje.",
+      "Panel roju otwiera się w przeglądarce. Aplikacja działa w tle jako ikona w zasobniku obok zegara – stamtąd otworzysz panel ponownie.",
+      "Wersja przenośna bez instalacji: <b>IamTheSwarm-windows-x64.zip</b> – rozpakuj do stałego folderu i uruchom <b>IamTheSwarm.exe</b>.",
       "Przy pierwszym uruchomieniu Windows SmartScreen może ostrzec o nieznanym wydawcy: <i>Więcej informacji → Uruchom mimo to</i>.",
       "Zapora Windows zapyta o dostęp do sieci – zezwól dla <b>sieci prywatnych</b>.",
       "Przejdź kreator: utworzy nowy rój albo dołączy do istniejącego w sieci."]))}

@@ -1,0 +1,7 @@
+2513	Ejecuta el instalador: no necesita permisos de administrador. Añade la aplicación al menú Inicio y (opcionalmente) al inicio automático; se desinstala en Configuración → Aplicaciones.
+2514	El panel del enjambre se abre en el navegador. La aplicación funciona en segundo plano como un icono en la bandeja junto al reloj; desde ahí vuelves a abrir el panel.
+2515	Versión portátil sin instalación:
+2516	– descomprímela en una carpeta fija y ejecuta
+2519	no hay suficiente RAM – el modelo usa swap (más lento)
+2520	{0} devolvió HTTP {1}
+2521	Descarga el instalador

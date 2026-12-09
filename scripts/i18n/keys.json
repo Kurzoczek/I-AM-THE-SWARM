@@ -2511,5 +2511,14 @@
 "{0} · to urządzenie: {1}",
 "dostępna {0}",
 "– urządzenie, które rozdziela zadania;",
-"– ile sekund czekać na mocniejsze urządzenia, zanim rój użyje mniejszego modelu; liczba kopii modelu klastra;"
+"– ile sekund czekać na mocniejsze urządzenia, zanim rój użyje mniejszego modelu; liczba kopii modelu klastra;",
+"Uruchom instalator – nie potrzebuje uprawnień administratora. Doda aplikację do menu Start i (do wyboru) do autostartu; odinstalujesz ją w Ustawieniach → Aplikacje.",
+"Panel roju otwiera się w przeglądarce. Aplikacja działa w tle jako ikona w zasobniku obok zegara – stamtąd otworzysz panel ponownie.",
+"Wersja przenośna bez instalacji:",
+"– rozpakuj do stałego folderu i uruchom",
+"model: %w",
+"nie udało się pobrać pliku wejściowego: %w",
+"za mało RAM – model korzysta ze swapu (wolniej)",
+"{0} zwróciło HTTP {1}",
+"Pobierz instalator"
 ]

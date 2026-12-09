@@ -47,13 +47,14 @@ internal static class Program
         if (!first)
         {
             if (auto) return; // aplikacja już działa – nic nie robimy
-            // aplikacja już działa – pokaż jej okno (i przekaż kod roju)
+            // the app is already running – it opens the panel in the browser (with the swarm code, if any)
             try { using var ev = EventWaitHandle.OpenExisting(ShowEventName); ev.Set(); } catch { }
             return;
         }
         RegisterUriScheme();
         ApplicationConfiguration.Initialize();
-        MainForm.EnsureAutostartTask();
+        TrayApp.EnsureAutostartTask();
+        RemoveOldWebViewData();
         using var host = new CoreHost { AutoStart = auto };
         host.Start();
         if (auto)
@@ -71,7 +72,15 @@ internal static class Program
             }
             host.AutoStart = false; // ewentualny restart rdzenia już bez pytania
         }
-        Application.Run(new MainForm(host, auto || afterUpdate));
+        Application.Run(new TrayApp(host, auto || afterUpdate));
         host.Stop();
+    }
+
+    /// <summary>The panel used to run in an embedded WebView2 window; its browser data is no longer needed.</summary>
+    private static void RemoveOldWebViewData()
+    {
+        var dir = Path.Combine(CoreHost.AppDir, "WebView2");
+        if (!Directory.Exists(dir)) return;
+        new Thread(() => { try { Directory.Delete(dir, true); } catch { } }) { IsBackground = true }.Start();
     }
 }

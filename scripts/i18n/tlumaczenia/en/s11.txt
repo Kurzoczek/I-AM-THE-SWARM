@@ -1,0 +1,7 @@
+2513	Run the installer – it needs no administrator rights. It adds the app to the Start menu and (optionally) to autostart; uninstall it in Settings → Apps.
+2514	The swarm panel opens in the browser. The app runs in the background as an icon in the tray next to the clock – from there you open the panel again.
+2515	Portable version without installing:
+2516	– unpack it to a permanent folder and run
+2519	not enough RAM – the model uses swap (slower)
+2520	{0} returned HTTP {1}
+2521	Download the installer

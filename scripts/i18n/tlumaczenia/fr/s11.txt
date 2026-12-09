@@ -1,0 +1,7 @@
+2513	Lancez l'installateur – il ne demande pas de droits d'administrateur. Il ajoute l'application au menu Démarrer et (au choix) au démarrage automatique ; désinstallez-la dans Paramètres → Applications.
+2514	Le panneau de l'essaim s'ouvre dans le navigateur. L'application tourne en arrière-plan sous forme d'icône dans la zone de notification près de l'horloge – c'est de là que vous rouvrez le panneau.
+2515	Version portable sans installation :
+2516	– décompressez-la dans un dossier permanent et lancez
+2519	pas assez de RAM – le modèle utilise le swap (plus lent)
+2520	{0} a renvoyé HTTP {1}
+2521	Téléchargez l'installateur
