@@ -14,8 +14,8 @@ package main
 
 import (
 	"encoding/json"
-	"hash/fnv"
 	"fmt"
+	"hash/fnv"
 	"math/rand"
 	"os"
 	"sort"

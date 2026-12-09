@@ -137,14 +137,22 @@ func (s *Scheduler) nodeEvents(st *State, reports map[string]*Report, alive func
 	return out
 }
 
-func busyCount(st *State, node string) int {
-	n := 0
+// busyCounts – how many running jobs use each device (as the main device or as an RPC helper).
+// Computed once per scheduler round instead of scanning all jobs for every comparison.
+func busyCounts(st *State) map[string]int {
+	busy := map[string]int{}
 	for _, j := range st.Jobs {
-		if j.Status == "running" && (j.Node == node || containsStr(j.RPC, node)) {
-			n++
+		if j.Status != "running" {
+			continue
+		}
+		busy[j.Node]++
+		for i, r := range j.RPC {
+			if r != j.Node && !containsStr(j.RPC[:i], r) {
+				busy[r]++
+			}
 		}
 	}
-	return n
+	return busy
 }
 
 func containsStr(l []string, x string) bool {
@@ -171,164 +179,267 @@ func nodeScore(r *Report, loaded bool, busy int) float64 {
 	return sc / float64(1+busy)
 }
 
+// Memory a model needs on one device: file size × factor + fixed overhead (context, buffers).
+const (
+	modelRAMFactor   = 1.15
+	modelRAMOverhead = 256 << 20
+	// a model split between devices needs a bit more (per-device buffers)
+	shardRAMFactor   = 1.2
+	shardRAMOverhead = 512 << 20
+)
+
+// modelFits – does a model file of the given size fit into room bytes.
+func modelFits(size int64, room uint64) bool {
+	return uint64(float64(size)*modelRAMFactor)+modelRAMOverhead <= room
+}
+
 type pickResult struct {
 	node, model, note, tool string
 	rpc                     []string
 	split                   []float64
 }
 
-func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive func(string) bool, degradeOK bool) (pickResult, string) {
+// pickCtx – everything pick() needs about the current round; built once per round.
+type pickCtx struct {
+	st       *State
+	reports  map[string]*Report // reports with the reservations of this round applied
+	alive    func(string) bool
+	busy     map[string]int
+	purposes map[string][]string // cache of modelPurposes for this round
+}
+
+func newPickCtx(st *State, reports map[string]*Report, alive func(string) bool) *pickCtx {
+	return &pickCtx{st: st, reports: reports, alive: alive, busy: busyCounts(st), purposes: map[string][]string{}}
+}
+
+func (c *pickCtx) purposesOf(model string) []string {
+	ps, ok := c.purposes[model]
+	if !ok {
+		ps = modelPurposes(model, c.st.Settings.ModelPurposes)
+		c.purposes[model] = ps
+	}
+	return ps
+}
+
+// candidates – devices that are alive, accept work and have a free slot.
+func (c *pickCtx) candidates() []candRef {
 	var cands []candRef
-	for id := range st.Nodes {
-		r := reports[id]
-		if r == nil || !alive(id) || !r.Accepting {
+	for id := range c.st.Nodes {
+		r := c.reports[id]
+		if r == nil || !c.alive(id) || !r.Accepting {
 			continue
 		}
-		if busyCount(st, id) >= maxInt(1, r.Slots) {
+		if c.busy[id] >= maxInt(1, r.Slots) {
 			continue
 		}
 		cands = append(cands, candRef{id, r})
 	}
+	return cands
+}
+
+// withNote joins a scheduling note with an extra remark ("a; b").
+func withNote(note, extra string) string {
+	if note == "" {
+		return extra
+	}
+	return note + "; " + extra
+}
+
+// pick – chooses a device (and model or tool) for a job; returns the reason when nothing fits.
+func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive func(string) bool, degradeOK bool) (pickResult, string) {
+	return s.pickWith(newPickCtx(st, reports, alive), j, degradeOK)
+}
+
+func (s *Scheduler) pickWith(c *pickCtx, j *Job, degradeOK bool) (pickResult, string) {
+	cands := c.candidates()
 	if len(cands) == 0 {
 		return pickResult{}, "wszystkie urządzenia zajęte lub niedostępne"
 	}
 	if j.Kind == "tool" {
-		best, bs := "", -1.0
-		missing := ""
-		for _, c := range cands {
-			for _, t := range c.r.Tools {
-				if t.Name == j.Tool && t.Missing != "" {
-					missing = t.Missing
-					continue
-				}
-				if t.Name == j.Tool && (t.MinRAMMB == 0 || c.r.RAMBudget>>20 >= uint64(t.MinRAMMB)) {
-					if sc := nodeScore(c.r, false, busyCount(st, c.id)); sc > bs {
-						best, bs = c.id, sc
-					}
-				}
-			}
-		}
-		if best != "" {
-			return pickResult{node: best}, ""
-		}
-		// za mało RAM – urządzenie, na którym narzędzie zmieści się razem ze swapem (wolniej)
-		for _, c := range cands {
-			for _, t := range c.r.Tools {
-				if t.Name == j.Tool && t.Missing == "" && t.MinRAMMB > 0 && (c.r.RAMBudget+c.r.SwapBudget)>>20 >= uint64(t.MinRAMMB) {
-					if sc := nodeScore(c.r, false, busyCount(st, c.id)); sc > bs {
-						best, bs = c.id, sc
-					}
-				}
-			}
-		}
-		if best != "" {
-			return pickResult{node: best, note: "za mało RAM – korzysta ze swapu (wolniej)"}, ""
-		}
-		if !degradeOK {
-			if missing != "" {
-				return pickResult{}, "brakuje programu " + missing + " na urządzeniach z tym narzędziem – zainstaluj go w Narzędzia → Programy; zadanie poczeka"
-			}
-			return pickResult{}, "czekam na urządzenie z narzędziem „" + j.Tool + "”, potem zastępstwo"
-		}
-		// zastępstwo: inne narzędzie o tym samym przeznaczeniu (najpierw „najmocniejsze”)
-		purpose := ""
-		for _, r := range reports {
-			for _, t := range r.Tools {
-				if t.Name == j.Tool && t.Purpose != "" {
-					purpose = t.Purpose
-				}
-			}
-		}
-		if purpose == "" || purpose == "other" {
-			return pickResult{}, "brak wolnego urządzenia z narzędziem „" + j.Tool + "”"
-		}
-		alt, altNode, altRAM := "", "", -1
-		for _, c := range cands {
-			for _, t := range c.r.Tools {
-				if t.Purpose == purpose && t.Name != j.Tool && t.Missing == "" && (t.MinRAMMB == 0 || c.r.RAMBudget>>20 >= uint64(t.MinRAMMB)) && t.MinRAMMB > altRAM {
-					alt, altNode, altRAM = t.Name, c.id, t.MinRAMMB
-				}
-			}
-		}
-		if alt == "" {
-			if missing != "" {
-				return pickResult{}, "brakuje programu " + missing + " na urządzeniach z tym narzędziem – zainstaluj go w Narzędzia → Programy; zadanie poczeka"
-			}
-			return pickResult{}, "brak urządzenia z narzędziem do: " + purposeName(purpose)
-		}
-		return pickResult{node: altNode, tool: alt, note: "zastępstwo: " + alt + " zamiast " + j.Tool}, ""
+		return c.pickTool(cands, j, degradeOK)
 	}
+	return s.pickChat(c, cands, j, degradeOK)
+}
 
-	// --- czat: lista modeli do wypróbowania ---
+// pickTool – the best device with the tool; then one where it fits with swap; then (after waiting)
+// another tool with the same purpose.
+func (c *pickCtx) pickTool(cands []candRef, j *Job, degradeOK bool) (pickResult, string) {
+	best, bs := "", -1.0
+	missing := ""
+	for _, cd := range cands {
+		for _, t := range cd.r.Tools {
+			if t.Name == j.Tool && t.Missing != "" {
+				missing = t.Missing
+				continue
+			}
+			if t.Name == j.Tool && (t.MinRAMMB == 0 || cd.r.RAMBudget>>20 >= uint64(t.MinRAMMB)) {
+				if sc := nodeScore(cd.r, false, c.busy[cd.id]); sc > bs {
+					best, bs = cd.id, sc
+				}
+			}
+		}
+	}
+	if best != "" {
+		return pickResult{node: best}, ""
+	}
+	// za mało RAM – urządzenie, na którym narzędzie zmieści się razem ze swapem (wolniej)
+	for _, cd := range cands {
+		for _, t := range cd.r.Tools {
+			if t.Name == j.Tool && t.Missing == "" && t.MinRAMMB > 0 && (cd.r.RAMBudget+cd.r.SwapBudget)>>20 >= uint64(t.MinRAMMB) {
+				if sc := nodeScore(cd.r, false, c.busy[cd.id]); sc > bs {
+					best, bs = cd.id, sc
+				}
+			}
+		}
+	}
+	if best != "" {
+		return pickResult{node: best, note: "za mało RAM – korzysta ze swapu (wolniej)"}, ""
+	}
+	missingMsg := "brakuje programu " + missing + " na urządzeniach z tym narzędziem – zainstaluj go w Narzędzia → Programy; zadanie poczeka"
+	if !degradeOK {
+		if missing != "" {
+			return pickResult{}, missingMsg
+		}
+		return pickResult{}, "czekam na urządzenie z narzędziem „" + j.Tool + "”, potem zastępstwo"
+	}
+	// zastępstwo: inne narzędzie o tym samym przeznaczeniu (najpierw „najmocniejsze”)
+	purpose := c.toolPurpose(j.Tool)
+	if purpose == "" || purpose == "other" {
+		return pickResult{}, "brak wolnego urządzenia z narzędziem „" + j.Tool + "”"
+	}
+	alt, altNode, altRAM := "", "", -1
+	for _, cd := range cands {
+		for _, t := range cd.r.Tools {
+			if t.Purpose == purpose && t.Name != j.Tool && t.Missing == "" && (t.MinRAMMB == 0 || cd.r.RAMBudget>>20 >= uint64(t.MinRAMMB)) && t.MinRAMMB > altRAM {
+				alt, altNode, altRAM = t.Name, cd.id, t.MinRAMMB
+			}
+		}
+	}
+	if alt == "" {
+		if missing != "" {
+			return pickResult{}, missingMsg
+		}
+		return pickResult{}, "brak urządzenia z narzędziem do: " + purposeName(purpose)
+	}
+	return pickResult{node: altNode, tool: alt, note: "zastępstwo: " + alt + " zamiast " + j.Tool}, ""
+}
+
+// toolPurpose – the purpose of a tool as reported by any device.
+func (c *pickCtx) toolPurpose(tool string) string {
+	purpose := ""
+	for _, r := range c.reports {
+		for _, t := range r.Tools {
+			if t.Name == tool && t.Purpose != "" {
+				purpose = t.Purpose
+			}
+		}
+	}
+	return purpose
+}
+
+// pickChat – a device and model for a chat job: model cluster, then the wanted model (or the best
+// automatic choice), and after waiting smaller models ("ladder").
+func (s *Scheduler) pickChat(c *pickCtx, cands []candRef, j *Job, degradeOK bool) (pickResult, string) {
+	st := c.st
 	want := j.Model
 	purpose := "chat"
 	if p, ok := virtualPurpose(want); ok {
 		purpose, want = p, "auto"
 	}
-	if (want == "" || want == "auto") && purpose == "chat" {
+	auto := want == "" || want == "auto"
+	if auto && purpose == "chat" {
 		want = st.Settings.DefaultModel
+		auto = want == "" || want == "auto"
 	}
 	// tryb „klaster modelu”: jeden duży model na wielu urządzeniach
-	if mc := st.Settings.ModelCluster; mc.Enabled && mc.Model != "" && (want == mc.Model || ((want == "" || want == "auto") && purpose == "chat")) {
-		plan := planCluster(st, reports, alive, mc.Model, mc.Head, mc.Workers)
-		if plan.OK {
-			if r := reports[plan.Head]; r != nil && r.Accepting && busyCount(st, plan.Head) < maxInt(1, r.Slots) {
-				return pickResult{node: plan.Head, model: mc.Model, rpc: plan.Endpoints, split: plan.Split,
-					note: fmt.Sprintf("klaster modelu: %d urządzeń", len(plan.Devices))}, ""
-			}
-			if !degradeOK {
-				return pickResult{}, "urządzenie główne klastra jest zajęte"
-			}
-		}
-		if !degradeOK {
-			return pickResult{}, "czekam na mocniejsze urządzenia (klaster modelu: " + plan.Reason + "), potem mniejszy model"
-		}
-		return s.ladder(st, cands, mc.Model, purpose)
+	if mc := st.Settings.ModelCluster; mc.Enabled && mc.Model != "" && (want == mc.Model || (auto && purpose == "chat")) {
+		return s.pickModelCluster(c, cands, mc, purpose, degradeOK)
 	}
 	var models []string
-	if want == "" || want == "auto" {
-		// najlepszy dostępny: załadowany > największy mieszczący się
-		type mc struct {
-			name   string
-			size   int64
-			loaded bool
+	if auto {
+		var why string
+		if models, why = c.autoModels(cands, purpose); len(models) == 0 {
+			return pickResult{}, why
 		}
-		seen := map[string]mc{}
-		matchingName := func(name string) bool { return hasPurpose(modelPurposes(name, st.Settings.ModelPurposes), purpose) }
-		// obrazy: lokalny model musi mieć projektor (mmproj) – sama nazwa „vision” nie wystarczy
-		matchingModel := func(m ModelInfo) bool {
-			if purpose == "vision" && m.Source == "local" {
-				return m.Vision
+	} else {
+		models = []string{want}
+	}
+	for i, model := range models {
+		note := ""
+		if i > 0 {
+			note = fmt.Sprintf("wariant zapasowy: %s zamiast %s", model, models[0])
+		}
+		if res, ok := c.placeModel(cands, model, note); ok {
+			return res, ""
+		}
+	}
+	if !auto {
+		if !degradeOK {
+			return pickResult{}, "czekam na mocniejsze urządzenia dla „" + want + "”, potem mniejszy model"
+		}
+		return s.ladder(c, cands, want, purpose)
+	}
+	return pickResult{}, "brak urządzenia, na którym zmieści się „" + models[0] + "”"
+}
+
+func (s *Scheduler) pickModelCluster(c *pickCtx, cands []candRef, mc ModelCluster, purpose string, degradeOK bool) (pickResult, string) {
+	plan := planCluster(c.st, c.reports, c.alive, mc.Model, mc.Head, mc.Workers)
+	if plan.OK {
+		if r := c.reports[plan.Head]; r != nil && r.Accepting && c.busy[plan.Head] < maxInt(1, r.Slots) {
+			return pickResult{node: plan.Head, model: mc.Model, rpc: plan.Endpoints, split: plan.Split,
+				note: fmt.Sprintf("klaster modelu: %d urządzeń", len(plan.Devices))}, ""
+		}
+		if !degradeOK {
+			return pickResult{}, "urządzenie główne klastra jest zajęte"
+		}
+	}
+	if !degradeOK {
+		return pickResult{}, "czekam na mocniejsze urządzenia (klaster modelu: " + plan.Reason + "), potem mniejszy model"
+	}
+	return s.ladder(c, cands, mc.Model, purpose)
+}
+
+// autoModels – models to try for "auto": loaded first, then the largest that fits in RAM;
+// when none fits, a second pass with swap (smallest first).
+func (c *pickCtx) autoModels(cands []candRef, purpose string) ([]string, string) {
+	// obrazy: lokalny model musi mieć projektor (mmproj) – sama nazwa „vision” nie wystarczy
+	matching := func(m ModelInfo) bool {
+		if purpose == "vision" && m.Source == "local" {
+			return m.Vision
+		}
+		return hasPurpose(c.purposesOf(m.Name), purpose)
+	}
+	anyMatch := false
+	for _, cd := range cands {
+		for _, m := range cd.r.Models {
+			if matching(m) {
+				anyMatch = true
 			}
-			return matchingName(m.Name)
 		}
-		anyMatch := false
-		for _, c := range cands {
-			for _, m := range c.r.Models {
-				if matchingModel(m) {
-					anyMatch = true
-				}
+	}
+	if purpose == "vision" && !anyMatch {
+		return nil, "żaden model w roju nie rozumie obrazów – pobierz model multimodalny razem z plikiem mmproj (Modele → Modele multimodalne)"
+	}
+	type modelChoice struct {
+		name   string
+		size   int64
+		loaded bool
+	}
+	collect := func(withSwap bool) []modelChoice {
+		seen := map[string]modelChoice{}
+		for _, cd := range cands {
+			room := cd.r.RAMBudget
+			if withSwap {
+				room += cd.r.SwapBudget
 			}
-		}
-		if purpose == "vision" && !anyMatch {
-			return pickResult{}, "żaden model w roju nie rozumie obrazów – pobierz model multimodalny razem z plikiem mmproj (Modele → Modele multimodalne)"
-		}
-		withSwap := false // gdy żaden model nie mieści się w RAM – drugi przebieg ze swapem (najmniejszy model pierwszy)
-	collect:
-		for _, c := range cands {
-			for _, m := range c.r.Models {
-				room := c.r.RAMBudget
-				if withSwap {
-					room += c.r.SwapBudget
-				}
-				fits := m.Source != "local" || uint64(float64(m.Size)*1.15)+256<<20 <= room
-				if !fits {
+			for _, m := range cd.r.Models {
+				if m.Source == "local" && !modelFits(m.Size, room) {
 					continue
 				}
-				if anyMatch && !matchingModel(m) {
+				if anyMatch && !matching(m) {
 					continue
 				}
-				if hasPurpose(modelPurposes(m.Name, st.Settings.ModelPurposes), "embedding") && purpose != "embedding" {
+				if purpose != "embedding" && hasPurpose(c.purposesOf(m.Name), "embedding") {
 					continue
 				}
 				x := seen[m.Name]
@@ -336,161 +447,144 @@ func (s *Scheduler) pick(st *State, j *Job, reports map[string]*Report, alive fu
 				seen[m.Name] = x
 			}
 		}
-		var all []mc
+		all := make([]modelChoice, 0, len(seen))
 		for _, v := range seen {
 			all = append(all, v)
 		}
-		if len(all) == 0 && !withSwap {
-			withSwap = true
-			goto collect
-		}
-		sort.Slice(all, func(a, b int) bool {
-			if all[a].loaded != all[b].loaded {
-				return all[a].loaded
-			}
-			if withSwap {
-				return all[a].size < all[b].size
-			}
-			return all[a].size > all[b].size
-		})
-		for _, m := range all {
-			models = append(models, m.name)
-		}
-		if len(models) == 0 {
-			return pickResult{}, "żadne dostępne urządzenie nie ma modelu, który się zmieści"
-		}
-	} else {
-		models = []string{want}
+		return all
 	}
+	withSwap := false
+	all := collect(false)
+	if len(all) == 0 {
+		withSwap = true
+		all = collect(true)
+	}
+	sort.Slice(all, func(a, b int) bool {
+		if all[a].loaded != all[b].loaded {
+			return all[a].loaded
+		}
+		if withSwap {
+			return all[a].size < all[b].size
+		}
+		return all[a].size > all[b].size
+	})
+	models := make([]string, 0, len(all))
+	for _, m := range all {
+		models = append(models, m.name)
+	}
+	if len(models) == 0 {
+		return nil, "żadne dostępne urządzenie nie ma modelu, który się zmieści"
+	}
+	return models, ""
+}
 
-	for i, model := range models {
-		best, bs := "", -1.0
-		var headForShard *candRef
-		var headSize int64
-		var reuse *candRef // urządzenie, które ten model już ma w pamięci (albo właśnie wczytuje) podzielony z innymi
-		for _, c := range cands {
-			inMem := c.r.LoadedModel == model || c.r.LoadingModel == model
-			if inMem && len(c.r.RPCUse) > 0 && (reuse == nil || c.r.LoadedModel == model) {
-				cc := c
-				reuse = &cc
-			}
-			for _, m := range c.r.Models {
-				if m.Name != model {
-					continue
-				}
-				here := (m.Loaded || c.r.LoadingModel == model) && len(c.r.RPCUse) == 0 // cały model w pamięci tego urządzenia
-				fits := m.Source != "local" || here || uint64(float64(m.Size)*1.15)+256<<20 <= c.r.RAMBudget
-				if fits {
-					if sc := nodeScore(c.r, here, busyCount(st, c.id)); sc > bs {
-						best, bs = c.id, sc
-					}
-				} else if m.Source == "local" && (headForShard == nil || c.r.RAMBudget > headForShard.r.RAMBudget) {
-					cc := c
-					headForShard, headSize = &cc, m.Size
-				}
-			}
+// placeModel – where to run one model: a device that already has it split in memory, the best
+// device where it fits, a split between devices (llama.cpp RPC), or a device with swap.
+func (c *pickCtx) placeModel(cands []candRef, model, note string) (pickResult, bool) {
+	best, bs := "", -1.0
+	var headForShard *candRef
+	var headSize int64
+	var reuse *candRef // urządzenie, które ten model już ma w pamięci (albo właśnie wczytuje) podzielony z innymi
+	for i := range cands {
+		cd := &cands[i]
+		inMem := cd.r.LoadedModel == model || cd.r.LoadingModel == model
+		if inMem && len(cd.r.RPCUse) > 0 && (reuse == nil || cd.r.LoadedModel == model) {
+			reuse = cd
 		}
-		note := ""
-		if i > 0 {
-			note = fmt.Sprintf("wariant zapasowy: %s zamiast %s", model, models[0])
-		}
-		// model już jest (albo właśnie się wczytuje) w pamięci kilku urządzeń – zadanie idzie tam, z tym samym
-		// podziałem, zamiast wczytywać go od nowa
-		if reuse != nil && st.Settings.AllowSharding {
-			n2 := note
-			if n2 != "" {
-				n2 += "; "
+		for _, m := range cd.r.Models {
+			if m.Name != model {
+				continue
 			}
-			if reuse.r.LoadingModel == model {
-				n2 += fmt.Sprintf("czeka na wczytanie modelu na %s (%d%%)", reuse.r.Name, reuse.r.LoadingPct)
-			} else {
-				n2 += fmt.Sprintf("model podzielony na %d urządzenia (już w pamięci)", len(reuse.r.RPCUse)+1)
-			}
-			return pickResult{node: reuse.id, model: model, rpc: append([]string(nil), reuse.r.RPCUse...), note: n2}, ""
-		}
-		if best != "" {
-			return pickResult{node: best, model: model, note: note}, ""
-		}
-		// dzielenie modelu między urządzenia (llama.cpp RPC)
-		if headForShard != nil && st.Settings.AllowSharding {
-			need := uint64(float64(headSize)*1.2) + 512<<20
-			have := headForShard.r.RAMBudget
-			type rc struct {
-				addr string
-				mem  uint64
-				id   string
-			}
-			var rpcs []rc
-			for _, c := range cands {
-				if c.id != headForShard.id && c.r.RPC != "" {
-					rpcs = append(rpcs, rc{c.r.RPC, uint64(c.r.RPCMemMB) << 20, c.id})
+			here := (m.Loaded || cd.r.LoadingModel == model) && len(cd.r.RPCUse) == 0 // cały model w pamięci tego urządzenia
+			if m.Source != "local" || here || modelFits(m.Size, cd.r.RAMBudget) {
+				if sc := nodeScore(cd.r, here, c.busy[cd.id]); sc > bs {
+					best, bs = cd.id, sc
 				}
+			} else if m.Source == "local" && (headForShard == nil || cd.r.RAMBudget > headForShard.r.RAMBudget) {
+				headForShard, headSize = cd, m.Size
 			}
-			// także urządzenia zajęte innymi zadaniami mogą użyczyć RAM, jeśli rpc-server działa
-			for id, r := range reports {
-				if alive(id) && r.RPC != "" && id != headForShard.id {
-					dup := false
-					for _, x := range rpcs {
-						if x.id == id {
-							dup = true
-						}
-					}
-					if !dup && r.Accepting {
-						rpcs = append(rpcs, rc{r.RPC, uint64(r.RPCMemMB) << 20, id})
-					}
-				}
-			}
-			sort.Slice(rpcs, func(a, b int) bool { return rpcs[a].mem > rpcs[b].mem })
-			var chosen []string
-			for _, x := range rpcs {
-				if have >= need {
-					break
-				}
-				chosen = append(chosen, x.addr)
-				have += x.mem
-			}
-			if have >= need && len(chosen) > 0 {
-				n2 := note
-				if n2 != "" {
-					n2 += "; "
-				}
-				n2 += fmt.Sprintf("model podzielony na %d urządzenia", len(chosen)+1)
-				return pickResult{node: headForShard.id, model: model, rpc: chosen, note: n2}, ""
-			}
-		}
-		// za mało RAM nawet po podzieleniu – urządzenie, na którym model zmieści się razem ze swapem
-		// (model jest czytany z pliku – mmap – więc system dociąga jego części z dysku; wolniej)
-		swapBest, swapScore := "", -1.0
-		for _, c := range cands {
-			for _, m := range c.r.Models {
-				if m.Name == model && m.Source == "local" && c.r.SwapBudget > 0 &&
-					uint64(float64(m.Size)*1.15)+256<<20 <= c.r.RAMBudget+c.r.SwapBudget {
-					if sc := nodeScore(c.r, false, busyCount(st, c.id)) + float64(c.r.RAMBudget>>30); sc > swapScore {
-						swapBest, swapScore = c.id, sc
-					}
-				}
-			}
-		}
-		if swapBest != "" {
-			n2 := note
-			if n2 != "" {
-				n2 += "; "
-			}
-			return pickResult{node: swapBest, model: model, note: n2 + "za mało RAM – model korzysta ze swapu (wolniej)"}, ""
 		}
 	}
-	if want != "" && want != "auto" {
-		if !degradeOK {
-			return pickResult{}, "czekam na mocniejsze urządzenia dla „" + want + "”, potem mniejszy model"
+	sharding := c.st.Settings.AllowSharding
+	// model już jest (albo właśnie się wczytuje) w pamięci kilku urządzeń – zadanie idzie tam, z tym samym
+	// podziałem, zamiast wczytywać go od nowa
+	if reuse != nil && sharding {
+		extra := fmt.Sprintf("model podzielony na %d urządzenia (już w pamięci)", len(reuse.r.RPCUse)+1)
+		if reuse.r.LoadingModel == model {
+			extra = fmt.Sprintf("czeka na wczytanie modelu na %s (%d%%)", reuse.r.Name, reuse.r.LoadingPct)
 		}
-		return s.ladder(st, cands, want, purpose)
+		return pickResult{node: reuse.id, model: model, rpc: append([]string(nil), reuse.r.RPCUse...), note: withNote(note, extra)}, true
 	}
-	return pickResult{}, "brak urządzenia, na którym zmieści się „" + models[0] + "”"
+	if best != "" {
+		return pickResult{node: best, model: model, note: note}, true
+	}
+	if headForShard != nil && sharding {
+		if rpc := c.shardHelpers(cands, headForShard, headSize); rpc != nil {
+			return pickResult{node: headForShard.id, model: model, rpc: rpc,
+				note: withNote(note, fmt.Sprintf("model podzielony na %d urządzenia", len(rpc)+1))}, true
+		}
+	}
+	// za mało RAM nawet po podzieleniu – urządzenie, na którym model zmieści się razem ze swapem
+	// (model jest czytany z pliku – mmap – więc system dociąga jego części z dysku; wolniej)
+	swapBest, swapScore := "", -1.0
+	for _, cd := range cands {
+		for _, m := range cd.r.Models {
+			if m.Name == model && m.Source == "local" && cd.r.SwapBudget > 0 && modelFits(m.Size, cd.r.RAMBudget+cd.r.SwapBudget) {
+				if sc := nodeScore(cd.r, false, c.busy[cd.id]) + float64(cd.r.RAMBudget>>30); sc > swapScore {
+					swapBest, swapScore = cd.id, sc
+				}
+			}
+		}
+	}
+	if swapBest != "" {
+		return pickResult{node: swapBest, model: model, note: withNote(note, "za mało RAM – model korzysta ze swapu (wolniej)")}, true
+	}
+	return pickResult{}, false
+}
+
+// shardHelpers – rpc-servers that, together with the head device, give enough memory for the
+// model (largest first); nil when even all of them are not enough.
+func (c *pickCtx) shardHelpers(cands []candRef, head *candRef, size int64) []string {
+	need := uint64(float64(size)*shardRAMFactor) + shardRAMOverhead
+	have := head.r.RAMBudget
+	type helper struct {
+		addr string
+		mem  uint64
+		id   string
+	}
+	var helpers []helper
+	listed := map[string]bool{}
+	for _, cd := range cands {
+		if cd.id != head.id && cd.r.RPC != "" {
+			helpers = append(helpers, helper{cd.r.RPC, uint64(cd.r.RPCMemMB) << 20, cd.id})
+			listed[cd.id] = true
+		}
+	}
+	// także urządzenia zajęte innymi zadaniami mogą użyczyć RAM, jeśli rpc-server działa
+	for id, r := range c.reports {
+		if c.alive(id) && r.RPC != "" && id != head.id && !listed[id] && r.Accepting {
+			helpers = append(helpers, helper{r.RPC, uint64(r.RPCMemMB) << 20, id})
+		}
+	}
+	sort.Slice(helpers, func(a, b int) bool { return helpers[a].mem > helpers[b].mem })
+	var chosen []string
+	for _, h := range helpers {
+		if have >= need {
+			break
+		}
+		chosen = append(chosen, h.addr)
+		have += h.mem
+	}
+	if have >= need && len(chosen) > 0 {
+		return chosen
+	}
+	return nil
 }
 
 // ladder – „drabina”: modele zapasowe z ustawień, potem coraz mniejsze modele tego samego
 // przeznaczenia, które mieszczą się na dostępnych urządzeniach (na końcu model awaryjny).
-func (s *Scheduler) ladder(st *State, cands []candRef, primary, purpose string) (pickResult, string) {
+func (s *Scheduler) ladder(c *pickCtx, cands []candRef, primary, purpose string) (pickResult, string) {
+	st := c.st
 	type opt struct {
 		name string
 		size int64
@@ -504,12 +598,12 @@ func (s *Scheduler) ladder(st *State, cands []candRef, primary, purpose string) 
 		}
 	}
 	var rest []opt
-	for _, c := range cands {
-		for _, m := range c.r.Models {
+	for _, cd := range cands {
+		for _, m := range cd.r.Models {
 			if seen[m.Name] {
 				continue
 			}
-			ps := modelPurposes(m.Name, st.Settings.ModelPurposes)
+			ps := c.purposesOf(m.Name)
 			if hasPurpose(ps, "embedding") || !(hasPurpose(ps, purpose) || purpose == "chat" || purpose == "code") {
 				continue
 			}
@@ -522,22 +616,7 @@ func (s *Scheduler) ladder(st *State, cands []candRef, primary, purpose string) 
 		order = append(order, o.name)
 	}
 	for _, model := range order {
-		best, bs := "", -1.0
-		for _, c := range cands {
-			for _, m := range c.r.Models {
-				if m.Name != model {
-					continue
-				}
-				here := (m.Loaded || c.r.LoadingModel == model) && len(c.r.RPCUse) == 0
-				fits := m.Source != "local" || here || uint64(float64(m.Size)*1.15)+256<<20 <= c.r.RAMBudget
-				if fits {
-					if sc := nodeScore(c.r, here, busyCount(st, c.id)); sc > bs {
-						best, bs = c.id, sc
-					}
-				}
-			}
-		}
-		if best != "" {
+		if best := c.bestFit(cands, model); best != "" {
 			note := "mniejszy model: " + model + " zamiast " + primary
 			if model == st.Settings.EmergencyModel.Name {
 				note = "model awaryjny: " + model + " (mocniejsze urządzenia niedostępne)"
@@ -548,148 +627,214 @@ func (s *Scheduler) ladder(st *State, cands []candRef, primary, purpose string) 
 	return pickResult{}, "żadne dostępne urządzenie nie ma modelu, który się zmieści – czekam"
 }
 
+// bestFit – the best device on which the whole model fits (or already is in memory).
+func (c *pickCtx) bestFit(cands []candRef, model string) string {
+	best, bs := "", -1.0
+	for _, cd := range cands {
+		for _, m := range cd.r.Models {
+			if m.Name != model {
+				continue
+			}
+			here := (m.Loaded || cd.r.LoadingModel == model) && len(cd.r.RPCUse) == 0
+			if m.Source != "local" || here || modelFits(m.Size, cd.r.RAMBudget) {
+				if sc := nodeScore(cd.r, here, c.busy[cd.id]); sc > bs {
+					best, bs = cd.id, sc
+				}
+			}
+		}
+	}
+	return best
+}
+
+// Leases: a running job that reports no progress for this long is moved to another device.
+const (
+	chatLease      = 60 * time.Second
+	toolLease      = 150 * time.Second
+	maxJobAttempts = 6
+)
+
+// jobs – one scheduler round over active jobs (oldest first): requeues running jobs whose device
+// vanished or stopped reporting progress, and assigns queued/paused jobs to devices.
 func (s *Scheduler) jobs(st *State, reports map[string]*Report, alive func(string) bool, grace bool) []schedAction {
 	var out []schedAction
 	now := time.Now()
-	// kolejność: najstarsze pierwsze
-	var list []*Job
-	for _, j := range st.Jobs {
-		list = append(list, j)
-	}
-	sort.Slice(list, func(a, b int) bool { return list[a].Created.Before(list[b].Created) })
-	reserved := map[string]int{}
+	list := activeJobs(st)
+	r := &round{ctx: newPickCtx(st, reports, alive), orig: reports, reserved: map[string]int{}}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, j := range list {
-		id := j.ID
+		var a schedAction
 		switch j.Status {
 		case "running":
-			lp, ok := s.lastProgress[id]
-			if !ok {
-				s.lastProgress[id] = now
-				lp = now
-			}
-			lease := 60 * time.Second
-			if j.Kind == "tool" {
-				lease = 150 * time.Second
-			}
-			reason := ""
-			if !grace && !alive(j.Node) {
-				reason = "urządzenie " + st.nodeName(j.Node) + " rozłączone"
-			} else if now.Sub(lp) > lease {
-				reason = "brak postępu od " + st.nodeName(j.Node)
-			}
-			for _, r := range j.RPC {
-				_ = r // utrata węzła RAM wychodzi jako błąd silnika → ponowienie
-			}
-			if reason != "" {
-				rsn := reason
-				out = append(out, func(st *State) {
-					x := st.Jobs[id]
-					if x == nil || x.Status != "running" {
-						return
-					}
-					x.Attempts++
-					x.Updated = time.Now()
-					if x.Attempts > 6 {
-						x.Status, x.Error = "failed", "zbyt wiele prób: "+rsn
-						st.addEvent("error", "Zadanie „"+x.Title+"” przerwane: "+rsn)
-						return
-					}
-					x.Status, x.Node, x.RPC, x.Split = "queued", "", nil, nil
-					x.Note = "przeniesione: " + rsn
-					st.addEvent("warn", "Zadanie „"+x.Title+"” przenoszone ("+rsn+"), postęp zachowany")
-				})
-				delete(s.lastProgress, id)
-			}
+			a = s.checkLease(st, j, alive, grace, now)
 		case "queued", "paused":
 			if grace {
 				continue
 			}
-			// uwzględnij przydziały z tej samej rundy
-			wait := st.Settings.DegradeWaitSec
-			if j.WaitSec > 0 {
-				wait = j.WaitSec
-			}
-			since, blocked := s.blockedSince[id]
-			degradeOK := !j.Strict && blocked && now.Sub(since) >= time.Duration(wait)*time.Second
-			res, why := s.pick(st, j, reportsWithReserve(reports, reserved), alive, degradeOK)
-			if res.node == "" {
-				if !blocked {
-					s.blockedSince[id] = now
-				}
-				if j.Strict {
-					why += " (tylko pełny model – czekam do skutku)"
-				}
-				if j.Status != "paused" || s.pausedNoted[id] != why {
-					s.pausedNoted[id] = why
-					w := why
-					out = append(out, func(st *State) {
-						x := st.Jobs[id]
-						if x == nil || (x.Status != "queued" && x.Status != "paused") {
-							return
-						}
-						if x.Status != "paused" {
-							st.addEvent("warn", "Zadanie „"+x.Title+"” czeka: "+w)
-						}
-						x.Status, x.Note, x.Updated = "paused", "czeka: "+w, time.Now()
-					})
-				}
-				continue
-			}
-			delete(s.pausedNoted, id)
-			delete(s.blockedSince, id)
-			reserved[res.node]++
-			s.lastProgress[id] = now
-			r := res
-			out = append(out, func(st *State) {
-				x := st.Jobs[id]
-				if x == nil || (x.Status != "queued" && x.Status != "paused") {
-					return
-				}
-				x.Status, x.Node, x.RPC, x.Split = "running", r.node, r.rpc, r.split
-				if r.model != "" {
-					x.RunModel = r.model
-				}
-				if r.tool != "" {
-					x.Tool = r.tool
-				}
-				if x.Started.IsZero() {
-					x.Started = time.Now()
-				}
-				x.Updated = time.Now()
-				x.History = append(x.History, r.node)
-				x.Note = r.note
-				msg := "Zadanie „" + x.Title + "” → " + st.nodeName(r.node)
-				if r.note != "" {
-					msg += " (" + r.note + ")"
-				}
-				st.addEvent("info", msg)
-			})
+			a = s.assign(r, j, now)
+		}
+		if a != nil {
+			out = append(out, a)
 		}
 	}
 	return out
 }
 
-// reportsWithReserve – kopia raportów z doliczonymi przydziałami w bieżącej rundzie.
-func reportsWithReserve(reports map[string]*Report, reserved map[string]int) map[string]*Report {
-	if len(reserved) == 0 {
-		return reports
-	}
-	out := make(map[string]*Report, len(reports))
-	for k, v := range reports {
-		if n := reserved[k]; n > 0 {
-			c := *v
-			c.Slots = v.Slots - n
-			if c.Slots <= 0 {
-				c.Accepting = false
-			}
-			out[k] = &c
-		} else {
-			out[k] = v
+// activeJobs – running, queued and paused jobs, oldest first (finished jobs need no work).
+func activeJobs(st *State) []*Job {
+	var list []*Job
+	for _, j := range st.Jobs {
+		switch j.Status {
+		case "running", "queued", "paused":
+			list = append(list, j)
 		}
 	}
+	sort.Slice(list, func(a, b int) bool { return list[a].Created.Before(list[b].Created) })
+	return list
+}
+
+// round – state shared by the jobs assigned in one scheduler round.
+type round struct {
+	ctx        *pickCtx
+	orig       map[string]*Report
+	reserved   map[string]int // jobs assigned to each device in this round
+	viewCopied bool
+}
+
+// reserve – later jobs of this round see one free slot less on the device.
+func (r *round) reserve(node string) {
+	r.reserved[node]++
+	o := r.orig[node]
+	if o == nil {
+		return
+	}
+	if !r.viewCopied {
+		r.ctx.reports, r.viewCopied = cloneReportMap(r.orig), true
+	}
+	r.ctx.reports[node] = withReservedSlots(o, r.reserved[node])
+}
+
+// checkLease – requeue a running job whose device is gone or silent for longer than its lease.
+func (s *Scheduler) checkLease(st *State, j *Job, alive func(string) bool, grace bool, now time.Time) schedAction {
+	id := j.ID
+	lp, ok := s.lastProgress[id]
+	if !ok {
+		s.lastProgress[id] = now
+		lp = now
+	}
+	lease := chatLease
+	if j.Kind == "tool" {
+		lease = toolLease
+	}
+	reason := ""
+	if !grace && !alive(j.Node) {
+		reason = "urządzenie " + st.nodeName(j.Node) + " rozłączone"
+	} else if now.Sub(lp) > lease {
+		reason = "brak postępu od " + st.nodeName(j.Node)
+	}
+	// utrata węzła RAM (j.RPC) wychodzi jako błąd silnika → ponowienie
+	if reason == "" {
+		return nil
+	}
+	delete(s.lastProgress, id)
+	return func(st *State) {
+		x := st.Jobs[id]
+		if x == nil || x.Status != "running" {
+			return
+		}
+		x.Attempts++
+		x.Updated = time.Now()
+		if x.Attempts > maxJobAttempts {
+			x.Status, x.Error = "failed", "zbyt wiele prób: "+reason
+			st.addEvent("error", "Zadanie „"+x.Title+"” przerwane: "+reason)
+			return
+		}
+		x.Status, x.Node, x.RPC, x.Split = "queued", "", nil, nil
+		x.Note = "przeniesione: " + reason
+		st.addEvent("warn", "Zadanie „"+x.Title+"” przenoszone ("+reason+"), postęp zachowany")
+	}
+}
+
+// assign – pick a device for a waiting job; after DegradeWaitSec of waiting smaller models or
+// substitute tools are allowed (unless the job is strict).
+func (s *Scheduler) assign(r *round, j *Job, now time.Time) schedAction {
+	id := j.ID
+	wait := r.ctx.st.Settings.DegradeWaitSec
+	if j.WaitSec > 0 {
+		wait = j.WaitSec
+	}
+	since, blocked := s.blockedSince[id]
+	degradeOK := !j.Strict && blocked && now.Sub(since) >= time.Duration(wait)*time.Second
+	res, why := s.pickWith(r.ctx, j, degradeOK)
+	if res.node == "" {
+		if !blocked {
+			s.blockedSince[id] = now
+		}
+		if j.Strict {
+			why += " (tylko pełny model – czekam do skutku)"
+		}
+		if j.Status == "paused" && s.pausedNoted[id] == why {
+			return nil // already paused for the same reason
+		}
+		s.pausedNoted[id] = why
+		return func(st *State) {
+			x := st.Jobs[id]
+			if x == nil || (x.Status != "queued" && x.Status != "paused") {
+				return
+			}
+			if x.Status != "paused" {
+				st.addEvent("warn", "Zadanie „"+x.Title+"” czeka: "+why)
+			}
+			x.Status, x.Note, x.Updated = "paused", "czeka: "+why, time.Now()
+		}
+	}
+	delete(s.pausedNoted, id)
+	delete(s.blockedSince, id)
+	r.reserve(res.node)
+	s.lastProgress[id] = now
+	return func(st *State) {
+		x := st.Jobs[id]
+		if x == nil || (x.Status != "queued" && x.Status != "paused") {
+			return
+		}
+		x.Status, x.Node, x.RPC, x.Split = "running", res.node, res.rpc, res.split
+		if res.model != "" {
+			x.RunModel = res.model
+		}
+		if res.tool != "" {
+			x.Tool = res.tool
+		}
+		if x.Started.IsZero() {
+			x.Started = time.Now()
+		}
+		x.Updated = time.Now()
+		x.History = append(x.History, res.node)
+		x.Note = res.note
+		msg := "Zadanie „" + x.Title + "” → " + st.nodeName(res.node)
+		if res.note != "" {
+			msg += " (" + res.note + ")"
+		}
+		st.addEvent("info", msg)
+	}
+}
+
+// cloneReportMap – a shallow copy of the reports map (reports themselves are shared).
+func cloneReportMap(reports map[string]*Report) map[string]*Report {
+	out := make(map[string]*Report, len(reports))
+	for k, v := range reports {
+		out[k] = v
+	}
 	return out
+}
+
+// withReservedSlots – a copy of the report with n slots taken by this round's assignments.
+func withReservedSlots(r *Report, n int) *Report {
+	c := *r
+	c.Slots = r.Slots - n
+	if c.Slots <= 0 {
+		c.Accepting = false
+	}
+	return &c
 }
 
 // voters – dobiera do MaxVoters najstabilniejszych urządzeń (liczba nieparzysta).
@@ -1078,11 +1223,65 @@ type ClusterPlan struct {
 	EstTokS   float64   `json:"estTokS"`
 }
 
+// Model-cluster planning constants.
+const (
+	clusterSizeFactor   = 1.1       // model file → memory needed across devices
+	clusterPerDevice    = 128 << 20 // extra memory per participating device
+	clusterHeadReserve  = 768 << 20 // context cache and buffers kept free on the main device
+	clusterMinShare     = 64 << 20  // devices with a smaller part do not take part
+	clusterDefaultSpeed = 2.0       // GB/s when the device has no memory benchmark
+	clusterSpeedUse     = 0.6       // part of the memory bandwidth used in practice
+	clusterHopDelay     = 0.004     // seconds of Wi‑Fi delay per device and token
+)
+
 // planCluster – podział modelu wg wolnej pamięci i szybkości (szybsze urządzenia dostają więcej).
 func planCluster(st *State, reports map[string]*Report, alive func(string) bool, model, head string, workers []string) ClusterPlan {
 	p := ClusterPlan{Model: model}
-	// urządzenie główne: musi mieć plik modelu
-	var size int64
+	size, headID := clusterHead(st, reports, alive, model, head)
+	if headID == "" {
+		p.Reason = "żadne dostępne urządzenie nie ma pliku modelu " + model
+		return p
+	}
+	p.Head, p.ModelSize = headID, size
+	devs := clusterDevices(st, reports, alive, headID, workers)
+	if len(devs) == 0 {
+		p.Reason = "brak urządzeń udostępniających pamięć (rpc-server) – włącz „Udostępniaj RAM” albo dołącz pomocników kodem QR"
+		return p
+	}
+	need := uint64(float64(size)*clusterSizeFactor) + uint64(len(devs))*clusterPerDevice
+	p.Need = need
+	for _, d := range devs {
+		p.Total += d.Mem
+	}
+	if p.Total < need {
+		p.Devices = devs
+		p.Reason = fmt.Sprintf("za mało pamięci: model potrzebuje ok. %s, urządzenia mają %s – dołącz więcej urządzeń albo wybierz mniejszy model", humanBytes(need), humanBytes(p.Total))
+		return p
+	}
+	devs = assignClusterBytes(devs, need)
+	var weightSum float64
+	for _, d := range devs {
+		weightSum += float64(d.Bytes)
+	}
+	// wolniejsze urządzenie spowalnia całość: czas ≈ suma(bajty/prędkość)
+	tPerTok := 0.0
+	for i := range devs {
+		devs[i].Share = float64(devs[i].Bytes) / weightSum
+		p.Split = append(p.Split, devs[i].Share)
+		p.Endpoints = append(p.Endpoints, devs[i].Endpoint)
+		tPerTok += float64(devs[i].Bytes) / (devs[i].Speed * clusterSpeedUse * 1e9)
+	}
+	if tPerTok > 0 {
+		p.EstTokS = 1 / (tPerTok + clusterHopDelay*float64(len(devs))) // + opóźnienia Wi‑Fi
+	}
+	p.Devices = devs
+	p.OK = true
+	return p
+}
+
+// clusterHead – the main device: the chosen one if it has the model file, otherwise the device
+// with the file and the most RAM.
+func clusterHead(st *State, reports map[string]*Report, alive func(string) bool, model, head string) (int64, string) {
 	hasModel := func(id string) (int64, bool) {
 		r := reports[id]
 		if r == nil || !alive(id) {
@@ -1097,23 +1296,23 @@ func planCluster(st *State, reports map[string]*Report, alive func(string) bool,
 	}
 	if head != "" {
 		if sz, ok := hasModel(head); ok {
-			size, p.Head = sz, head
+			return sz, head
 		}
 	}
-	if p.Head == "" {
-		var best uint64
-		for id := range st.Nodes {
-			if sz, ok := hasModel(id); ok && reports[id].RAMBudget >= best {
-				size, p.Head, best = sz, id, reports[id].RAMBudget
-			}
+	var size int64
+	headID := ""
+	var best uint64
+	for id := range st.Nodes {
+		if sz, ok := hasModel(id); ok && reports[id].RAMBudget >= best {
+			size, headID, best = sz, id, reports[id].RAMBudget
 		}
 	}
-	if p.Head == "" {
-		p.Reason = "żadne dostępne urządzenie nie ma pliku modelu " + model
-		return p
-	}
-	p.ModelSize = size
-	// uczestnicy: urządzenie główne + pomocnicy z działającym rpc-server
+	return size, headID
+}
+
+// clusterDevices – the main device and helpers with a running rpc-server, main device first,
+// then the fastest.
+func clusterDevices(st *State, reports map[string]*Report, alive func(string) bool, head string, workers []string) []PlanDev {
 	allow := map[string]bool{}
 	for _, w := range workers {
 		allow[w] = true
@@ -1124,25 +1323,21 @@ func planCluster(st *State, reports map[string]*Report, alive func(string) bool,
 		if r == nil || !alive(id) || r.RPC == "" || !r.Accepting {
 			continue
 		}
-		if id != p.Head && len(workers) > 0 && !allow[id] {
+		if id != head && len(workers) > 0 && !allow[id] {
 			continue
 		}
 		mem := r.RAMBudget
 		if r.Metrics.RAMAvail > 0 && r.Metrics.RAMAvail < mem {
 			mem = r.Metrics.RAMAvail
 		}
-		if id == p.Head && mem > 768<<20 {
-			mem -= 768 << 20 // miejsce na pamięć podręczną kontekstu i bufory na urządzeniu głównym
+		if id == head && mem > clusterHeadReserve {
+			mem -= clusterHeadReserve
 		}
-		speed := 2.0
+		speed := clusterDefaultSpeed
 		if r.Bench != nil && r.Bench.MemGBs > 0 {
 			speed = r.Bench.MemGBs
 		}
-		devs = append(devs, PlanDev{Node: id, Name: n.Name, Endpoint: r.RPC, Mem: mem, Speed: speed, Head: id == p.Head})
-	}
-	if len(devs) == 0 {
-		p.Reason = "brak urządzeń udostępniających pamięć (rpc-server) – włącz „Udostępniaj RAM” albo dołącz pomocników kodem QR"
-		return p
+		devs = append(devs, PlanDev{Node: id, Name: n.Name, Endpoint: r.RPC, Mem: mem, Speed: speed, Head: id == head})
 	}
 	sort.Slice(devs, func(a, b int) bool {
 		if devs[a].Head != devs[b].Head {
@@ -1150,21 +1345,14 @@ func planCluster(st *State, reports map[string]*Report, alive func(string) bool,
 		}
 		return devs[a].Speed > devs[b].Speed
 	})
-	need := uint64(float64(size)*1.1) + uint64(len(devs))*(128<<20)
-	p.Need = need
-	var total uint64
-	for _, d := range devs {
-		total += d.Mem
-	}
-	p.Total = total
-	if total < need {
-		p.Devices = devs
-		p.Reason = fmt.Sprintf("za mało pamięci: model potrzebuje ok. %s, urządzenia mają %s – dołącz więcej urządzeń albo wybierz mniejszy model", humanBytes(need), humanBytes(total))
-		return p
-	}
-	// Liczenie idzie warstwa po warstwie przez kolejne urządzenia, więc czas tokenu to SUMA
-	// czasów części. Najszybciej: najpierw zapełnić najszybsze urządzenia, wolniejsze dokładać
-	// tylko wtedy, gdy brakuje pamięci (mniej urządzeń = też mniej przeskoków przez Wi‑Fi).
+	return devs
+}
+
+// assignClusterBytes – Liczenie idzie warstwa po warstwie przez kolejne urządzenia, więc czas
+// tokenu to SUMA czasów części. Najszybciej: najpierw zapełnić najszybsze urządzenia, wolniejsze
+// dokładać tylko wtedy, gdy brakuje pamięci (mniej urządzeń = też mniej przeskoków przez Wi‑Fi).
+// Urządzenia bez przydziału nie biorą udziału.
+func assignClusterBytes(devs []PlanDev, need uint64) []PlanDev {
 	order := make([]int, len(devs))
 	for i := range order {
 		order[i] = i
@@ -1182,32 +1370,13 @@ func planCluster(st *State, reports map[string]*Report, alive func(string) bool,
 		devs[i].Bytes = take
 		rest -= take
 	}
-	// urządzenia bez przydziału nie biorą udziału
 	var used []PlanDev
 	for _, d := range devs {
-		if d.Bytes > 64<<20 {
+		if d.Bytes > clusterMinShare {
 			used = append(used, d)
 		}
 	}
-	devs = used
-	var weightSum float64
-	for _, d := range devs {
-		weightSum += float64(d.Bytes)
-	}
-	// wolniejsze urządzenie spowalnia całość: czas ≈ suma(bajty/prędkość)
-	tPerTok := 0.0
-	for i := range devs {
-		devs[i].Share = float64(devs[i].Bytes) / weightSum
-		p.Split = append(p.Split, devs[i].Share)
-		p.Endpoints = append(p.Endpoints, devs[i].Endpoint)
-		tPerTok += float64(devs[i].Bytes) / (devs[i].Speed * 0.6 * 1e9)
-	}
-	if tPerTok > 0 {
-		p.EstTokS = 1 / (tPerTok + 0.004*float64(len(devs))) // + opóźnienia Wi‑Fi
-	}
-	p.Devices = devs
-	p.OK = true
-	return p
+	return used
 }
 
 type candRef struct {
