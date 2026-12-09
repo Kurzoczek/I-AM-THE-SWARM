@@ -595,40 +595,24 @@ func (a *Agent) progress(ctx context.Context, p progressReq) bool {
 	return true
 }
 
+// Chat job timing.
+const (
+	loadReportEvery = 10 * time.Second       // progress while a model loads (keeps the lease alive)
+	chatReportEvery = 800 * time.Millisecond // partial answer sent to the coordinator
+)
+
+// runChat – loads the model (reporting load progress), streams the answer from the engine and
+// sends partial text and "thinking" to the coordinator until done.
 func (a *Agent) runChat(ctx context.Context, j *Job) {
 	a.mu.Lock()
 	threads := a.threads
 	a.mu.Unlock()
 	statusMsg := func(s string) { a.progress(ctx, progressReq{Job: j.ID, Partial: j.Partial, Log: s}) }
-	// Wczytywanie dużego modelu (np. z pamięci USB albo z wysyłaniem części przez Wi‑Fi) trwa minutami –
-	// co 10 s zgłaszamy postęp, żeby rój nie uznał zadania za zawieszone i nie zaczynał wczytywania od nowa.
-	loadDone := make(chan struct{})
-	var loadSeen atomic.Value // nazwa modelu, jeśli wczytywanie było widoczne
-	go func() {
-		t := time.NewTicker(10 * time.Second)
-		defer t.Stop()
-		for {
-			select {
-			case <-loadDone:
-				return
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				if m, frac, took := a.be.Loading(); m != "" {
-					note := fmt.Sprintf("wczytuję model %s do pamięci – %s", m, took.Round(time.Second))
-					if frac > 0 {
-						note = fmt.Sprintf("wczytuję model %s do pamięci – %d%% (%s)", m, int(frac*100), took.Round(time.Second))
-					}
-					loadSeen.Store(m)
-					a.progress(ctx, progressReq{Job: j.ID, Partial: j.Partial, Note: note, Log: note, Progress: math.Max(1, frac*100)})
-				}
-			}
-		}
-	}()
+	stopLoad, loadedModel := a.reportModelLoading(ctx, j)
 	loadStart := time.Now()
 	base, key, err := a.be.EnsureFull(ctx, j.RunModel, j.RPC, j.Split, threads, false, statusMsg)
-	close(loadDone)
-	if m, _ := loadSeen.Load().(string); m != "" && err == nil {
+	stopLoad()
+	if m := loadedModel(); m != "" && err == nil {
 		note := fmt.Sprintf("wczytano model %s w %s", m, time.Since(loadStart).Round(time.Second))
 		a.progress(ctx, progressReq{Job: j.ID, Partial: j.Partial, Note: note, Log: note, Progress: 100})
 	}
@@ -636,151 +620,181 @@ func (a *Agent) runChat(ctx context.Context, j *Job) {
 		if ctx.Err() != nil {
 			return
 		}
-		var rejected requestError // np. silnik nie zna architektury modelu – ponawianie nic nie da
-		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: !errors.As(err, &rejected)})
+		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: retryable(err)})
 		return
 	}
-	var body map[string]any
-	if err := json.Unmarshal(j.Request, &body); err != nil {
+	body, err := chatRequestBody(j, base)
+	if err != nil {
 		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: "złe zapytanie: " + err.Error()})
 		return
 	}
-	body["model"] = j.RunModel
-	if !strings.Contains(base, "127.0.0.1") {
-		// zewnętrzny serwer – nazwa modelu bez zmian
-	}
-	text := j.Partial
-	if text != "" {
-		// wznowienie: dopisujemy dotychczasową odpowiedź jako początek wypowiedzi asystenta
-		msgs, _ := body["messages"].([]any)
-		msgs = append(msgs, map[string]any{"role": "assistant", "content": text})
-		body["messages"] = msgs
-	}
-	var mu sync.Mutex
-	think := j.Thinking
-	lastSent := time.Now()
+	ans := newChatAnswer(j.Partial, j.Thinking)
 	stop := make(chan struct{})
-	go func() { // okresowe raporty postępu
-		t := time.NewTicker(800 * time.Millisecond)
-		defer t.Stop()
-		for {
-			select {
-			case <-stop:
-				return
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				mu.Lock()
-				cur, curThink := text, think
-				mu.Unlock()
-				if !a.progress(ctx, progressReq{Job: j.ID, Partial: cur, Thinking: curThink}) {
-					a.finishJob(j.ID)
-					return
-				}
-				lastSent = time.Now()
-			}
-		}
-	}()
+	go a.reportAnswer(ctx, j.ID, ans, stop)
 	var usage chatUsage
-	if strings.Contains(base, "127.0.0.1") {
-		body["stream_options"] = map[string]any{"include_usage": true}
-	}
-	finish, err := streamChat(ctx, base, key, body, func(s string) {
-		mu.Lock()
-		text += s
-		mu.Unlock()
-	}, func(s string) {
-		mu.Lock()
-		think += s
-		mu.Unlock()
-	}, &usage)
+	finish, err := streamChat(ctx, base, key, body, ans.addText, ans.addThink, &usage)
 	close(stop)
-	_ = lastSent
 	if ctx.Err() != nil {
 		return
 	}
-	mu.Lock()
-	final, finalThink := text, think
-	mu.Unlock()
+	final, finalThink := ans.snapshot()
 	if err != nil {
 		a.progress(ctx, progressReq{Job: j.ID, Partial: final, Thinking: finalThink})
-		var rejected requestError
-		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: !errors.As(err, &rejected)})
+		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: retryable(err)})
 		return
 	}
 	a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Result: final, Thinking: finalThink, Finish: finish, Files: a.saveRoutineFile(j, final),
 		Ctx: a.be.Ctx(), Tokens: usage.Prompt + usage.Completion})
 }
 
-var rePercent = regexp.MustCompile(`(\d{1,3}(?:[.,]\d+)?)\s*%`)
+// retryable – errors the engine rejected (e.g. unknown model architecture) are not retried.
+func retryable(err error) bool {
+	var rejected requestError
+	return !errors.As(err, &rejected)
+}
 
-func (a *Agent) runTool(ctx context.Context, j *Job) {
-	cfg := a.cfg.Snapshot()
-	var tool *Tool
-	for i := range cfg.Tools {
-		if cfg.Tools[i].Name == j.Tool {
-			tool = &cfg.Tools[i]
+// reportModelLoading – Wczytywanie dużego modelu (np. z pamięci USB albo z wysyłaniem części przez
+// Wi‑Fi) trwa minutami – co 10 s zgłaszamy postęp, żeby rój nie uznał zadania za zawieszone i nie
+// zaczynał wczytywania od nowa. Returns stop() and the name of the model whose loading was seen.
+func (a *Agent) reportModelLoading(ctx context.Context, j *Job) (stop func(), seen func() string) {
+	done := make(chan struct{})
+	var loadSeen atomic.Value
+	go func() {
+		t := time.NewTicker(loadReportEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				m, frac, took := a.be.Loading()
+				if m == "" {
+					continue
+				}
+				note := fmt.Sprintf("wczytuję model %s do pamięci – %s", m, took.Round(time.Second))
+				if frac > 0 {
+					note = fmt.Sprintf("wczytuję model %s do pamięci – %d%% (%s)", m, int(frac*100), took.Round(time.Second))
+				}
+				loadSeen.Store(m)
+				a.progress(ctx, progressReq{Job: j.ID, Partial: j.Partial, Note: note, Log: note, Progress: math.Max(1, frac*100)})
+			}
+		}
+	}()
+	return func() { close(done) }, func() string { m, _ := loadSeen.Load().(string); return m }
+}
+
+// chatRequestBody – the OpenAI request for the engine: the model actually used, the answer so far
+// as the start of the assistant's reply (resume) and token usage from the built-in engine.
+func chatRequestBody(j *Job, base string) (map[string]any, error) {
+	var body map[string]any
+	if err := json.Unmarshal(j.Request, &body); err != nil {
+		return nil, err
+	}
+	body["model"] = j.RunModel
+	if j.Partial != "" {
+		msgs, _ := body["messages"].([]any)
+		msgs = append(msgs, map[string]any{"role": "assistant", "content": j.Partial})
+		body["messages"] = msgs
+	}
+	if strings.Contains(base, "127.0.0.1") {
+		body["stream_options"] = map[string]any{"include_usage": true}
+	}
+	return body, nil
+}
+
+// chatAnswer – answer text and "thinking" growing as the engine streams. strings.Builder keeps
+// appending linear (string += was quadratic for long answers).
+type chatAnswer struct {
+	mu    sync.Mutex
+	text  strings.Builder
+	think strings.Builder
+}
+
+func newChatAnswer(text, think string) *chatAnswer {
+	c := &chatAnswer{}
+	c.text.WriteString(text)
+	c.think.WriteString(think)
+	return c
+}
+
+func (c *chatAnswer) addText(s string) {
+	c.mu.Lock()
+	c.text.WriteString(s)
+	c.mu.Unlock()
+}
+
+func (c *chatAnswer) addThink(s string) {
+	c.mu.Lock()
+	c.think.WriteString(s)
+	c.mu.Unlock()
+}
+
+func (c *chatAnswer) snapshot() (string, string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.text.String(), c.think.String()
+}
+
+// reportAnswer – sends the partial answer periodically; stops the job when the coordinator says
+// it is no longer ours.
+func (a *Agent) reportAnswer(ctx context.Context, jobID string, ans *chatAnswer, stop <-chan struct{}) {
+	t := time.NewTicker(chatReportEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			cur, curThink := ans.snapshot()
+			if !a.progress(ctx, progressReq{Job: jobID, Partial: cur, Thinking: curThink}) {
+				a.finishJob(jobID)
+				return
+			}
 		}
 	}
+}
+
+var rePercent = regexp.MustCompile(`(\d{1,3}(?:[.,]\d+)?)\s*%`)
+
+// Tool run limits.
+const (
+	toolDefaultTimeout = 6 * time.Hour   // when the tool sets no timeout
+	toolLogLines       = 60              // last output lines kept
+	toolLogChars       = 6000            // log characters sent with progress
+	toolProgressEvery  = 2 * time.Second // progress report interval
+)
+
+// runTool – runs a tool job: prepares parameters (fetching models/files), starts the program,
+// reports its output and progress, and sends the result files.
+func (a *Agent) runTool(ctx context.Context, j *Job) {
+	cfg := a.cfg.Snapshot()
+	tool := findTool(cfg.Tools, j.Tool)
 	if tool == nil {
 		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: "brak narzędzia " + j.Tool + " na tym urządzeniu", Retry: true})
 		return
 	}
-	stamp := j.Created.Local().Format("2006-01-02_15-04")
-	outDir := filepath.Join(cfg.Dirs.Outputs, safeName(tool.Title), stamp+"_"+j.ID[:6])
-	resume := false
-	if _, err := os.Stat(outDir); err == nil {
-		resume = true
-	}
+	outDir := filepath.Join(cfg.Dirs.Outputs, safeName(tool.Title), j.Created.Local().Format("2006-01-02_15-04")+"_"+j.ID[:6])
+	_, statErr := os.Stat(outDir)
+	resume := statErr == nil // the folder exists: an interrupted run continues there
 	os.MkdirAll(outDir, 0o755)
 	a.mu.Lock()
-	threads := a.threads
-	ram := a.ramBudget
+	threads, ram := a.threads, a.ramBudget
 	a.mu.Unlock()
-
 	pool := a.poolEndpoints()
 	vals := map[string]string{"out": outDir, "threads": fmt.Sprint(threads), "job": j.ID, "rpc": strings.Join(pool, ","),
 		"models": cfg.Dirs.Models, "tools": toolsRoot(cfg)}
-	for k, v := range j.Params { // także parametry spoza definicji (np. z API)
-		if _, ok := vals[k]; !ok {
-			vals[k] = v
-		}
+	if err := a.resolveToolParams(ctx, j, tool, vals); err != nil {
+		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: true})
+		return
 	}
-	for _, p := range tool.Params {
-		v, ok := j.Params[p.Name]
-		if !ok {
-			v = p.Default
-		}
-		if p.Type == "model" && v != "" {
-			path, err := a.ensureModelArg(ctx, v, func(msg string) { a.progress(ctx, progressReq{Job: j.ID, Log: msg}) })
-			if err != nil {
-				a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: "model: " + err.Error(), Retry: true})
-				return
-			}
-			v = path
-		}
-		if p.Type == "file" && v != "" {
-			path, err := a.ensureLocalFile(ctx, v)
-			if err != nil {
-				a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: "nie udało się pobrać pliku wejściowego: " + err.Error(), Retry: true})
-				return
-			}
-			v = path
-		}
-		vals[p.Name] = v
-	}
-	subst := func(s string) string {
-		for pass := 0; pass < 2; pass++ { // drugi przebieg: {models} itp. wewnątrz wartości parametrów
-			for k, v := range vals {
-				s = strings.ReplaceAll(s, "{"+k+"}", v)
-			}
-		}
-		return s
-	}
-	args := toolArgs(tool.Args, vals, subst)
+	subst := placeholderReplacer(vals)
 	timeout := time.Duration(maxInt(1, tool.TimeoutMin)) * time.Minute
 	if tool.TimeoutMin == 0 {
-		timeout = 6 * time.Hour
+		timeout = toolDefaultTimeout
 	}
 	tctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -790,7 +804,7 @@ func (a *Agent) runTool(ctx context.Context, j *Job) {
 			Error: "na urządzeniu " + cfg.Name + " brakuje programu „" + tool.Command + "” – zainstaluj " + missingName(*tool) + " (Narzędzia → Programy)"})
 		return
 	}
-	cmd := exec.CommandContext(tctx, subst(bin), args...)
+	cmd := exec.CommandContext(tctx, subst(bin), toolArgs(tool.Args, vals, subst)...)
 	if tool.WorkDir != "" {
 		cmd.Dir = subst(tool.WorkDir)
 	}
@@ -803,63 +817,20 @@ func (a *Agent) runTool(ctx context.Context, j *Job) {
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw
 	hideWindow(cmd)
-	var logLines []string
-	var prog float64
-	var mu sync.Mutex
 	if err := cmd.Start(); err != nil {
 		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: "nie można uruchomić: " + err.Error()})
 		return
 	}
-	go func() {
-		sc := bufio.NewScanner(pr)
-		sc.Buffer(make([]byte, 64*1024), 1<<20)
-		sc.Split(scanLinesCR)
-		for sc.Scan() {
-			l := sc.Text()
-			mu.Lock()
-			if strings.TrimSpace(l) != "" {
-				logLines = append(logLines, l)
-				if len(logLines) > 60 {
-					logLines = logLines[len(logLines)-60:]
-				}
-			}
-			if m := rePercent.FindAllStringSubmatch(l, -1); m != nil {
-				var f float64
-				fmt.Sscanf(strings.ReplaceAll(m[len(m)-1][1], ",", "."), "%f", &f)
-				if f >= 0 && f <= 100 {
-					prog = f
-				}
-			}
-			mu.Unlock()
-		}
-	}()
+	out := &toolOutput{}
+	go out.read(pr)
 	waitErr := make(chan error, 1)
 	go func() { waitErr <- cmd.Wait(); pw.Close() }()
 	note := ""
 	if resume {
 		note = "wznowiono w tym samym folderze"
 	}
-	t := time.NewTicker(2 * time.Second)
-	defer t.Stop()
-	var err error
-loop:
-	for {
-		select {
-		case err = <-waitErr:
-			break loop
-		case <-t.C:
-			mu.Lock()
-			lg := strings.Join(logLines, "\n")
-			p := prog
-			mu.Unlock()
-			if !a.progress(ctx, progressReq{Job: j.ID, Log: tail(lg, 6000), Progress: p, Note: note}) {
-				cancel()
-			}
-		}
-	}
-	mu.Lock()
-	lg := tail(strings.Join(logLines, "\n"), 6000)
-	mu.Unlock()
+	err := a.watchTool(ctx, j.ID, out, waitErr, note, cancel)
+	lg := out.log()
 	if ctx.Err() != nil {
 		return
 	}
@@ -871,16 +842,149 @@ loop:
 		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: "program zakończył się błędem: " + err.Error(), Log: lg, Retry: retry})
 		return
 	}
-	glob := tool.OutputGlob
+	files := toolOutputFiles(outDir, tool.OutputGlob)
+	a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Result: fmt.Sprintf("Gotowe: %d plik(ów) w %s", len(files), outDir), Finish: "stop", Log: lg, Files: files})
+}
+
+// findTool – the tool with this name (the last definition wins, as before).
+func findTool(tools []Tool, name string) *Tool {
+	var tool *Tool
+	for i := range tools {
+		if tools[i].Name == name {
+			tool = &tools[i]
+		}
+	}
+	return tool
+}
+
+// resolveToolParams – parameter values: from the job, else the default; "model" parameters are
+// fetched to this device and "file" parameters downloaded. Job parameters outside the definition
+// (e.g. from the API) are kept unless they would override a built-in value.
+func (a *Agent) resolveToolParams(ctx context.Context, j *Job, tool *Tool, vals map[string]string) error {
+	for k, v := range j.Params {
+		if _, ok := vals[k]; !ok {
+			vals[k] = v
+		}
+	}
+	for _, p := range tool.Params {
+		v, ok := j.Params[p.Name]
+		if !ok {
+			v = p.Default
+		}
+		if p.Type == "model" && v != "" {
+			path, err := a.ensureModelArg(ctx, v, func(msg string) { a.progress(ctx, progressReq{Job: j.ID, Log: msg}) })
+			if err != nil {
+				return fmt.Errorf("model: %w", err)
+			}
+			v = path
+		}
+		if p.Type == "file" && v != "" {
+			path, err := a.ensureLocalFile(ctx, v)
+			if err != nil {
+				return fmt.Errorf("nie udało się pobrać pliku wejściowego: %w", err)
+			}
+			v = path
+		}
+		vals[p.Name] = v
+	}
+	return nil
+}
+
+// placeholderReplacer – replaces {name} with values; the second pass handles placeholders inside
+// values (e.g. {models} in a parameter).
+func placeholderReplacer(vals map[string]string) func(string) string {
+	return func(s string) string {
+		for pass := 0; pass < 2; pass++ {
+			for k, v := range vals {
+				s = strings.ReplaceAll(s, "{"+k+"}", v)
+			}
+		}
+		return s
+	}
+}
+
+// watchTool – reports log and progress until the program ends; stops it when the coordinator no
+// longer wants the job.
+func (a *Agent) watchTool(ctx context.Context, jobID string, out *toolOutput, waitErr <-chan error, note string, cancel func()) error {
+	t := time.NewTicker(toolProgressEvery)
+	defer t.Stop()
+	for {
+		select {
+		case err := <-waitErr:
+			return err
+		case <-t.C:
+			lg, p := out.snapshot()
+			if !a.progress(ctx, progressReq{Job: jobID, Log: tail(lg, toolLogChars), Progress: p, Note: note}) {
+				cancel()
+			}
+		}
+	}
+}
+
+// toolOutput – the last lines of a program's output and the last percentage seen in it.
+type toolOutput struct {
+	mu    sync.Mutex
+	lines []string
+	prog  float64
+}
+
+func (o *toolOutput) read(r io.Reader) {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 64*1024), 1<<20)
+	sc.Split(scanLinesCR)
+	for sc.Scan() {
+		o.add(sc.Text())
+	}
+}
+
+func (o *toolOutput) add(l string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if strings.TrimSpace(l) != "" {
+		o.lines = append(o.lines, l)
+		if len(o.lines) > toolLogLines {
+			o.lines = o.lines[len(o.lines)-toolLogLines:]
+		}
+	}
+	if p, ok := lastPercent(l); ok {
+		o.prog = p
+	}
+}
+
+func (o *toolOutput) snapshot() (string, float64) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return strings.Join(o.lines, "\n"), o.prog
+}
+
+func (o *toolOutput) log() string {
+	lg, _ := o.snapshot()
+	return tail(lg, toolLogChars)
+}
+
+// lastPercent – the last percentage (0–100, comma or dot) in an output line.
+func lastPercent(l string) (float64, bool) {
+	m := rePercent.FindAllStringSubmatch(l, -1)
+	if m == nil {
+		return 0, false
+	}
+	var f float64
+	fmt.Sscanf(strings.ReplaceAll(m[len(m)-1][1], ",", "."), "%f", &f)
+	return f, f >= 0 && f <= 100
+}
+
+// toolOutputFiles – result files in outDir matching the tool's patterns ("*.wav;*.mp3", default all).
+func toolOutputFiles(outDir, glob string) []doneFile {
 	if glob == "" {
 		glob = "*"
 	}
+	patterns := strings.Split(glob, ";")
 	var files []doneFile
 	filepath.Walk(outDir, func(p string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() {
 			return nil
 		}
-		for _, g := range strings.Split(glob, ";") {
+		for _, g := range patterns {
 			if ok, _ := filepath.Match(strings.TrimSpace(g), info.Name()); ok {
 				files = append(files, doneFile{Name: info.Name(), Path: p, Size: info.Size()})
 				break
@@ -888,7 +992,7 @@ loop:
 		}
 		return nil
 	})
-	a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Result: fmt.Sprintf("Gotowe: %d plik(ów) w %s", len(files), outDir), Finish: "stop", Log: lg, Files: files})
+	return files
 }
 
 func tail(s string, n int) string {

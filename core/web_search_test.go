@@ -32,3 +32,20 @@ func TestSensitiveSearchQueryRedaction(t *testing.T) {
 		t.Fatalf("search query was not redacted: %q, %v", filtered, found)
 	}
 }
+
+func TestParseDuckDuckGo(t *testing.T) {
+	page := `<a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa&amp;rut=x">Ex <b>A</b></a>
+<a class="result__snippet" href="x">Snippet <b>one</b></a>
+<a rel="nofollow" class="result__a" href="https://b.org/">B</a>
+<div class="result__snippet">Second &amp; more</div>`
+	got := parseDuckDuckGo(page)
+	if len(got) != 2 {
+		t.Fatalf("got %d results", len(got))
+	}
+	if got[0].URL != "https://example.com/a" || got[0].Title != "Ex A" || got[0].Snippet != "Snippet one" || got[0].Source != "duckduckgo" {
+		t.Fatalf("first: %+v", got[0])
+	}
+	if got[1].URL != "https://b.org/" || got[1].Snippet != stripHTML("Second &amp; more") {
+		t.Fatalf("second: %+v", got[1])
+	}
+}

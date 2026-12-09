@@ -284,164 +284,232 @@ func parseGitHubRepo(u string) (string, string, bool) {
 
 // ---------- narzędzia sieciowe ----------
 
-func (a *App) handleTools(w http.ResponseWriter, r *http.Request, sub string) {
-	var q map[string]any
-	readJSON(r, &q)
-	str := func(k string) string { v, _ := q[k].(string); return strings.TrimSpace(v) }
-	num := func(k string, d int) int {
-		if v, ok := q[k].(float64); ok {
-			return int(v)
-		}
-		return d
+// netToolReq – JSON parameters of a network tool request.
+type netToolReq map[string]any
+
+func (q netToolReq) str(k string) string { v, _ := q[k].(string); return strings.TrimSpace(v) }
+
+func (q netToolReq) num(k string, def int) int {
+	if v, ok := q[k].(float64); ok {
+		return int(v)
 	}
-	switch sub {
-	case "tools/wol":
-		mac, err := net.ParseMAC(str("mac"))
-		if err != nil {
-			httpErr(w, 400, "zły adres MAC")
-			return
-		}
-		pkt := bytes.Repeat([]byte{0xFF}, 6)
-		for i := 0; i < 16; i++ {
-			pkt = append(pkt, mac...)
-		}
-		sent := 0
-		for _, b := range append(broadcastAddrs(), firstNonEmpty(str("broadcast"), "255.255.255.255")) {
-			if c, err := net.Dial("udp4", b+":9"); err == nil {
-				c.Write(pkt)
-				c.Close()
-				sent++
-			}
-		}
-		writeJSON(w, 200, map[string]any{"ok": true, "text": fmt.Sprintf("Wysłano pakiet Wake on LAN do %s (%d sieci)", mac, sent)})
-	case "tools/ping":
-		host := str("host")
-		var lines []string
-		for _, port := range []string{"443", "80", "22", "7700"} {
-			t := time.Now()
-			c, err := net.DialTimeout("tcp", net.JoinHostPort(host, port), 2*time.Second)
-			if err == nil {
-				c.Close()
-				lines = append(lines, fmt.Sprintf("TCP %s: odpowiada w %.1f ms", port, float64(time.Since(t).Microseconds())/1000))
-			}
-		}
-		args := []string{"-c", "4", host}
-		if runtime.GOOS == "windows" {
-			args = []string{"-n", "4", host}
-		}
-		if out, err := runTool(15*time.Second, "ping", args...); err == nil || out != "" {
-			lines = append(lines, out)
-		}
-		if len(lines) == 0 {
-			lines = append(lines, "Brak odpowiedzi")
-		}
-		writeJSON(w, 200, map[string]any{"text": strings.Join(lines, "\n")})
-	case "tools/dns":
-		name := str("name")
-		var lines []string
-		if ips, err := net.LookupHost(name); err == nil {
-			lines = append(lines, "Adresy: "+strings.Join(ips, ", "))
-		} else {
-			lines = append(lines, "Błąd: "+err.Error())
-		}
-		if names, err := net.LookupAddr(name); err == nil {
-			lines = append(lines, "Nazwy: "+strings.Join(names, ", "))
-		}
-		if mx, err := net.LookupMX(name); err == nil {
-			for _, m := range mx {
-				lines = append(lines, fmt.Sprintf("MX: %s (%d)", m.Host, m.Pref))
-			}
-		}
-		writeJSON(w, 200, map[string]any{"text": strings.Join(lines, "\n")})
-	case "tools/ports":
-		host := str("host")
-		from, to := num("from", 1), num("to", 1024)
-		if to-from > 4096 || from < 1 || to > 65535 || to < from {
-			httpErr(w, 400, "zakres maks. 4096 portów (1–65535)")
-			return
-		}
-		var mu sync.Mutex
-		var open []int
-		sem := make(chan struct{}, 200)
-		var wg sync.WaitGroup
-		for p := from; p <= to; p++ {
-			wg.Add(1)
-			sem <- struct{}{}
-			go func(p int) {
-				defer wg.Done()
-				defer func() { <-sem }()
-				if c, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(p)), 700*time.Millisecond); err == nil {
-					c.Close()
-					mu.Lock()
-					open = append(open, p)
-					mu.Unlock()
-				}
-			}(p)
-		}
-		wg.Wait()
-		sort.Ints(open)
-		txt := "Brak otwartych portów w zakresie"
-		if len(open) > 0 {
-			var ps []string
-			for _, p := range open {
-				ps = append(ps, strconv.Itoa(p))
-			}
-			txt = "Otwarte porty: " + strings.Join(ps, ", ")
-		}
-		writeJSON(w, 200, map[string]any{"text": txt})
-	case "tools/trace":
-		host := str("host")
-		bin, args := "traceroute", []string{"-n", "-w", "2", "-q", "1", "-m", "20", host}
-		if runtime.GOOS == "windows" {
-			bin, args = "tracert", []string{"-d", "-w", "1000", "-h", "20", host}
-		}
-		out, err := runTool(90*time.Second, bin, args...)
-		if err != nil && out == "" {
-			out = "Brak programu " + bin + " na tym urządzeniu"
-		}
-		writeJSON(w, 200, map[string]any{"text": out})
-	case "tools/speed":
-		target := str("target")
-		mb := maxInt(1, minInt(200, num("mb", 20)))
-		var addr string
-		a.cl.View(func(s *State) {
-			if n := s.Nodes[target]; n != nil {
-				addr = n.HTTP
-			}
-		})
-		if addr == "" {
-			httpErr(w, 400, "nieznane urządzenie")
-			return
-		}
-		key := a.cfg.Snapshot().ClusterKey
-		// pobieranie
-		t := time.Now()
-		req, _ := http.NewRequest("GET", fmt.Sprintf("http://%s/internal/speed?mb=%d", addr, mb), nil)
-		req.Header.Set("Authorization", "Bearer "+key)
-		resp, err := httpClient.Do(req)
-		if err != nil {
-			httpErr(w, 502, err.Error())
-			return
-		}
-		n, _ := io.Copy(io.Discard, resp.Body)
-		resp.Body.Close()
-		down := float64(n) * 8 / time.Since(t).Seconds() / 1e6
-		// wysyłanie
-		t = time.Now()
-		req, _ = http.NewRequest("POST", fmt.Sprintf("http://%s/internal/speed", addr), io.LimitReader(zeroReader{}, int64(mb)<<20))
-		req.Header.Set("Authorization", "Bearer "+key)
-		resp, err = httpClient.Do(req)
-		up := 0.0
-		if err == nil {
-			io.Copy(io.Discard, resp.Body)
-			resp.Body.Close()
-			up = float64(int64(mb)<<20) * 8 / time.Since(t).Seconds() / 1e6
-		}
-		writeJSON(w, 200, map[string]any{"down": down, "up": up, "text": fmt.Sprintf("Pobieranie: %.0f Mb/s · wysyłanie: %.0f Mb/s (%d MB przez Wi‑Fi)", down, up, mb)})
-	default:
-		http.NotFound(w, r)
+	return def
+}
+
+// Network tool limits.
+const (
+	maxPortRange      = 4096
+	portScanWorkers   = 200
+	portScanTimeout   = 700 * time.Millisecond
+	tcpProbeTimeout   = 2 * time.Second
+	maxSpeedTestMB    = 200
+	defaultSpeedMB    = 20
+	pingTimeout       = 15 * time.Second
+	tracerouteTimeout = 90 * time.Second
+)
+
+// netTools – /api/local/tools/<name> handlers (strategy table instead of one long switch).
+func (a *App) netTools() map[string]func(http.ResponseWriter, netToolReq) {
+	return map[string]func(http.ResponseWriter, netToolReq){
+		"tools/wol":   netWake,
+		"tools/ping":  netPing,
+		"tools/dns":   netDNS,
+		"tools/ports": netPorts,
+		"tools/trace": netTrace,
+		"tools/speed": a.netSpeed,
 	}
 }
+
+func (a *App) handleTools(w http.ResponseWriter, r *http.Request, sub string) {
+	var q netToolReq
+	readJSON(r, &q)
+	h := a.netTools()[sub]
+	if h == nil {
+		http.NotFound(w, r)
+		return
+	}
+	h(w, q)
+}
+
+func textReply(w http.ResponseWriter, lines []string) {
+	writeJSON(w, 200, map[string]any{"text": strings.Join(lines, "\n")})
+}
+
+// netWake – Wake on LAN magic packet to every local broadcast address.
+func netWake(w http.ResponseWriter, q netToolReq) {
+	mac, err := net.ParseMAC(q.str("mac"))
+	if err != nil {
+		httpErr(w, 400, "zły adres MAC")
+		return
+	}
+	pkt := bytes.Repeat([]byte{0xFF}, 6)
+	for i := 0; i < 16; i++ {
+		pkt = append(pkt, mac...)
+	}
+	sent := 0
+	for _, b := range append(broadcastAddrs(), firstNonEmpty(q.str("broadcast"), "255.255.255.255")) {
+		if c, err := net.Dial("udp4", b+":9"); err == nil {
+			c.Write(pkt)
+			c.Close()
+			sent++
+		}
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "text": fmt.Sprintf("Wysłano pakiet Wake on LAN do %s (%d sieci)", mac, sent)})
+}
+
+// netPing – TCP probes of common ports (in parallel, reported in port order) and system ping.
+func netPing(w http.ResponseWriter, q netToolReq) {
+	host := q.str("host")
+	ports := []string{"443", "80", "22", "7700"}
+	probes := make([]string, len(ports))
+	var wg sync.WaitGroup
+	for i, port := range ports {
+		wg.Add(1)
+		go func(i int, port string) {
+			defer wg.Done()
+			t := time.Now()
+			if c, err := net.DialTimeout("tcp", net.JoinHostPort(host, port), tcpProbeTimeout); err == nil {
+				c.Close()
+				probes[i] = fmt.Sprintf("TCP %s: odpowiada w %.1f ms", port, float64(time.Since(t).Microseconds())/1000)
+			}
+		}(i, port)
+	}
+	wg.Wait()
+	var lines []string
+	for _, p := range probes {
+		if p != "" {
+			lines = append(lines, p)
+		}
+	}
+	args := []string{"-c", "4", host}
+	if runtime.GOOS == "windows" {
+		args = []string{"-n", "4", host}
+	}
+	if out, err := runTool(pingTimeout, "ping", args...); err == nil || out != "" {
+		lines = append(lines, out)
+	}
+	if len(lines) == 0 {
+		lines = append(lines, "Brak odpowiedzi")
+	}
+	textReply(w, lines)
+}
+
+func netDNS(w http.ResponseWriter, q netToolReq) {
+	name := q.str("name")
+	var lines []string
+	if ips, err := net.LookupHost(name); err == nil {
+		lines = append(lines, "Adresy: "+strings.Join(ips, ", "))
+	} else {
+		lines = append(lines, "Błąd: "+err.Error())
+	}
+	if names, err := net.LookupAddr(name); err == nil {
+		lines = append(lines, "Nazwy: "+strings.Join(names, ", "))
+	}
+	if mx, err := net.LookupMX(name); err == nil {
+		for _, m := range mx {
+			lines = append(lines, fmt.Sprintf("MX: %s (%d)", m.Host, m.Pref))
+		}
+	}
+	textReply(w, lines)
+}
+
+// netPorts – TCP connect scan of a port range (at most maxPortRange ports, portScanWorkers at once).
+func netPorts(w http.ResponseWriter, q netToolReq) {
+	host := q.str("host")
+	from, to := q.num("from", 1), q.num("to", 1024)
+	if to-from > maxPortRange || from < 1 || to > 65535 || to < from {
+		httpErr(w, 400, "zakres maks. 4096 portów (1–65535)")
+		return
+	}
+	open := scanPorts(host, from, to)
+	txt := "Brak otwartych portów w zakresie"
+	if len(open) > 0 {
+		ps := make([]string, len(open))
+		for i, p := range open {
+			ps[i] = strconv.Itoa(p)
+		}
+		txt = "Otwarte porty: " + strings.Join(ps, ", ")
+	}
+	writeJSON(w, 200, map[string]any{"text": txt})
+}
+
+func scanPorts(host string, from, to int) []int {
+	var mu sync.Mutex
+	var open []int
+	sem := make(chan struct{}, portScanWorkers)
+	var wg sync.WaitGroup
+	for p := from; p <= to; p++ {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(p int) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			if c, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(p)), portScanTimeout); err == nil {
+				c.Close()
+				mu.Lock()
+				open = append(open, p)
+				mu.Unlock()
+			}
+		}(p)
+	}
+	wg.Wait()
+	sort.Ints(open)
+	return open
+}
+
+func netTrace(w http.ResponseWriter, q netToolReq) {
+	host := q.str("host")
+	bin, args := "traceroute", []string{"-n", "-w", "2", "-q", "1", "-m", "20", host}
+	if runtime.GOOS == "windows" {
+		bin, args = "tracert", []string{"-d", "-w", "1000", "-h", "20", host}
+	}
+	out, err := runTool(tracerouteTimeout, bin, args...)
+	if err != nil && out == "" {
+		out = "Brak programu " + bin + " na tym urządzeniu"
+	}
+	writeJSON(w, 200, map[string]any{"text": out})
+}
+
+// netSpeed – Wi‑Fi speed test to another device: download then upload of N MB.
+func (a *App) netSpeed(w http.ResponseWriter, q netToolReq) {
+	mb := maxInt(1, minInt(maxSpeedTestMB, q.num("mb", defaultSpeedMB)))
+	var addr string
+	a.cl.View(func(s *State) {
+		if n := s.Nodes[q.str("target")]; n != nil {
+			addr = n.HTTP
+		}
+	})
+	if addr == "" {
+		httpErr(w, 400, "nieznane urządzenie")
+		return
+	}
+	key := a.cfg.Snapshot().ClusterKey
+	t := time.Now()
+	req, _ := http.NewRequest("GET", fmt.Sprintf("http://%s/internal/speed?mb=%d", addr, mb), nil)
+	req.Header.Set("Authorization", "Bearer "+key)
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		httpErr(w, 502, err.Error())
+		return
+	}
+	n, _ := io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	down := megabits(n, time.Since(t))
+	t = time.Now()
+	req, _ = http.NewRequest("POST", fmt.Sprintf("http://%s/internal/speed", addr), io.LimitReader(zeroReader{}, int64(mb)<<20))
+	req.Header.Set("Authorization", "Bearer "+key)
+	resp, err = httpClient.Do(req)
+	up := 0.0
+	if err == nil {
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		up = megabits(int64(mb)<<20, time.Since(t))
+	}
+	writeJSON(w, 200, map[string]any{"down": down, "up": up, "text": fmt.Sprintf("Pobieranie: %.0f Mb/s · wysyłanie: %.0f Mb/s (%d MB przez Wi‑Fi)", down, up, mb)})
+}
+
+// megabits – transfer speed in Mb/s.
+func megabits(n int64, d time.Duration) float64 { return float64(n) * 8 / d.Seconds() / 1e6 }
 
 type zeroReader struct{}
 
