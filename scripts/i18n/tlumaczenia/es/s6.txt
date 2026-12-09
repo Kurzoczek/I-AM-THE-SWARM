@@ -1,0 +1,280 @@
+1692	no hay versión
+1693	no hay archivo {0} en la versión {1}
+1694	Actualización: descargando {0} para los dispositivos del enjambre
+1695	el coordinador no descargó el archivo: {0}
+1696	Actualización: enviando {0} a {1}
+1697	Actualización descargada del coordinador ({0})
+1698	La actualización desde el coordinador falló ({0}) – descargando desde GitHub
+1699	no hay hash SHA-256
+1700	(las notificaciones de la aplicación están desactivadas – actívalas o abre la aplicación en el teléfono)
+1701	Actualización {0} – te lo recordaré dentro de 24 h
+1702	Actualización {0} – omitida
+1703	¿Instalar la actualización en este ordenador? Primero se terminarán las tareas en curso; los modelos y los servicios siguen funcionando (cámbialo en el panel: Dispositivos → Actualizaciones).
+1704	Omitir esta versión
+1705	El dispositivo aún no está en el enjambre
+1706	Sin permiso (rol necesario: {0}, tienes: {1})
+1707	Demasiados intentos fallidos – inténtalo de nuevo en unos minutos
+1708	Nombre de usuario o contraseña incorrectos
+1709	Iniciar sesión
+1710	Nombre: 2–40 caracteres (letras, dígitos, espacio, . _ -)
+1711	Esa cuenta ya existe
+1712	no existe esa cuenta
+1713	Este es el último administrador – primero da el rol de administrador a otra cuenta
+1714	No se puede bloquear al último administrador
+1715	No se puede eliminar al último administrador
+1716	Cuenta «{0}» eliminada – {1}
+1717	La contraseña debe tener al menos 8 caracteres
+1718	La contraseña se cambia en una cuenta de usuario (has iniciado sesión con la clave del enjambre o localmente)
+1719	Contraseña actual incorrecta
+1720	sin id
+1721	El dispositivo {0} ha vuelto a la red – uniéndose (permitir siempre)
+1722	El dispositivo {0} ha vuelto a la red y pide permiso para unirse
+1723	Unión rechazada: {0}
+1724	No veo ningún enjambre en funcionamiento – puedes unirte manualmente (serás el coordinador)
+1725	El coordinador no conoce este dispositivo – únete manualmente
+1726	Esperando permiso – en este dispositivo o en el panel del coordinador
+1727	Permiso del coordinador – uniéndose al enjambre
+1728	El coordinador rechazó la unión
+1732	Permiso para unirse: {0}
+1733	La unión automática está desactivada – únete manualmente en el panel
+1734	No unido – puedes unirte manualmente en el panel
+1735	Unido en este dispositivo
+1736	Enjambre «{0}»
+1737	Este ordenador ha vuelto a la red del enjambre. ¿Unirse? (el permiso también puede darse en el panel del coordinador)
+1738	Este Mac ha vuelto a la red del enjambre «{0}». ¿Unirse? (el permiso también puede darse en el panel del coordinador)
+1739	Unirse
+1742	Sin conexión con la aplicación:
+1743	El dispositivo «
+1744	» aún no está configurado
+1745	📶 Este dispositivo ha vuelto a la red del enjambre «
+1746	⬆ Hay una nueva versión de la aplicación para
+1747	dispositivo(s)
+1748	Permitir
+1749	Rechazar
+1750	) ha vuelto a la red y pide permiso para unirse al enjambre.
+1753	Iniciar sesión
+1754	Iniciar sesión en el enjambre «
+1756	Tareas
+1757	Archivos
+1758	Modelos
+1759	Eventos
+1760	Ajustes
+1761	Tutoriales
+1762	Acerca de
+1763	Clúster en funcionamiento · coordinador:
+1764	· no disponibles:
+1765	· tareas en espera:
+1766	Clúster en buen estado · coordinador:
+1767	Se perdió la conexión con este dispositivo (
+1768	Secciones
+1769	· este dispositivo:
+1770	· para
+1771	· lo ejecuta, partes en
+1773	· suavizado en
+1774	tras forzar el cierre de un proceso
+1775	libre de
+1777	Potencia
+1778	· para el clúster hasta
+1779	núcleos · hilos para el clúster:
+1780	– el resto lo usan otros programas)
+1781	– el dispositivo tiene
+1782	, el resto lo usan otros programas
+1783	RAM para el clúster (de
+1784	Dirección
+1785	Detener
+1790	Textos
+1791	Multimodal
+1792	Imagen
+1793	Vídeo
+1794	Música
+1795	la herramienta «
+1796	» está añadida, pero falta el programa – instala
+1797	Tipo de archivo no compatible:
+1798	: el tamaño máximo es
+1801	· en:
+1803	🗜 Mensajes comprimidos (
+1804	) – haz clic para leer
+1805	mensajes ·
+1807	Respuestas de cada modelo (
+1808	No se pudo enviar
+1810	Adjunto omitido «
+1817	Muy pocos mensajes –
+1818	los últimos siempre se mantienen completos
+1819	combinado por {0} ·
+1820	Ejecutar
+1821	falta el programa de esta herramienta – instala
+1822	(modelo – se descargará si el dispositivo no lo tiene)
+1823	Guardar «
+1824	» en un dispositivo
+1825	Tarea
+1826	Estado
+1827	Creada
+1828	intentos:
+1829	antes:
+1830	+ RAM de
+1831	caracteres
+1832	archivo(s)
+1836	caracteres)
+1837	Resultado
+1838	Parámetros
+1839	Historial
+1840	Notas
+1841	Subido
+1842	Tamaño
+1843	Fecha
+1844	copiando a:
+1845	Carpeta
+1846	Descargas
+1847	Guardados
+1849	Tipo
+1850	Copias
+1852	¿Eliminar el modelo «
+1853	en cada dispositivo · está en:
+1855	¿Eliminar «{0}» de todos los dispositivos del enjambre? Los archivos se borrarán de los discos.
+1856	Eliminado ({0} liberados)
+1857	El enjambre hará {0} copias del modelo
+1858	Descargar
+1859	Tamaño:
+1860	dispositivo(s),
+1861	RAM en total,
+1862	máx. en un dispositivo
+1863	Resumen
+1864	Regresión
+1865	Otros
+1866	Robótica
+1867	Grafos
+1868	Más recientes
+1873	Ordenar
+1874	Licencia
+1875	Censura
+1876	🔎 Buscar en la categoría:
+1877	Categoría
+1880	modelos · haz clic en el encabezado de una columna para ordenar · Censura: 🔓 sin censura · 🔒 con el filtro de seguridad del fabricante · ◐ modelo base · ❔ desconocido – valoración automática por nombre y etiquetas; pasa el ratón por la insignia para ver detalles.
+1881	Un modelo de chat ajustado con el filtro de seguridad del fabricante – rechaza algunas peticiones.{0} Encontrarás versiones sin censura eligiendo «Censura: solo sin censura».
+1882	en total
+1883	Opiniones de la comunidad – últimas conversaciones (
+1884	descargas en los últimos 30 días
+1885	me gusta · 💬
+1886	archivos · en total
+1888	Descarga iniciada: {0} archivos
+1893	Fabricantes
+1894	{0}{1} ¿Mostrar estos repositorios?
+1895	· quedan
+1896	Actualizando uno por uno a
+1897	, en cola
+1898	. Los dispositivos se actualizan uno por uno, el coordinador el último – el enjambre sigue funcionando.
+1899	Todos
+1907	– el coordinador actualiza estos dispositivos por sí mismo justo después de publicarse una nueva versión (también con «preguntar»). Configúralo junto a cada dispositivo de la lista.
+1908	Cada dispositivo termina primero sus tareas en curso (como máximo
+1909	min) y no acepta otras nuevas.
+1910	Se necesitará confirmación en el dispositivo en:
+1912	Instalar la actualización
+1913	Modelos cargados:
+1914	(en Android y Windows, al sustituir la aplicación – de nuevo).
+1915	Servicios:
+1916	Comprobado
+1919	Actualizaciones sin preguntar para «
+1920	»: el coordinador (y cada administrador del enjambre) instalará nuevas versiones de la aplicación en este dispositivo sin el permiso de su usuario. ¿Activar?
+1921	hilos ·
+1922	Actualizar
+1925	Rol
+1927	Versión
+1928	Desconectar
+1929	del enjambre?
+1930	El dispositivo dejará de pertenecer al enjambre «
+1931	Los modelos y archivos que contiene se conservan.
+1932	Registro
+1933	Buscar
+1934	Líneas
+1938	· funcionando desde
+1939	Cerrar sesión
+1940	Sesión iniciada
+1941	. Crea una cuenta para iniciar sesión con contraseña desde otros dispositivos.
+1942	Desbloquear
+1943	Bloquear
+1947	Nombre
+1948	Nueva contraseña para «{0}» (mín. 8 caracteres):
+1949	¿Eliminar la cuenta «{0}»?
+1954	Este archivo no está en la versión
+1958	Código QR del enjambre «
+1959	Descripción
+1960	Plantilla
+1964	✗ no encontrado «
+1965	Editar
+1968	No disponibles ahora (sus herramientas no se ven):
+1969	¿Eliminar la herramienta «
+1970	» del dispositivo
+1971	Copiar
+1972	La definición de la herramienta va a los dispositivos elegidos. El programa (
+1973	) debe estar instalado allí – compruébalo en la tabla.
+1974	Copiado
+1975	Etiqueta
+1976	Opciones
+1979	y no requieren permisos de administrador.
+1980	Programas para herramientas y servicios –
+1981	No se pueden obtener los ajustes:
+1986	GFLOPS · memoria
+1987	Modo
+1989	Gestión:
+1998	hilos,
+2003	Publicada
+2004	{0} Activar el modo «Forzar» en el dispositivo
+2005	{0} ¿Activar el modo «Forzar» en el dispositivo {1}?
+2006	Los dispositivos desconectados (
+2007	) pueden cambiarse cuando vuelvan a la red.
+2008	Libre
+2009	en este disco · los modelos descargados ocupan
+2010	⏳ Moviendo modelos:
+2011	Los modelos irán a
+2012	: hay que copiar
+2013	: es el mismo disco, así que no se copia nada.
+2015	Siguiente
+2017	Los modelos se quedaron en su sitio:
+2018	Automático
+2019	suavizado en
+2020	pasos tras forzar el cierre de un proceso
+2021	% RAM – cámbialo en los ajustes del dispositivo (Dispositivos → ⚙)
+2022	{0} Activar el modo «Forzar»
+2023	{0} ¿Activar el modo «Forzar» {1}?
+2024	Mandato
+2025	Consejo
+2032	) cabrá en
+2033	dispositivos · memoria
+2034	● El clúster está en marcha – el chat, la API y otras aplicaciones usan el modelo
+2039	puede ejecutarse en:
+2040	El servicio «
+2041	» ya está en la lista. ¿Añadir otro?
+2042	Tutorial
+2043	· panel en el puerto
+2044	ningún dispositivo con
+2048	Subcarpeta
+2051	Comando
+2054	Ruta
+2055	Escanear
+2056	Probar
+2057	Explora carpetas en cualquier dispositivo del enjambre. Espacio libre:
+2058	¿Eliminar «{0}»?
+2060	Imágenes
+2061	Transcripción
+2062	Cualquiera
+2065	Aplicación
+2067	). Este dispositivo se unirá como miembro – hace falta el código del enjambre.
+2069	Carpetas
+2070	Recursos
+2071	Motor
+2072	· dirección de red:
+2073	Automáticamente
+2076	Ruta de llama-server
+2078	para tu arquitectura (amd64 – PC normal, arm64 – Raspberry Pi 4/5 de 64 bits, armhf – Raspberry Pi de 32 bits, i386, riscv64) e instala:
+2079	– descomprime y ejecuta
+2080	(se instala en tu carpeta personal, sin sudo).
+2081	Instalación en este sistema (
+2082	para el sistema elegido.
+2083	– una tarea para la herramienta del enjambre con este propósito. ⚠ junto al modo significa que ningún dispositivo tiene esa herramienta – añádela en la pestaña {0}.
+2084	Argumentos
+2085	– uno por línea. Variables:
+2086	– carpeta de salida,
+2087	– hilos asignados,
+2088	– carpeta de programas,
+2089	– dispositivos del grupo de potencia.
+2090	entra en el comando solo cuando el usuario adjunta una imagen.

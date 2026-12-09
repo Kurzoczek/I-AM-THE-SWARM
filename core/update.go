@@ -578,7 +578,7 @@ func (u *updater) install(a *App) {
 	logf("Aktualizacja do %s (%s)", rel.Tag, u.kind)
 	u.set(func(s *UpdateStatus) { s.State, s.Error, s.Progress = "downloading", "", 0 })
 
-	drain, drainMin, keepModels, services := a.updateRestartPolicy()
+	drain, drainMin, keepModels := a.updateRestartPolicy()
 	defer a.ag.draining.Store(false) // gdy aktualizacja się nie uda – wracamy do pracy
 	if drain && u.kind == "deb" {
 		u.set(func(s *UpdateStatus) { s.State = "draining" })
@@ -653,9 +653,9 @@ func (u *updater) install(a *App) {
 			fail(fmt.Errorf("nie mogę podmienić pliku %s: %v", exe, err))
 			return
 		}
-		logf("Zaktualizowano plik rdzenia – ponowne uruchomienie (modele i usługi: %s)", map[bool]string{true: "działają dalej", false: "uruchamiane od nowa"}[keepModels])
+		logf("Zaktualizowano plik rdzenia – ponowne uruchomienie (modele: %s)", map[bool]string{true: "działają dalej", false: "wczytywane od nowa"}[keepModels])
 		os.WriteFile(skipGateMarker(a.dataDir), []byte("update"), 0o644)
-		a.restartKeep(exitRestart, keepModels, services)
+		a.restartKeep(exitRestart, keepModels)
 	}
 }
 
@@ -751,8 +751,8 @@ func (a *App) watchBinary() {
 		time.Sleep(3 * time.Second) // dpkg kończy instalację
 		logf("Zainstalowano nową wersję – ponowne uruchomienie")
 		os.WriteFile(skipGateMarker(a.dataDir), []byte("update"), 0o644)
-		_, _, keepModels, services := a.updateRestartPolicy()
-		a.restartKeep(exitRestart, keepModels, services)
+		_, _, keepModels := a.updateRestartPolicy()
+		a.restartKeep(exitRestart, keepModels)
 	}
 }
 

@@ -5,7 +5,7 @@ package main
 // Role (od najmniejszych uprawnień):
 //   viewer   – podgląd stanu roju,
 //   user     – czat, zadania, pliki,
-//   operator – + zarządzanie urządzeniami (ustawienia, restart, wstrzymanie, usługi, NAS, dołączanie),
+//   operator – + zarządzanie urządzeniami (ustawienia, restart, wstrzymanie, dołączanie),
 //   admin    – + ustawienia roju, konta, klucze API, klucz roju.
 // Klucz roju działa jak konto administratora (to „klucz główny” – trzymaj go w tajemnicy).
 // Panel na samym urządzeniu (127.0.0.1) może działać bez logowania (ustawienie roju).

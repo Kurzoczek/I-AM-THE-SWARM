@@ -88,7 +88,7 @@ func main() {
 	app.ag = newAgent(cfg, app.cl, self)
 	app.sch = newScheduler(app.cl)
 	app.disc = newDiscovery(app)
-	app.adoptProcs() // modele i usługi z poprzedniego uruchomienia działają dalej
+	app.adoptProcs() // models from the previous run keep running
 	go app.procWatch()
 	go app.disc.Run(ctx)
 	app.cl.resolve = app.disc.AddrOf
@@ -135,10 +135,10 @@ func main() {
 	<-sig
 	fmt.Println("Zamykanie…")
 	if exeReplaced() || recentlyAdopted() {
-		// instalator paczki podmienił program i uruchamia usługę ponownie – modele i usługi zostają
-		_, _, keepModels, services := app.updateRestartPolicy()
+		// instalator paczki podmienił program i uruchamia usługę ponownie – models stay loaded
+		_, _, keepModels := app.updateRestartPolicy()
 		os.WriteFile(skipGateMarker(app.dataDir), []byte("update"), 0o644)
-		app.restartKeep(0, keepModels, services)
+		app.restartKeep(0, keepModels)
 	}
 	cancel()
 	app.shutdownAll()

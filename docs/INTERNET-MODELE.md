@@ -4,7 +4,7 @@ To nie jest jeszcze wdrożona funkcja. Wersja produkcyjna powinna działać jako
 
 ## Źródła
 
-1. SearXNG uruchamiany jako usługa roju.
+1. SearXNG pod adresem podanym w ustawieniach (osobny serwer).
 2. DuckDuckGo HTML jako rezerwowy wariant bez klucza API.
 3. Brave Search API jako opcjonalna konfiguracja z kluczem użytkownika.
 

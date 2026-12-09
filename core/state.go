@@ -102,12 +102,10 @@ type Settings struct {
 	UpdateRestart     string              `json:"updateRestart"`   // drain (najpierw dokończ zadania) | now
 	UpdateDrainMin    int                 `json:"updateDrainMin"`  // ile najwyżej czekać na zadania (min)
 	UpdateModels      string              `json:"updateModels"`    // keep (model zostaje w pamięci) | reload
-	UpdateServices    string              `json:"updateServices"`  // keep (usługi działają dalej) | restart
 	ModelPurposes     map[string][]string `json:"modelPurposes"`   // model → chat/code/vision/embedding (ręcznie)
 	APIOpenLAN        bool                `json:"apiOpenLan"`      // API AI bez klucza z sieci domowej
 	OllamaPort        int                 `json:"ollamaPort"`      // 0 = wyłączone; np. 11434
 	Routines          []Routine           `json:"routines"`
-	Services          []ServiceSpec       `json:"services"`
 }
 
 // APIKey – osobny klucz dla zewnętrznej aplikacji (można go odwołać).
@@ -129,7 +127,6 @@ type State struct {
 	Files        map[string]*FileEntry `json:"files"`
 	Events       []Event               `json:"events"`
 	Settings     Settings              `json:"settings"`
-	SvcAssign    map[string]string     `json:"svcAssign"` // usługa → urządzenie
 	RoutineRun   map[string]time.Time  `json:"routineRun"`
 	Deleted      map[string]Tomb       `json:"deleted"`      // ślady usunięć (scalanie rojów, kasowanie plików z dysków)
 	SettingsAt   time.Time             `json:"settingsAt"`   // kiedy ostatnio zmieniono ustawienia
@@ -174,9 +171,6 @@ func (s *State) fix() {
 	if s.Files == nil {
 		s.Files = map[string]*FileEntry{}
 	}
-	if s.SvcAssign == nil {
-		s.SvcAssign = map[string]string{}
-	}
 	if s.RoutineRun == nil {
 		s.RoutineRun = map[string]time.Time{}
 	}
@@ -200,9 +194,6 @@ func (s *State) fix() {
 	}
 	if s.Settings.UpdateModels == "" {
 		s.Settings.UpdateModels = "keep"
-	}
-	if s.Settings.UpdateServices == "" {
-		s.Settings.UpdateServices = "keep"
 	}
 	if s.Settings.Transport == "" {
 		s.Settings.Transport = "tls"

@@ -1,0 +1,280 @@
+1692	aucune version
+1693	pas de fichier {0} dans la version {1}
+1694	Mise à jour : téléchargement de {0} pour les appareils de l'essaim
+1695	le coordinateur n'a pas téléchargé le fichier : {0}
+1696	Mise à jour : envoi de {0} vers {1}
+1697	Mise à jour téléchargée depuis le coordinateur ({0})
+1698	La mise à jour depuis le coordinateur a échoué ({0}) – téléchargement depuis GitHub
+1699	pas de hachage SHA-256
+1700	(les notifications de l'application sont désactivées – activez-les ou ouvrez l'application sur le téléphone)
+1701	Mise à jour {0} – je vous le rappellerai dans 24 h
+1702	Mise à jour {0} – ignorée
+1703	Installer la mise à jour sur cet ordinateur ? Les tâches en cours seront d'abord terminées, les modèles et les services continuent de tourner (modifiable dans le panneau : Appareils → Mises à jour).
+1704	Ignorer cette version
+1705	L'appareil n'est pas encore dans l'essaim
+1706	Pas d'autorisation (rôle requis : {0}, vous avez : {1})
+1707	Trop de tentatives échouées – réessayez dans quelques minutes
+1708	Nom d'utilisateur ou mot de passe incorrect
+1709	Se connecter
+1710	Nom : 2–40 caractères (lettres, chiffres, espace, . _ -)
+1711	Ce compte existe déjà
+1712	ce compte n'existe pas
+1713	C'est le dernier administrateur – donnez d'abord le rôle d'administrateur à un autre compte
+1714	Le dernier administrateur ne peut pas être bloqué
+1715	Le dernier administrateur ne peut pas être supprimé
+1716	Compte « {0} » supprimé – {1}
+1717	Le mot de passe doit comporter au moins 8 caractères
+1718	Le mot de passe se change sur un compte utilisateur (vous êtes connecté avec la clé de l'essaim ou localement)
+1719	Mot de passe actuel incorrect
+1720	pas d'id
+1721	L'appareil {0} est de retour sur le réseau – il rejoint (toujours autoriser)
+1722	L'appareil {0} est de retour sur le réseau et demande l'accord pour rejoindre
+1723	Adhésion refusée : {0}
+1724	Je ne vois aucun essaim en marche – vous pouvez rejoindre manuellement (vous deviendrez le coordinateur)
+1725	Le coordinateur ne connaît pas cet appareil – rejoignez manuellement
+1726	En attente de l'accord – sur cet appareil ou dans le panneau du coordinateur
+1727	Accord du coordinateur – adhésion à l'essaim
+1728	Le coordinateur a refusé l'adhésion
+1732	Accord pour rejoindre : {0}
+1733	L'adhésion automatique est désactivée – rejoignez manuellement dans le panneau
+1734	Non rejoint – vous pouvez rejoindre manuellement dans le panneau
+1735	Rejoint sur cet appareil
+1736	Essaim « {0} »
+1737	Cet ordinateur est de retour sur le réseau de l'essaim. Rejoindre ? (l'accord peut aussi être donné dans le panneau du coordinateur)
+1738	Ce Mac est de retour sur le réseau de l'essaim « {0} ». Rejoindre ? (l'accord peut aussi être donné dans le panneau du coordinateur)
+1739	Rejoindre
+1742	Pas de connexion à l'application :
+1743	L'appareil «
+1744	 » n'est pas encore configuré
+1745	📶 Cet appareil est de retour sur le réseau de l'essaim «
+1746	⬆ Il y a une nouvelle version de l'application pour
+1747	appareil(s)
+1748	Accepter
+1749	Refuser
+1750	) est de retour sur le réseau et demande l'accord pour rejoindre l'essaim.
+1753	Se connecter
+1754	Connexion à l'essaim «
+1756	Tâches
+1757	Fichiers
+1758	Modèles
+1759	Événements
+1760	Paramètres
+1761	Tutoriels
+1762	À propos
+1763	Cluster en marche · coordinateur :
+1764	· indisponibles :
+1765	· tâches en attente :
+1766	Cluster en bonne santé · coordinateur :
+1767	Connexion perdue avec cet appareil (
+1768	Sections
+1769	· cet appareil :
+1770	· pour
+1771	· l'exécute, parties sur
+1773	· assoupli de
+1774	après l'arrêt forcé d'un processus
+1775	libre sur
+1777	Puissance
+1778	· pour le cluster jusqu'à
+1779	cœurs · threads pour le cluster :
+1780	– le reste est utilisé par d'autres programmes)
+1781	– l'appareil a
+1782	, le reste est utilisé par d'autres programmes
+1783	RAM pour le cluster (sur
+1784	Adresse
+1785	Arrêter
+1790	Textes
+1791	Multimodal
+1792	Image
+1793	Vidéo
+1794	Musique
+1795	l'outil «
+1796	 » est ajouté, mais le programme manque – installez
+1797	Type de fichier non pris en charge :
+1798	 : la taille maximale est
+1801	· sur :
+1803	🗜 Messages compressés (
+1804	) – cliquez pour lire
+1805	messages ·
+1807	Réponses de chaque modèle (
+1808	Envoi impossible
+1810	Pièce jointe ignorée «
+1817	Trop peu de messages –
+1818	les derniers restent toujours complets
+1819	combiné par {0} ·
+1820	Lancer
+1821	le programme de cet outil manque – installez
+1822	(modèle – sera récupéré si l'appareil ne l'a pas)
+1823	Enregistrer «
+1824	 » sur un appareil
+1825	Tâche
+1826	État
+1827	Créée
+1828	tentatives :
+1829	avant :
+1830	+ RAM de
+1831	caractères
+1832	fichier(s)
+1836	caractères)
+1837	Résultat
+1838	Paramètres
+1839	Historique
+1840	Notes
+1841	Envoyé
+1842	Taille
+1843	Date
+1844	copie vers :
+1845	Dossier
+1846	Téléchargements
+1847	Enregistrés
+1849	Type
+1850	Copies
+1852	Supprimer le modèle «
+1853	sur chaque appareil · se trouve sur :
+1855	Supprimer « {0} » de tous les appareils de l'essaim ? Les fichiers seront effacés des disques.
+1856	Supprimé ({0} libérés)
+1857	L'essaim fera {0} copies du modèle
+1858	Télécharger
+1859	Taille :
+1860	appareil(s),
+1861	de RAM au total,
+1862	max. sur un appareil
+1863	Résumé
+1864	Régression
+1865	Autres
+1866	Robotique
+1867	Graphes
+1868	Les plus récents
+1873	Trier
+1874	Licence
+1875	Censure
+1876	🔎 Rechercher dans la catégorie :
+1877	Catégorie
+1880	modèles · cliquez sur un en-tête de colonne pour trier · Censure : 🔓 non censuré · 🔒 avec le filtre de sécurité de l'éditeur · ◐ modèle de base · ❔ inconnu – évaluation automatique d'après le nom et les étiquettes ; survolez le badge pour les détails.
+1881	Un modèle de chat ajusté avec le filtre de sécurité de l'éditeur – il refuse certaines demandes.{0} Vous trouverez des versions non censurées en choisissant « Censure : non censurés uniquement ».
+1882	au total
+1883	Avis de la communauté – dernières discussions (
+1884	téléchargements au cours des 30 derniers jours
+1885	j'aime · 💬
+1886	fichiers · au total
+1888	Téléchargement lancé : {0} fichiers
+1893	Éditeurs
+1894	{0}{1} Afficher ces dépôts ?
+1895	· restants
+1896	Mise à jour un par un vers
+1897	, en file d'attente
+1898	. Les appareils se mettent à jour un par un, le coordinateur en dernier – l'essaim continue de fonctionner.
+1899	Tous
+1907	– le coordinateur met à jour ces appareils lui-même, juste après la sortie d'une nouvelle version (aussi avec « demander »). Réglez-le à côté de chaque appareil de la liste.
+1908	Chaque appareil termine d'abord ses tâches en cours (au plus
+1909	min) et n'en accepte pas de nouvelles.
+1910	Une confirmation sur l'appareil sera nécessaire sur :
+1912	Installer la mise à jour
+1913	Modèles chargés :
+1914	(sur Android et Windows, lors du remplacement de l'application – à nouveau).
+1915	Services :
+1916	Vérifié
+1919	Mises à jour sans demander pour «
+1920	 » : le coordinateur (et chaque administrateur de l'essaim) installera les nouvelles versions de l'application sur cet appareil sans l'accord de son utilisateur. Activer ?
+1921	threads ·
+1922	Mettre à jour
+1925	Rôle
+1927	Version
+1928	Déconnecter
+1929	de l'essaim ?
+1930	L'appareil n'appartiendra plus à l'essaim «
+1931	Les modèles et fichiers qui s'y trouvent restent.
+1932	Journal
+1933	Rechercher
+1934	Lignes
+1938	· en marche depuis
+1939	Se déconnecter
+1940	Connecté
+1941	. Créez un compte pour vous connecter avec un mot de passe depuis d'autres appareils.
+1942	Débloquer
+1943	Bloquer
+1947	Nom
+1948	Nouveau mot de passe pour « {0} » (min. 8 caractères) :
+1949	Supprimer le compte « {0} » ?
+1954	Ce fichier n'est pas dans la version
+1958	Code QR de l'essaim «
+1959	Description
+1960	Modèle de départ
+1964	✗ introuvable «
+1965	Modifier
+1968	Indisponibles pour l'instant (leurs outils ne sont pas visibles) :
+1969	Supprimer l'outil «
+1970	 » de l'appareil
+1971	Copier
+1972	La définition de l'outil va vers les appareils choisis. Le programme (
+1973	) doit y être installé – vérifiez-le dans le tableau.
+1974	Copié
+1975	Libellé
+1976	Options
+1979	et ne nécessitent pas de droits d'administrateur.
+1980	Programmes pour les outils et services –
+1981	Impossible de récupérer les paramètres :
+1986	GFLOPS · mémoire
+1987	Mode
+1989	Gestion :
+1998	threads,
+2003	Publiée
+2004	{0} Activer le mode « Forcer » sur l'appareil
+2005	{0} Activer le mode « Forcer » sur l'appareil {1} ?
+2006	Les appareils déconnectés (
+2007	) pourront être modifiés à leur retour sur le réseau.
+2008	Libre
+2009	sur ce disque · les modèles téléchargés occupent
+2010	⏳ Déplacement des modèles :
+2011	Les modèles iront dans
+2012	 : à copier
+2013	 : c'est le même disque, rien n'est donc copié.
+2015	Suivant
+2017	Les modèles sont restés en place :
+2018	Automatique
+2019	assoupli de
+2020	étapes après l'arrêt forcé d'un processus
+2021	% RAM – modifiez-le dans les paramètres de l'appareil (Appareils → ⚙)
+2022	{0} Activer le mode « Forcer »
+2023	{0} Activer le mode « Forcer » {1} ?
+2024	Mandat
+2025	Conseil
+2032	) tiendra sur
+2033	appareils · mémoire
+2034	● Le cluster est en marche – le chat, l'API et d'autres applications utilisent le modèle
+2039	peut tourner sur :
+2040	Le service «
+2041	 » est déjà dans la liste. En ajouter un second ?
+2042	Tutoriel
+2043	· panneau sur le port
+2044	aucun appareil avec
+2048	Sous-dossier
+2051	Commande
+2054	Route
+2055	Analyser
+2056	Tester
+2057	Parcourez les dossiers de n'importe quel appareil de l'essaim. Espace libre :
+2058	Supprimer « {0} » ?
+2060	Images
+2061	Transcription
+2062	N'importe lequel
+2065	Application
+2067	). Cet appareil le rejoindra en tant que membre – le code de l'essaim est nécessaire.
+2069	Dossiers
+2070	Ressources
+2071	Moteur
+2072	· adresse réseau :
+2073	Automatiquement
+2076	Chemin de llama-server
+2078	pour votre architecture (amd64 – PC classique, arm64 – Raspberry Pi 4/5 64 bits, armhf – Raspberry Pi 32 bits, i386, riscv64) et installez :
+2079	– décompressez et lancez
+2080	(s'installe dans votre dossier personnel, sans sudo).
+2081	Installation sur ce système (
+2082	pour le système choisi.
+2083	– une tâche pour l'outil de l'essaim ayant cet usage. ⚠ à côté du mode signifie qu'aucun appareil n'a un tel outil – ajoutez-le dans l'onglet {0}.
+2084	Arguments
+2085	– un par ligne. Variables :
+2086	– dossier de sortie,
+2087	– threads attribués,
+2088	– dossier des programmes,
+2089	– appareils du groupe de puissance.
+2090	n'entre dans la commande que lorsque l'utilisateur joint une image.

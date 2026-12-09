@@ -2,7 +2,7 @@ package main
 
 // Dziennik działania aplikacji w pliku – na każdym systemie tak samo:
 //   <dane aplikacji>/logi/iamtheswarm.log (+ iamtheswarm.1.log … .4.log – starsze, po 5 MB),
-// każdy wiersz z datą i godziną. Oprócz tego dzienniki silnika (llama-server, rpc-server) i usług.
+// każdy wiersz z datą i godziną. Oprócz tego dzienniki silnika (llama-server, rpc-server).
 // Panel: Urządzenia → Zarządzaj → 📜 Dziennik (wybór dziennika, szukanie, pobranie całości).
 
 import (
@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -109,7 +108,7 @@ func (l *fileLog) files() []string {
 	return out
 }
 
-// logSource – dziennik do podglądu: aplikacja, silnik, rpc-server, usługi.
+// logSource – a log to view: app, engine, rpc-server.
 type logSource struct {
 	ID    string   `json:"id"`
 	Title string   `json:"title"`
@@ -136,22 +135,6 @@ func (a *App) logSources() []logSource {
 	add("app", "Aplikacja (rdzeń)", appLog.files()...)
 	add("llama", "Silnik modeli (llama-server)", filepath.Join(cfg.Dirs.Cache, "llama-server.log"))
 	add("rpc", "Udostępnianie pamięci (rpc-server)", filepath.Join(cfg.Dirs.Cache, "rpc-server.log"))
-	if ents, err := os.ReadDir(filepath.Join(cfg.Dirs.Cache, "..", "Uslugi")); err == nil {
-		names := map[string]string{}
-		a.cl.View(func(st *State) {
-			for _, s := range st.Settings.Services {
-				names[s.ID] = s.Name
-			}
-		})
-		sort.Slice(ents, func(i, j int) bool { return ents[i].Name() < ents[j].Name() })
-		for _, e := range ents {
-			title := names[e.Name()]
-			if title == "" {
-				title = e.Name()
-			}
-			add("svc:"+e.Name(), "Usługa: "+title, filepath.Join(cfg.Dirs.Cache, "..", "Uslugi", e.Name(), "usluga.log"))
-		}
-	}
 	return out
 }
 

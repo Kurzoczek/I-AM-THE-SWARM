@@ -26,7 +26,7 @@ const htip = t => `<div class="small" style="border-left:3px solid var(--acc);pa
 // =====================================================================
 const HELP = [
   { id: "start", t: "🚀 Pierwsze kroki", b: () => `
-    <p>I am THE SWARM łączy Twoje urządzenia (komputery, telefony) w jeden <b>rój</b>, który razem liczy zadania AI: rozmowy, obrazy, mowę, muzykę i usługi domowe. Każde urządzenie może być <b>koordynatorem</b> (rozdziela pracę) albo <b>elementem</b> (liczy). Rolę rój wybiera sam – i przekazuje ją dalej, gdy koordynator zniknie.</p>
+    <p>I am THE SWARM łączy Twoje urządzenia (komputery, telefony) w jeden <b>rój</b>, który razem liczy zadania AI: rozmowy, obrazy, mowę i muzykę. Każde urządzenie może być <b>koordynatorem</b> (rozdziela pracę) albo <b>elementem</b> (liczy). Rolę rój wybiera sam – i przekazuje ją dalej, gdy koordynator zniknie.</p>
     <h4>Instalacja na tym systemie (${HELP_OS[helpOS()]})</h4>
     ${hos("windows", hsteps([
       `Pobierz <b>IamTheSwarm-windows-x64.zip</b> (komputery z procesorem ARM: <b>-arm64.zip</b>, stare 32-bitowe: <b>-x86.zip</b>) z ${hb("strony wydań", `window.open('${REPO}/releases')`)}`,
@@ -101,9 +101,9 @@ const HELP = [
     ${hul(["Kliknij zadanie, aby zobaczyć wynik, pliki, parametry i dziennik programu.", "Zadanie przerwane przez zniknięcie urządzenia jest automatycznie przenoszone na inne (narzędzia z obsługą wznawiania kontynuują od miejsca przerwania).", "<b>+ Nowe zadanie narzędzia</b> – uruchamia dowolne narzędzie z formularzem parametrów."])}
     ${hgo("zadania", "Zadania")}` },
 
-  { id: "pliki", t: "📁 Pliki i udziały", b: () => `
+  { id: "pliki", t: "📁 Pliki", b: () => `
     <p>Wyniki narzędzi i pliki wgrane z przeglądarki. Plik może mieć kopie na kilku urządzeniach – pobierzesz go, dopóki któraś kopia jest dostępna.</p>
-    ${hul(["<b>⬆ Wgraj plik</b> – plik trafia na to urządzenie i jest widoczny w całym roju.", "<b>💾 Zapisz na urządzeniu…</b> – kopiuje plik przez Wi‑Fi na wybrane urządzenie.", "<b>Udziały plików (NAS)</b> – przeglądanie, wgrywanie i pobieranie plików z folderów udostępnionych przez urządzenia (ustawiasz je w konfiguracji urządzenia).", "Usunięcie pliku kasuje go z dysków wszystkich urządzeń – także tych, które wrócą do sieci później."])}
+    ${hul(["<b>⬆ Wgraj plik</b> – plik trafia na to urządzenie i jest widoczny w całym roju.", "<b>💾 Zapisz na urządzeniu…</b> – kopiuje plik przez Wi‑Fi na wybrane urządzenie.", "Usunięcie pliku kasuje go z dysków wszystkich urządzeń – także tych, które wrócą do sieci później."])}
     ${hgo("pliki", "Pliki")}` },
 
   { id: "modele", t: "🧠 Modele", b: () => `
@@ -159,16 +159,10 @@ const HELP = [
     ${hgo("narzedzia", "Narzędzia")}` },
 
   { id: "uslugi", t: "🧩 Usługi", b: () => `
-    <p>Stałe programy działające w roju: serwer filmów, synchronizacja plików, menedżer haseł, inteligentny dom, tunel do internetu, strona WWW i rutyny AI. Rój wybiera urządzenie, a gdy ono zniknie – uruchamia usługę na innym.</p>
+    <p>Strona WWW i rutyny AI działające w roju.</p>
     ${hul([
-      "Wybierz usługę z listy – pod spodem zobaczysz opis, potrzebne programy, urządzenia, na których może działać, i <b>samouczek krok po kroku</b>.",
-      "<b>Kontenery</b> (Jellyfin, Syncthing…) wymagają Podmana albo Dockera na komputerze – link <i>zainstaluj potrzebne programy</i> zrobi to za Ciebie.",
-      "Przycisk <b>?</b> przy usłudze pokazuje jej opis i samouczek; <b>Edytuj</b> – przypięcie do urządzenia i pełną definicję (porty, foldery, zmienne).",
-      `W ścieżkach folderów możesz użyć ${hk("{data}")} (dane usługi), ${hk("{outputs}")}, ${hk("{downloads}")}, ${hk("{models}")}.`,
       "<b>Strona WWW</b> – prosty serwer stron z automatycznym wdrażaniem z repozytorium GitHub.",
       "<b>Rutyny AI</b> – zaplanowane zapytania (np. poranne podsumowanie) zapisywane jako pliki."])}
-    ${hos("windows", htip("Podman na Windows wymaga WSL2. Po instalacji uruchom w terminalu: <code>podman machine init</code> i <code>podman machine start</code>."))}
-    ${hos("android", htip("Telefony nie uruchamiają usług kontenerowych – wybierz komputer roju."))}
     ${hgo("uslugi", "Usługi")}` },
 
   { id: "urzadzenia", t: "📱 Urządzenia", b: () => `
@@ -179,7 +173,7 @@ const HELP = [
       "Kod zawiera klucz roju – nie pokazuj go obcym."])}
     <h4>Zarządzanie urządzeniem</h4>
     ${hul([
-      "<b>↻ Uruchom ponownie</b>, <b>⏸ Wstrzymaj pracę</b>, <b>⏹ Zamknij aplikację</b>, <b>📜 Dziennik</b> (aplikacja, silnik modeli, rpc-server i usługi; szukanie, kolorowanie błędów, pobranie całości – pliki w folderze danych aplikacji, podfolder <code>logi</code>, z datą przy każdym wierszu, 5 plików po 5 MB), <b>👑 Uczyń koordynatorem</b>, <b>⛓ Odłącz od roju</b> (z pytaniem: działaj dalej jako osobny rój albo zakończ).",
+      "<b>↻ Uruchom ponownie</b>, <b>⏸ Wstrzymaj pracę</b>, <b>⏹ Zamknij aplikację</b>, <b>📜 Dziennik</b> (aplikacja, silnik modeli i rpc-server; szukanie, kolorowanie błędów, pobranie całości – pliki w folderze danych aplikacji, podfolder <code>logi</code>, z datą przy każdym wierszu, 5 plików po 5 MB), <b>👑 Uczyń koordynatorem</b>, <b>⛓ Odłącz od roju</b> (z pytaniem: działaj dalej jako osobny rój albo zakończ).",
       "<b>Ogólne i foldery</b> – nazwa, foldery wyników, pobranych plików i pamięci podręcznej. Folder modeli zmienisz w " + hgo("ustawienia", "Ustawienia → Gdzie są przechowywane modele", "mdirBox") + " (przycisk <b>Przenieś…</b> prowadzi tam) – pobrane modele przenoszą się razem z nim, np. na większy dysk albo kartę pamięci.",
       "<b>Zasoby i zachowanie</b> – tryb automatyczny (aplikacja sama dopasowuje się do baterii i temperatury) albo ręczne limity; ustawiona liczba wątków obowiązuje w obu trybach (w automatycznym rój zmniejsza ją przy baterii, temperaturze i obciążeniu), limit RAM w trybie automatycznym obejmuje tylko wolną pamięć. Tryb zmienisz też przyciskami w " + hgo("ustawienia", "Ustawienia → Tryb pracy urządzeń", "modeBox") + " (każde urządzenie albo wszystkie naraz). Tryb <b>⚠ Wymuś</b> bierze dokładnie ustawione wartości – wątki także ponad liczbę rdzeni, pełny limit RAM nawet kosztem innych programów, bez zmniejszania przy obciążeniu; urządzenie może wtedy zwalniać, a w skrajnych przypadkach system może siłowo zamknąć procesy – wtedy urządzenie samo przechodzi na lżejsze ustawienia (wątki −1, RAM −1 GB na krok, aż do wartości trybu automatycznego; zmiana ustawień zaczyna od nowa; progi baterii i temperatury działają dalej). <b>Swap</b>: gdy model albo narzędzie nie zmieści się w RAM żadnego urządzenia, nawet po podzieleniu, rój uruchomi je na urządzeniu, na którym zmieści się razem ze swapem (wolniej; można wyłączyć w ustawieniach urządzenia); zadania naraz; rola w roju; co robić po połączeniu z Wi‑Fi (zapytaj o zgodę / dołącz sam / nie uruchamiaj).",
       "<b>Silnik LLM</b> – ścieżka llama-server (puste = wbudowany), kontekst, dodatkowe argumenty, trzymanie modelu w pamięci.",
@@ -187,7 +181,7 @@ const HELP = [
       "<b>Zewnętrzne serwery</b> – Ollama, LM Studio i inne serwery zgodne z OpenAI jako dodatkowe źródła modeli.",
       "<b>Test wydajności</b> – mierzy moc obliczeniową i pamięć; wynik pomaga rojowi dobierać zadania."])}
     <h4>Aktualizacje</h4>
-    ${hul(["<b>Nowa wersja</b>: <i>zapytaj o instalację</i> (domyślnie – każde urządzenie pyta: telefon powiadomieniem z przyciskami, Windows oknem, Linux powiadomieniem pulpitu, macOS oknem; odpowiedzi: Zainstaluj / Później – za 24 h / Pomiń tę wersję), <i>tylko pokaż</i> albo <i>instaluj automatycznie</i>.", "Przed instalacją urządzenie może <b>dokończyć bieżące zadania</b> (nie bierze nowych, czeka najwyżej ustawioną liczbę minut).", "Po aktualizacji aplikacja uruchamia się ponownie, a <b>załadowany model, rpc-server i usługi działają dalej</b> (albo – do wyboru – wczytują się / uruchamiają od nowa). Na Androidzie i w Windows wymiana całej aplikacji wczytuje modele od nowa.", "Przy każdym urządzeniu: <b>↻ Uruchom ponownie aplikację</b> (model i usługi zostają) i <b>↻ Uruchom ponownie usługi</b>.", "Karta <b>Aktualizacje</b> pokazuje wersję każdego urządzenia i dostępne wydanie. <b>Aktualizuj wszystkie</b> robi to po kolei, bez zatrzymywania roju.", "Kanał <b>beta</b> (każda nowa wersja) albo <b>stabilny</b> – w Ustawieniach.", "Aktualizację tego urządzenia albo całego roju uruchomisz też z menu aplikacji (Android), ikony w zasobniku (Windows, Linux) i skrótu w menu programów (Linux)."])}
+    ${hul(["<b>Nowa wersja</b>: <i>zapytaj o instalację</i> (domyślnie – każde urządzenie pyta: telefon powiadomieniem z przyciskami, Windows oknem, Linux powiadomieniem pulpitu, macOS oknem; odpowiedzi: Zainstaluj / Później – za 24 h / Pomiń tę wersję), <i>tylko pokaż</i> albo <i>instaluj automatycznie</i>.", "Przed instalacją urządzenie może <b>dokończyć bieżące zadania</b> (nie bierze nowych, czeka najwyżej ustawioną liczbę minut).", "Po aktualizacji aplikacja uruchamia się ponownie, a <b>załadowany model i rpc-server działają dalej</b> (albo – do wyboru – model wczytuje się od nowa). Na Androidzie i w Windows wymiana całej aplikacji wczytuje modele od nowa.", "Przy każdym urządzeniu: <b>↻ Uruchom ponownie aplikację</b> (model zostaje w pamięci).", "Karta <b>Aktualizacje</b> pokazuje wersję każdego urządzenia i dostępne wydanie. <b>Aktualizuj wszystkie</b> robi to po kolei, bez zatrzymywania roju.", "Kanał <b>beta</b> (każda nowa wersja) albo <b>stabilny</b> – w Ustawieniach.", "Aktualizację tego urządzenia albo całego roju uruchomisz też z menu aplikacji (Android), ikony w zasobniku (Windows, Linux) i skrótu w menu programów (Linux)."])}
     ${hgo("urzadzenia", "Urządzenia")}` },
 
   { id: "siec", t: "📶 Sieć", b: () => `
@@ -214,7 +208,7 @@ const HELP = [
     ${hul([
       "<b>Rój</b> – nazwa roju, domyślny model, kanał aktualizacji (beta/stabilny) i tryb aktualizacji (tylko powiadamiaj / instaluj sam).",
       "<b>Ciągłość pracy</b> – ile sekund czekać na mocniejsze urządzenia, zanim rój użyje mniejszego modelu; liczba kopii modelu klastra; <b>model awaryjny</b> na każdym urządzeniu; co robić z plikami, o których rój nie wie.",
-      "<b>Konta użytkowników</b> – logowanie hasłem z innych urządzeń. Role: <b>podgląd</b> (tylko ogląda), <b>użytkownik</b> (czat, zadania), <b>operator</b> (urządzenia, usługi, narzędzia), <b>administrator</b> (wszystko, w tym instalacja programów i klucze).",
+      "<b>Konta użytkowników</b> – logowanie hasłem z innych urządzeń. Role: <b>podgląd</b> (tylko ogląda), <b>użytkownik</b> (czat, zadania), <b>operator</b> (urządzenia, narzędzia), <b>administrator</b> (wszystko, w tym instalacja programów i klucze).",
       "<b>Gdzie są przechowywane modele</b> – folder modeli każdego urządzenia, wolne miejsce na dysku i ile zajmują pobrane modele. <b>Przenieś do innego folderu</b> otwiera okno wyboru folderu (na samym komputerze) albo pokazuje inne dyski i karty pamięci z polem na ścieżkę; potem widać, ile trzeba skopiować i ile jest tam miejsca, a <b>Przenieś</b> rusza z postępem i przyciskiem <b>Anuluj</b>. Na ten sam dysk nic nie jest kopiowane; na inny – kopia obok jest sprawdzana plik po pliku i dopiero potem aplikacja przełącza się na nią, a stara znika. Przerwane przenosiny zostawiają modele tam, gdzie były. <b>Z powrotem do folderu aplikacji</b> przywraca folder domyślny. Na czas przenosin silnik jest zatrzymany, a urządzenie nie bierze zadań; przenosiny nie ruszą w trakcie pobierania modelu.",
       "<b>Bezpieczeństwo</b> – szyfrowanie komunikacji między urządzeniami (TLS z certyfikatami roju), szyfrowanie dzielenia modelu, panel bez logowania na samym urządzeniu. Certyfikat roju możesz zainstalować w przeglądarce, żeby HTTPS nie ostrzegał.",
       "<b>Klucz roju</b> – główny sekret roju. Zmiana odłącza urządzenia, które go nie znają.",
@@ -311,19 +305,6 @@ const TUTORIALS = [
     "W " + hgo("modele", "Modele") + " → <b>🐝 Klaster modelu</b> wybierz duży model, urządzenie główne i pomocników.",
     "Plan pokaże podział pamięci i szacowaną prędkość. Kliknij <b>Włącz</b>.",
     "Czat z tym modelem będzie liczony na wszystkich wybranych urządzeniach. Najlepiej działa po kablu albo na szybkim Wi‑Fi 5/6."] },
-  { id: "t-jellyfin", t: "Domowy serwer filmów (Jellyfin)", lvl: "Usługi", s: () => [
-    "W " + hgo("uslugi", "Usługi") + " wybierz <b>Jellyfin (multimedia)</b> i przeczytaj opis pod listą.",
-    "Jeśli żadne urządzenie nie ma kontenerów, kliknij <b>zainstaluj</b> – wybierz komputer i <b>Podman</b>.",
-    "Kliknij <b>+ Dodaj</b>; po chwili stan zmieni się na „działa”.",
-    "Kliknij <b>Otwórz</b> i przejdź kreator Jellyfin; dodaj biblioteki /media/wyniki i /media/pobrane.",
-    "Własne foldery z filmami dopiszesz w <b>Edytuj</b> → volumes."] },
-  { id: "t-tunel", t: "Dostęp do roju z internetu (tunel Cloudflare)", lvl: "Usługi", s: () => [
-    "Potrzebujesz darmowego konta Cloudflare i własnej domeny dodanej do Cloudflare.",
-    "W panelu Cloudflare: Zero Trust → Networks → Tunnels → <b>Create tunnel</b> (Cloudflared) i skopiuj token.",
-    "W " + hgo("uslugi", "Usługi") + " dodaj <b>Tunel Cloudflare</b>; gdy brakuje programu, kliknij <b>zainstaluj</b> – rój pobierze cloudflared.",
-    "<b>Edytuj</b> → zamień WKLEJ_TOKEN na swój token, zapisz.",
-    "W Cloudflare dodaj Public hostname, np. roj.twojadomena.pl → <code>http://localhost:7700</code>.",
-    "Najpierw załóż konta z hasłami (" + hgo("ustawienia", "Ustawienia") + " → Konta) – panel w internecie wymaga logowania."] },
   { id: "t-konta", t: "Konta, role i szyfrowanie", lvl: "Bezpieczeństwo", s: () => [
     "W " + hgo("ustawienia", "Ustawienia") + " → <b>Konta użytkowników</b> utwórz konto administratora z hasłem.",
     "Dodaj konta domowników z rolą <b>użytkownik</b> (czat, zadania) albo <b>podgląd</b>.",
@@ -335,7 +316,7 @@ const TUTORIALS = [
     "Jako model wybierz <code>auto</code> albo konkretny model z listy.",
     "Test w terminalu: <code>curl http://ADRES:7700/v1/models -H \"Authorization: Bearer KLUCZ\"</code>."] },
   { id: "t-update", t: "Aktualizacja całego roju", lvl: "Utrzymanie", s: () => [
-    "W " + hgo("urzadzenia", "Urządzenia") + " → <b>Aktualizacje</b> ustaw: <i>Nowa wersja – zapytaj o instalację</i>, <i>Przed instalacją – dokończ bieżące zadania</i>, modele i usługi – <i>działają dalej</i>.",
+    "W " + hgo("urzadzenia", "Urządzenia") + " → <b>Aktualizacje</b> ustaw: <i>Nowa wersja – zapytaj o instalację</i>, <i>Przed instalacją – dokończ bieżące zadania</i>, modele – <i>działają dalej</i>.",
     "Gdy jest nowa wersja, na górze panelu pojawi się pasek. Otwórz " + hgo("urzadzenia", "Urządzenia") + " → <b>Aktualizacje</b>.",
     "Kliknij <b>Aktualizuj wszystkie</b> i potwierdź w oknie z pytaniem – rój aktualizuje urządzenia po kolei, każde najpierw kończy swoje zadania.",
     "Telefon zapyta o zgodę na instalację (Android wymaga potwierdzenia).",

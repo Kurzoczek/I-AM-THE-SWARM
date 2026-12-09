@@ -1,12 +1,11 @@
 package main
 
-// Ponowne uruchomienie aplikacji bez przerywania modeli i usług.
+// Restarting the app without interrupting loaded models.
 //
-// Silnik (llama-server), rpc-server i usługi natywne działają jako osobne procesy z dziennikiem
-// w pliku. Przy ponownym uruchomieniu aplikacji (aktualizacja, restart z panelu) rdzeń zapisuje
-// ich numery w pliku „procesy.json” i ich nie zamyka. Nowy rdzeń sprawdza, czy procesy żyją
-// (silnik – także czy odpowiada), i przejmuje je: załadowany model zostaje w pamięci, usługi
-// działają bez przerwy. Kontenery (Podman/Docker) i tak działają niezależnie od aplikacji.
+// The engine (llama-server) and rpc-server run as separate processes logging to files. When the
+// app restarts (update, restart from the panel) the core saves their PIDs in "procesy.json" and
+// leaves them running. The new core checks that they are alive (the engine also that it answers)
+// and adopts them: the loaded model stays in memory.
 //
 // Przed aktualizacją urządzenie może najpierw dokończyć bieżące zadania (nie bierze nowych).
 
@@ -36,12 +35,13 @@ type procRec struct {
 }
 
 type procFile struct {
-	T        time.Time `json:"t"`
-	Keep     bool      `json:"keep"`     // zapisane celowo przy ponownym uruchomieniu – przejmij
-	Services string    `json:"services"` // keep | restart (po aktualizacji)
-	Llama    *procRec  `json:"llama,omitempty"`
-	RPC      *procRec  `json:"rpc,omitempty"`
-	Native   []procRec `json:"native,omitempty"`
+	T     time.Time `json:"t"`
+	Keep  bool      `json:"keep"` // zapisane celowo przy ponownym uruchomieniu – przejmij
+	Llama *procRec  `json:"llama,omitempty"`
+	RPC   *procRec  `json:"rpc,omitempty"`
+	// Native – services started by older app versions (the services feature was removed);
+	// read only to close those leftover processes.
+	Native []procRec `json:"native,omitempty"`
 }
 
 var procMu sync.Mutex
@@ -69,14 +69,6 @@ func (a *App) procSnapshot() procFile {
 		pf.RPC = &procRec{PID: b.rpcProc.Pid, Bind: b.rpcBind, Port: a.cfg.Snapshot().Llama.RPCPort, Threads: b.rpcThreads, Exe: "rpc-server"}
 	}
 	b.mu.Unlock()
-	s := a.ag.svc
-	s.mu.Lock()
-	for id, n := range s.native {
-		if n.proc != nil {
-			pf.Native = append(pf.Native, procRec{PID: n.proc.Pid, ID: id, Sig: n.sig})
-		}
-	}
-	s.mu.Unlock()
 	return pf
 }
 
@@ -124,18 +116,18 @@ func (a *App) adoptProcs() {
 				p.Kill()
 				name := exe
 				if name == "" {
-					name = "usługi " + r.ID
+					name = "dawnej usługi " + r.ID
 				}
 				logf("Zamknięto osierocony proces %s (PID %d)", name, r.PID)
 			}
 		}
 	}
+	for i := range pf.Native {
+		kill(&pf.Native[i], "")
+	}
 	if !keep {
 		kill(pf.Llama, "llama-server")
 		kill(pf.RPC, "rpc-server")
-		for i := range pf.Native {
-			kill(&pf.Native[i], "")
-		}
 		return
 	}
 	if pf.Llama != nil {
@@ -148,20 +140,6 @@ func (a *App) adoptProcs() {
 	if pf.RPC != nil && !a.ag.be.adoptRPC(*pf.RPC) {
 		kill(pf.RPC, "rpc-server")
 	}
-	s := a.ag.svc
-	s.mu.Lock()
-	for _, r := range pf.Native {
-		if pf.Services == "restart" {
-			rr := r
-			s.mu.Unlock()
-			kill(&rr, "")
-			s.mu.Lock()
-			continue
-		}
-		s.adopted[r.ID] = r
-	}
-	s.restartContainers = pf.Services == "restart"
-	s.mu.Unlock()
 }
 
 // adopt – przejęcie działającego llama-server.
@@ -230,20 +208,16 @@ func watchAdopted(pid int, exited chan struct{}, gone func()) {
 
 // ---------- ponowne uruchomienie / aktualizacja ----------
 
-// restartKeep – zakończ rdzeń z kodem code, zostawiając modele i usługi (wg ustawień).
-func (a *App) restartKeep(code int, keepModels bool, services string) {
+// restartKeep – zakończ rdzeń z kodem code, zostawiając model w pamięci (wg ustawień).
+func (a *App) restartKeep(code int, keepModels bool) {
 	a.exiting.Store(true)
 	pf := a.procSnapshot()
-	pf.Keep, pf.Services = true, services
+	pf.Keep = true
 	b := a.ag.be
 	if !keepModels {
 		b.Stop()
 		b.EnsureRPC(false)
 		pf.Llama, pf.RPC = nil, nil
-	}
-	if services == "restart" {
-		a.ag.svc.stopNative()
-		pf.Native = nil
 	}
 	a.writeProcs(pf)
 	ensureRPCTunnelServer(false, 0)
@@ -255,50 +229,14 @@ func (a *App) restartKeep(code int, keepModels bool, services string) {
 func (a *App) shutdownAll() {
 	a.exiting.Store(true)
 	a.shutdown()
-	a.ag.svc.stopNative()
 	procMu.Lock()
 	os.Remove(procFilePath(a.dataDir))
 	procMu.Unlock()
 }
 
-func (s *ServiceRunner) stopNative() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for id, n := range s.native {
-		close(n.stop)
-		if n.proc != nil {
-			n.proc.Kill()
-		}
-		delete(s.native, id)
-	}
-}
-
-// RestartAll – ponowne uruchomienie usług tego urządzenia (natywnych i kontenerów).
-func (s *ServiceRunner) RestartAll() int {
-	s.mu.Lock()
-	engine := s.engine
-	n := 0
-	for _, x := range s.native {
-		if x.proc != nil {
-			x.proc.Kill() // pętla usługi uruchomi ją od nowa
-			n++
-		}
-	}
-	s.mu.Unlock()
-	if engine != "" {
-		if out, err := runTool(30*time.Second, engine, "ps", "--filter", "name=swarm-", "--format", "{{.Names}}"); err == nil {
-			for _, name := range strings.Fields(out) {
-				runTool(2*time.Minute, engine, "restart", name)
-				n++
-			}
-		}
-	}
-	return n
-}
-
-// updateRestartPolicy – co zrobić z modelami i usługami przy aktualizacji.
-func (a *App) updateRestartPolicy() (drain bool, drainMin int, keepModels bool, services string) {
-	drain, drainMin, keepModels, services = true, 15, true, "keep"
+// updateRestartPolicy – co zrobić z modelami przy aktualizacji.
+func (a *App) updateRestartPolicy() (drain bool, drainMin int, keepModels bool) {
+	drain, drainMin, keepModels = true, 15, true
 	a.cl.View(func(s *State) {
 		st := s.Settings
 		drain = st.UpdateRestart != "now"
@@ -306,9 +244,6 @@ func (a *App) updateRestartPolicy() (drain bool, drainMin int, keepModels bool, 
 			drainMin = st.UpdateDrainMin
 		}
 		keepModels = st.UpdateModels != "reload"
-		if st.UpdateServices == "restart" {
-			services = "restart"
-		}
 	})
 	return
 }

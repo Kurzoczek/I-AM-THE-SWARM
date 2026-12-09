@@ -76,7 +76,6 @@ func (s *Scheduler) tick() {
 		actions = append(actions, s.nodeEvents(st, reports, alive, grace)...)
 		actions = append(actions, s.jobs(st, reports, alive, grace)...)
 		if !grace {
-			actions = append(actions, s.assignServices(st, reports, alive)...)
 			actions = append(actions, s.routines(st)...)
 		}
 		if time.Since(s.lastVoters) > 5*time.Second && !grace {

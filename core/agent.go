@@ -33,45 +33,43 @@ type ToolInfo struct {
 }
 
 type Report struct {
-	ID           string               `json:"id"`
-	Name         string               `json:"name"`
-	HTTP         string               `json:"http"`
-	MAC          string               `json:"mac,omitempty"`
-	Update       UpdateStatus         `json:"update"`
-	AppVersion   string               `json:"appVersion"`
-	Metrics      Metrics              `json:"metrics"`
-	Accepting    bool                 `json:"accepting"`
-	Reason       string               `json:"reason"`
-	Threads      int                  `json:"threads"`
-	RAMBudget    uint64               `json:"ramBudget"`
-	RAMLimit     uint64               `json:"ramLimit,omitempty"`
-	RAMNote      string               `json:"ramNote,omitempty"`
-	SwapBudget   uint64               `json:"swapBudget,omitempty"` // swap, z którego rój skorzysta, gdy zabraknie RAM
-	ForceStep    int                  `json:"forceStep,omitempty"`  // tryb Wymuś: o ile kroków złagodzony
-	RPCSplit     []float64            `json:"rpcSplit,omitempty"`   // udziały urządzeń z RPCUse w wczytanym modelu
-	Slots        int                  `json:"slots"`
-	Running      []string             `json:"running"`
-	Models       []ModelInfo          `json:"models"`
-	LoadedModel  string               `json:"loadedModel"`
-	Tools        []ToolInfo           `json:"tools"`
-	RPC          string               `json:"rpc,omitempty"`
-	RPCMemMB     int                  `json:"rpcMemMb,omitempty"`
-	RPCUse       []string             `json:"rpcUse,omitempty"`       // rpc-servery innych urządzeń z częścią wczytanego tu modelu
-	LoadingModel string               `json:"loadingModel,omitempty"` // model właśnie wczytywany do pamięci
-	LoadingPct   int                  `json:"loadingPct,omitempty"`
-	LoadingSec   int                  `json:"loadingSec,omitempty"`
-	Bench        *BenchResult         `json:"bench,omitempty"`
-	RTT          map[string]float64   `json:"rtt"`
-	Limits       Limits               `json:"limits"`
-	Dirs         Dirs                 `json:"dirs"`
-	Downloads    []*DownloadInfo      `json:"downloads,omitempty"`
-	Suitability  float64              `json:"suitability"`
-	Caps         []string             `json:"caps"`
-	NativeOK     []string             `json:"nativeOk"`
-	Services     map[string]SvcStatus `json:"services"`
-	Web          WebStatus            `json:"web"`
-	ModelFiles   []ModelFile          `json:"modelFiles"`
-	ReceivedAt   time.Time            `json:"receivedAt"`
+	ID           string             `json:"id"`
+	Name         string             `json:"name"`
+	HTTP         string             `json:"http"`
+	MAC          string             `json:"mac,omitempty"`
+	Update       UpdateStatus       `json:"update"`
+	AppVersion   string             `json:"appVersion"`
+	Metrics      Metrics            `json:"metrics"`
+	Accepting    bool               `json:"accepting"`
+	Reason       string             `json:"reason"`
+	Threads      int                `json:"threads"`
+	RAMBudget    uint64             `json:"ramBudget"`
+	RAMLimit     uint64             `json:"ramLimit,omitempty"`
+	RAMNote      string             `json:"ramNote,omitempty"`
+	SwapBudget   uint64             `json:"swapBudget,omitempty"` // swap, z którego rój skorzysta, gdy zabraknie RAM
+	ForceStep    int                `json:"forceStep,omitempty"`  // tryb Wymuś: o ile kroków złagodzony
+	RPCSplit     []float64          `json:"rpcSplit,omitempty"`   // udziały urządzeń z RPCUse w wczytanym modelu
+	Slots        int                `json:"slots"`
+	Running      []string           `json:"running"`
+	Models       []ModelInfo        `json:"models"`
+	LoadedModel  string             `json:"loadedModel"`
+	Tools        []ToolInfo         `json:"tools"`
+	RPC          string             `json:"rpc,omitempty"`
+	RPCMemMB     int                `json:"rpcMemMb,omitempty"`
+	RPCUse       []string           `json:"rpcUse,omitempty"`       // rpc-servery innych urządzeń z częścią wczytanego tu modelu
+	LoadingModel string             `json:"loadingModel,omitempty"` // model właśnie wczytywany do pamięci
+	LoadingPct   int                `json:"loadingPct,omitempty"`
+	LoadingSec   int                `json:"loadingSec,omitempty"`
+	Bench        *BenchResult       `json:"bench,omitempty"`
+	RTT          map[string]float64 `json:"rtt"`
+	Limits       Limits             `json:"limits"`
+	Dirs         Dirs               `json:"dirs"`
+	Downloads    []*DownloadInfo    `json:"downloads,omitempty"`
+	Suitability  float64            `json:"suitability"`
+	Caps         []string           `json:"caps"`
+	Web          WebStatus          `json:"web"`
+	ModelFiles   []ModelFile        `json:"modelFiles"`
+	ReceivedAt   time.Time          `json:"receivedAt"`
 }
 
 type Agent struct {
@@ -80,7 +78,7 @@ type Agent struct {
 	mc   *metricsCollector
 	be   *Backend
 	dl   *Downloader
-	svc  *ServiceRunner
+	caps capsCache
 	web  *WebHost
 	self NodeInfo
 
@@ -105,7 +103,6 @@ func newAgent(cfg *Config, cl *Cluster, self NodeInfo) *Agent {
 	a := &Agent{cfg: cfg, cl: cl, self: self, mc: newMetricsCollector(), be: newBackend(cfg), upd: newUpdater(),
 		active: map[string]context.CancelFunc{}, rtt: map[string]float64{}, pulling: map[string]bool{}, accepting: true}
 	a.dl = newDownloader(cfg, a.be)
-	a.svc = newServiceRunner(a)
 	a.dl.hfToken = func() string {
 		var t string
 		a.cl.View(func(s *State) { t = s.Settings.HFToken })
@@ -129,7 +126,6 @@ func (a *Agent) Run(ctx context.Context) {
 	go a.loop(ctx, 60*time.Second, a.cleanFiles)
 	go a.loop(ctx, 5*time.Second, func() {
 		if a.cfg.Snapshot().SetupDone {
-			a.svc.Reconcile()
 			a.web.Reconcile()
 		}
 	})
@@ -400,11 +396,7 @@ func (a *Agent) buildReport() *Report {
 	var rel *Release
 	a.cl.View(func(s *State) { rel = s.channelRelease() })
 	r.Update = a.upd.status(rel)
-	r.Caps = a.svc.Caps()
-	var specs []ServiceSpec
-	a.cl.View(func(st *State) { specs = append(specs, st.Settings.Services...) })
-	r.NativeOK = a.svc.NativeOK(specs)
-	r.Services = a.svc.Statuses()
+	r.Caps = a.caps.Get()
 	r.Web = a.web.Status()
 	r.ModelFiles = scanModelFiles(cfg.Dirs.Models)
 	r.Suitability = a.suitability()

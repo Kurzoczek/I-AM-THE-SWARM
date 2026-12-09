@@ -16,7 +16,7 @@ Homepage: https://github.com/Kurzoczek/I-AM-THE-SWARM
 Section: net
 Priority: optional
 Recommends: python3-pyqt6
-Suggests: llama.cpp, podman
+Suggests: llama.cpp
 Description: I am THE SWARM – klaster obliczeniowy z Twoich urządzeń
  Łączy komputery i telefony w sieci Wi-Fi w jeden rój: rozdziela zadania
  (czat LLM, obrazy, mowa, muzyka, usługi), przenosi pracę przy awarii urządzenia.

@@ -463,7 +463,6 @@ function partialUpdate(){
   if(TAB==="modele") updModels();
   if(TAB==="urzadzenia") updDevList();
   if(TAB==="czat") updChatModels();
-  if(TAB==="uslugi") updSvcList();
   if(TAB==="zdarzenia") updEvents();
   const mb=$("#modeBox"); if(mb && !mb.contains(document.activeElement)) mb.innerHTML=modeBoxHTML();
 }
@@ -1238,12 +1237,10 @@ function jobDetails(id){
 
 // ---------- Pliki ----------
 function vPliki(){
-  setTimeout(drawShares,0);
   $("#main").innerHTML = bannerHTML()+`<div class="card"><div class="row"><h3 style="flex:3;margin:0">Pliki w roju</h3>
    <div style="flex:0 0 auto"><input type="file" id="upF" class="hidden"><button class="b" onclick="$('#upF').click()">⬆ Wgraj plik</button></div></div>
    <p class="muted small">Wyniki narzędzi i pliki wgrane z przeglądarki. Każdy plik może mieć kopie na kilku urządzeniach – pobierzesz go z dowolnego, dopóki któraś kopia jest dostępna.</p>
-   <div style="overflow:auto"><table id="filesT"></table></div></div>
-   <div class="card" style="margin-top:14px" id="sharesBox"></div>`;
+   <div style="overflow:auto"><table id="filesT"></table></div></div>`;
   $("#upF").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; toast("Wysyłanie…"); try{ const r=await fetch("/api/upload?name="+encodeURIComponent(f.name),{method:"POST",headers:{"Authorization":"Bearer "+KEY},body:f}); if(!r.ok) throw new Error("HTTP "+r.status); toast("Wgrano"); refresh(); }catch(err){ toast(err.message); } };
   updFilesTable();
 }
@@ -1683,13 +1680,12 @@ function drawUpdates(){
      <div><label>Nowa wersja</label><select id="u_auto" onchange="updSet()">${[["ask","zapytaj o instalację na każdym urządzeniu"],["notify","tylko pokaż, zainstaluję sam"],["install","instaluj automatycznie (po kolei)"]].map(([v,t])=>`<option value="${v}" ${(st.updateAuto||"ask")===v?"selected":""}>${t}</option>`).join("")}</select></div></div>
      <div class="row"><div><label>Przed instalacją</label><select id="u_rs" onchange="updSet()"><option value="drain" ${st.updateRestart!=="now"?"selected":""}>dokończ bieżące zadania (nie bierz nowych)</option><option value="now" ${st.updateRestart==="now"?"selected":""}>instaluj od razu (zadania przejmą inne urządzenia)</option></select></div>
       <div><label>Czekaj na zadania najwyżej (min)</label><input id="u_dm" type="number" min="1" max="240" value="${st.updateDrainMin||15}" onchange="updSet()"></div></div>
-     <div class="row"><div><label>Po aktualizacji – modele w pamięci</label><select id="u_mod" onchange="updSet()"><option value="keep" ${st.updateModels!=="reload"?"selected":""}>działają dalej (bez ponownego wczytywania)</option><option value="reload" ${st.updateModels==="reload"?"selected":""}>wczytaj od nowa</option></select></div>
-      <div><label>Po aktualizacji – usługi</label><select id="u_svc" onchange="updSet()"><option value="keep" ${st.updateServices!=="restart"?"selected":""}>działają dalej bez przerwy</option><option value="restart" ${st.updateServices==="restart"?"selected":""}>uruchom ponownie</option></select></div></div>
+     <div class="row"><div><label>Po aktualizacji – modele w pamięci</label><select id="u_mod" onchange="updSet()"><option value="keep" ${st.updateModels!=="reload"?"selected":""}>działają dalej (bez ponownego wczytywania)</option><option value="reload" ${st.updateModels==="reload"?"selected":""}>wczytaj od nowa</option></select></div></div>
      <div class="row" style="margin-top:6px;align-items:center"><div class="small" style="flex:3">🔓 <b>Bez pytania</b>: ${(()=>{const sl=nodes().filter(n=>(st.updateSilent||{})[n.id]); return sl.length?sl.map(n=>esc(n.name)).join(", "):"żadne urządzenie"})()} – te urządzenia koordynator aktualizuje sam, od razu po wydaniu nowej wersji (także przy „zapytaj”). Ustawisz to przy każdym urządzeniu na liście.</div>
       <div style="flex:0 0 auto;display:flex;gap:6px"><button class="b2" onclick="setSilentAll(true)">Wszystkie</button><button class="b2" onclick="setSilentAll(false)">Żadne</button></div></div>
-     <p class="small muted">Aplikacja uruchamia się po aktualizacji ponownie, a załadowany model, udostępniona pamięć (rpc-server) i usługi działają dalej. Wyjątek: przy wymianie całej aplikacji na Androidzie i w Windows modele wczytują się od nowa (system wymienia pliki programu); kontenery działają zawsze niezależnie od aplikacji.</p>`:""}</div>`;
+     <p class="small muted">Aplikacja uruchamia się po aktualizacji ponownie, a załadowany model i udostępniona pamięć (rpc-server) działają dalej. Wyjątek: przy wymianie całej aplikacji na Androidzie i w Windows modele wczytują się od nowa (system wymienia pliki programu).</p>`:""}</div>`;
 }
-// pytanie przed instalacją: co, gdzie i co stanie się z modelami i usługami
+// confirmation before installing: what, where and what happens to loaded models
 function updConfirm(ids,doIt){
   const st=S.state.settings, u=S.state.update||{}, rel=st.updateChannel==="stable"?u.stable:u.beta;
   const names=ids.map(nodeName).map(esc).join(", ");
@@ -1698,7 +1694,6 @@ function updConfirm(ids,doIt){
    <ul class="small" style="padding-left:18px">
     <li>${st.updateRestart==="now"?"Instalacja od razu – bieżące zadania przejmą inne urządzenia.":`Każde urządzenie najpierw dokończy bieżące zadania (najwyżej ${st.updateDrainMin||15} min) i nie weźmie nowych.`}</li>
     <li>Załadowane modele: ${st.updateModels==="reload"?"zostaną wczytane od nowa":"działają dalej – aplikacja uruchamia się ponownie bez ich przerywania"} (na Androidzie i w Windows przy wymianie aplikacji – od nowa).</li>
-    <li>Usługi: ${st.updateServices==="restart"?"zostaną uruchomione ponownie":"działają dalej bez przerwy"}.</li>
     ${(()=>{ const ask=ids.filter(id=>{ const r=rep(id), c=r&&r.update&&r.update.silent; return c&&c!=="silent"; }); return ask.length?`<li>Potwierdzenie na urządzeniu będzie potrzebne na: ${ask.map(nodeName).map(esc).join(", ")} (${ask.map(id=>esc((SILENT_CAPS[rep(id).update.silent]||[,""])[1])).join("; ")}).</li>`:"<li>Wszystkie wybrane urządzenia zainstalują aktualizację bez pytania.</li>"; })()}</ul>
    ${rel?`<p class="small"><a target="_blank" rel="noopener" style="color:var(--acc2)" href="https://github.com/Kurzoczek/I-AM-THE-SWARM/releases/tag/${esc(rel.tag)}">Co nowego w ${esc(rel.tag)} ↗</a> · zmienisz to w Urządzenia → Aktualizacje</p>`:""}
    <div class="row" style="margin-top:10px"><button class="b" id="ucGo">⬆ Zainstaluj</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
@@ -1712,7 +1707,7 @@ async function updAct(action,node){
   return updActRun(action,node);
 }
 async function updActRun(action,node){ try{ await api("/api/updates",{json:{action,node}}); toast({check:"Sprawdzono",all:"Aktualizacja ruszyła – po kolei",node:"Aktualizacja urządzenia ruszyła",stop:"Kolejka przerwana"}[action]); refresh(); }catch(e){ toast(e.message); } }
-async function updSet(){ if(await saveSettings(st=>{ st.updateChannel=$("#u_ch").value; st.updateAuto=$("#u_auto").value; st.updateRestart=$("#u_rs").value; st.updateDrainMin=Math.max(1,+$("#u_dm").value||15); st.updateModels=$("#u_mod").value; st.updateServices=$("#u_svc").value; })) toast("Zapisano"); }
+async function updSet(){ if(await saveSettings(st=>{ st.updateChannel=$("#u_ch").value; st.updateAuto=$("#u_auto").value; st.updateRestart=$("#u_rs").value; st.updateDrainMin=Math.max(1,+$("#u_dm").value||15); st.updateModels=$("#u_mod").value; })) toast("Zapisano"); }
 function verOf(r){ if(!r) return "—"; const u=r.update||{}; return esc(r.appVersion+(u.build?" ("+u.build+")":""))+(u.available?` <span class="badge warn" title="dostępna ${esc(u.available)}">⬆ ${esc(u.available)}</span>`:""); }
 // „aktualizuj bez pytania” – przełącznik (admin) i czy system urządzenia rzeczywiście nie zapyta
 const SILENT_CAPS={silent:["✓","system nie pyta"],once:["①","pierwszą aktualizację trzeba raz potwierdzić na urządzeniu – potem bez pytania"],permission:["⚠","Android: brak zgody „Instalowanie nieznanych aplikacji” – telefon pokaże jednorazową prośbę"],ask:["⚠","ten system zawsze pyta (Android starszy niż 12)"]};
@@ -1742,9 +1737,9 @@ function updDevList(){
     <td style="white-space:nowrap">${can("operator")?`<button class="b2" onclick="editDevice('${n.id}')">Zarządzaj</button>`:""}${!alive(n.id)&&n.mac&&can("operator")?` <button class="b2" onclick="nodeAct('${n.id}','wol')" title="Wake-on-LAN">⏻ Obudź</button>`:""}</td></tr>`}).join("")}</table></div></div>`;
 }
 async function manage(id,action){
-  const msg={restart:"Uruchomić ponownie aplikację na tym urządzeniu? Załadowany model i usługi działają dalej; zadanie liczone właśnie na tym urządzeniu zostanie dokończone przez rój.","restart-services":"Uruchomić ponownie usługi tego urządzenia (programy i kontenery)? Na kilka sekund będą niedostępne.",quit:"Zamknąć aplikację na tym urządzeniu? Nie uruchomi się sama, dopóki ktoś jej nie włączy (albo urządzenie nie połączy się ponownie z Wi‑Fi, jeśli tak ustawiono)."}[action];
+  const msg={restart:"Uruchomić ponownie aplikację na tym urządzeniu? Załadowany model działa dalej; zadanie liczone właśnie na tym urządzeniu zostanie dokończone przez rój.",quit:"Zamknąć aplikację na tym urządzeniu? Nie uruchomi się sama, dopóki ktoś jej nie włączy (albo urządzenie nie połączy się ponownie z Wi‑Fi, jeśli tak ustawiono)."}[action];
   if(msg && !confirm(msg)) return;
-  try{ await api(`/api/node/${id}/local/manage`,{json:{action}}); toast({restart:"Uruchamianie ponowne…","restart-services":"Usługi uruchamiane ponownie…",quit:"Zamykanie aplikacji…",pause:"Praca wstrzymana",resume:"Praca wznowiona"}[action]); setTimeout(()=>{ if(DEV_OPEN===id && action!=="quit") editDevice(id); },1500); }catch(e){ toast(e.message); }
+  try{ await api(`/api/node/${id}/local/manage`,{json:{action}}); toast({restart:"Uruchamianie ponowne…",quit:"Zamykanie aplikacji…",pause:"Praca wstrzymana",resume:"Praca wznowiona"}[action]); setTimeout(()=>{ if(DEV_OPEN===id && action!=="quit") editDevice(id); },1500); }catch(e){ toast(e.message); }
 }
 function leaveDialog(id){
   id=id||S.self; const me=id===S.self;
@@ -1781,7 +1776,7 @@ window.addEventListener("hashchange",()=>hashAction());
 async function nodeAct(id,action){
   try{ await api("/api/nodes/"+id,{json:{action}}); toast({lead:"Przekazano rolę koordynatora",wol:"Wysłano sygnał wybudzenia"}[action]); refresh(); }catch(e){ toast(e.message); }
 }
-// Dziennik urządzenia: aplikacja (plik z datami, z rotacją), silnik modeli, rpc-server, usługi.
+// Device log: app (dated file with rotation), model engine, rpc-server.
 const DLOG={};
 async function showDevLog(id,keep){
   const st=DLOG[id]||(DLOG[id]={source:"app",lines:500,q:""});
@@ -2082,8 +2077,7 @@ async function editDevice(id){
   box.innerHTML = `<div class="card" style="margin-top:14px">
    <div class="row"><h3 style="flex:3;margin:0">Zarządzanie: ${esc(c.name)}</h3><div style="flex:0 0 auto"><button class="b2" onclick="DEV_OPEN=null;$('#devEdit').innerHTML=''">Zamknij</button></div></div>
    <div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0">
-    <button class="b2" onclick="manage('${id}','restart')" title="model w pamięci i usługi działają dalej">↻ Uruchom ponownie aplikację</button>
-    <button class="b2" onclick="manage('${id}','restart-services')">↻ Uruchom ponownie usługi</button>
+    <button class="b2" onclick="manage('${id}','restart')" title="model w pamięci działa dalej">↻ Uruchom ponownie aplikację</button>
     ${c.paused?`<button class="b2" onclick="manage('${id}','resume')">▶ Wznów pracę</button>`:`<button class="b2" onclick="manage('${id}','pause')">⏸ Wstrzymaj pracę</button>`}
     <button class="b2" onclick="manage('${id}','quit')">⏹ Zamknij aplikację</button>
     <button class="b2" onclick="showDevLog('${id}')">📜 Dziennik</button>
@@ -2347,100 +2341,17 @@ function poolText(){
   return `${fmtB(mem)} · ${gf.toFixed(0)}`;
 }
 
-// ================= Usługi (w stylu homedroid) =================
-const SVC_CATALOG = {
-  "Jellyfin (multimedia)": {name:"Jellyfin",kind:"docker",image:"jellyfin/jellyfin",ports:["8096:8096"],volumes:["{data}/config:/config","{data}/cache:/cache","{outputs}:/media/wyniki","{downloads}:/media/pobrane"],webPort:8096,note:"Serwer filmów i muzyki",
-    desc:"Twoja domowa „Netflix”: filmy, seriale, muzyka i zdjęcia z dysków roju, odtwarzane w przeglądarce, na telewizorze (aplikacja Jellyfin) i telefonie. Wyniki zadań roju i pobrane pliki są od razu widoczne jako biblioteki.",
-    tut:["Zainstaluj Podmana albo Dockera na komputerze, który ma pracować jako serwer (przycisk „Zainstaluj potrzebne programy”).","Dodaj usługę – rój wybierze urządzenie z kontenerami (możesz ją przypiąć w „Edytuj”).","Gdy stan zmieni się na „działa”, kliknij „Otwórz” i przejdź kreator Jellyfin (konto administratora, język polski).","Dodaj biblioteki: /media/wyniki (wyniki roju) i /media/pobrane; własne foldery dopisz w „Edytuj” → volumes, np. \"/home/ja/Filmy:/media/filmy\".","Na telewizorze i telefonie zainstaluj aplikację Jellyfin i wpisz adres z przycisku „Otwórz”."]},
-  "qBittorrent": {name:"qBittorrent",kind:"docker",image:"lscr.io/linuxserver/qbittorrent",ports:["8081:8081","6881:6881","6881:6881/udp"],env:["WEBUI_PORT=8081"],volumes:["{data}/config:/config","{downloads}:/downloads"],webPort:8081,note:"Pobieranie torrentów",
-    desc:"Klient torrent z panelem w przeglądarce. Pobrane pliki trafiają do folderu „Pobrane” urządzenia, więc widzi je też Jellyfin.",
-    tut:["Zainstaluj Podmana albo Dockera.","Dodaj usługę i poczekaj na stan „działa”.","Hasło pierwszego logowania (użytkownik admin) znajdziesz w dzienniku urządzenia: Urządzenia → Zarządzaj → 📜 Dziennik (szukaj „temporary password”).","Po zalogowaniu zmień hasło: Narzędzia → Opcje → Interfejs WWW."]},
-  "Home Assistant": {name:"Home Assistant",kind:"docker",image:"ghcr.io/home-assistant/home-assistant:stable",hostNet:true,volumes:["{data}/config:/config"],webPort:8123,note:"Inteligentny dom (sieć hosta – najlepiej Linux)",
-    desc:"Centrum inteligentnego domu: oświetlenie, gniazdka, czujniki, automatyzacje. Używa sieci hosta, żeby wykrywać urządzenia w domu – działa najlepiej na Linuksie.",
-    tut:["Zainstaluj Podmana albo Dockera na komputerze z Linuksem, który jest stale włączony.","Dodaj usługę i przypnij ją do tego komputera (Edytuj → Przypnij), żeby nie wędrowała między urządzeniami.","Otwórz panel (port 8123) i utwórz konto.","Dodaj integracje: Ustawienia → Urządzenia i usługi → Dodaj integrację."]},
-  "AdGuard Home": {name:"AdGuard Home",kind:"docker",image:"adguard/adguardhome",ports:["3000:3000","5353:53/udp","5353:53/tcp","8082:80"],volumes:["{data}/work:/opt/adguardhome/work","{data}/conf:/opt/adguardhome/conf"],webPort:3000,note:"Blokowanie reklam w sieci (DNS na porcie 5353)",
-    desc:"Filtr reklam i śledzenia dla całej sieci domowej (serwer DNS). Port 53 jest zwykle zajęty, więc usługa odpowiada na porcie 5353 – do użycia w routerze ustaw przekierowanie albo zmień port w „Edytuj”.",
-    tut:["Zainstaluj Podmana albo Dockera i dodaj usługę.","Otwórz kreator (port 3000), ustaw konto administratora.","W routerze ustaw serwer DNS na adres tego urządzenia (jeśli router pozwala podać port – 5353).","Przypnij usługę do jednego urządzenia – adres DNS nie powinien się zmieniać."]},
-  "Syncthing": {name:"Syncthing",kind:"docker",image:"syncthing/syncthing",ports:["8384:8384","22000:22000"],volumes:["{data}:/var/syncthing","{outputs}:/var/syncthing/wyniki"],webPort:8384,note:"Synchronizacja folderów",
-    desc:"Synchronizuje foldery między komputerami i telefonami bez chmury. Wyniki zadań roju są udostępnione jako folder „wyniki”.",
-    tut:["Zainstaluj Podmana albo Dockera i dodaj usługę.","Otwórz panel (port 8384) i ustaw hasło (Akcje → Ustawienia → GUI).","Na telefonie zainstaluj Syncthing, dodaj to urządzenie po identyfikatorze (Akcje → Pokaż ID) i udostępnij folder."]},
-  "Vaultwarden (hasła)": {name:"Vaultwarden",kind:"docker",image:"vaultwarden/server",ports:["8083:80"],volumes:["{data}:/data"],webPort:8083,note:"Menedżer haseł",
-    desc:"Własny serwer haseł zgodny z aplikacjami Bitwarden (telefon, przeglądarka). Hasła zostają w domu.",
-    tut:["Zainstaluj Podmana albo Dockera, dodaj usługę i PRZYPNIJ ją do jednego urządzenia (dane haseł nie powinny wędrować).","Aplikacje Bitwarden wymagają HTTPS – najprościej przez usługę „Tunel Cloudflare” albo odwrotne proxy.","Utwórz konto w panelu, potem w aplikacji Bitwarden wybierz „Serwer własny” i podaj adres."]},
-  "Immich (zdjęcia)": {name:"Immich",kind:"docker",image:"ghcr.io/immich-app/immich-server:release",ports:["2283:2283"],volumes:["{data}/upload:/usr/src/app/upload"],env:["DB_HOSTNAME=immich-db"],webPort:2283,note:"Wymaga bazy PostgreSQL i Redis – zalecana instalacja docker compose; ten wpis to punkt wyjścia",
-    desc:"Kopia zapasowa zdjęć z telefonów z rozpoznawaniem twarzy i wyszukiwaniem (jak Zdjęcia Google). Potrzebuje też bazy PostgreSQL i Redis – pełna instalacja przez docker compose według instrukcji Immich.",
-    tut:["Zainstaluj Dockera (z obsługą compose) na komputerze z dużym dyskiem.","Postępuj według instrukcji https://immich.app/docs/install/docker-compose – uruchomi bazę i serwer.","Ten wpis w roju możesz potem zostawić wyłączony albo zmienić na „native” uruchamiający docker compose up."]},
-  "Tunel Cloudflare": {name:"Tunel Cloudflare",kind:"native",command:"cloudflared",args:["tunnel","--no-autoupdate","run","--token","WKLEJ_TOKEN"],needs:["cloudflared"],note:"Dostęp z internetu bez przekierowania portów",
-    desc:"Udostępnia wybrane usługi roju w internecie pod Twoją domeną, przez szyfrowany tunel Cloudflare – bez otwierania portów na routerze.",
-    tut:["Zainstaluj cloudflared (przycisk „Zainstaluj potrzebne programy”) – rój pobierze go sam.","W panelu Cloudflare: Zero Trust → Networks → Tunnels → Create tunnel, skopiuj token.","W usłudze kliknij „Edytuj” i zamień WKLEJ_TOKEN na swój token.","W Cloudflare dodaj „Public hostname”, np. panel.twojadomena.pl → http://localhost:7700."]},
-  "Własny program": {name:"Mój program",kind:"native",command:"moj-program",args:[],webPort:0,note:"",
-    desc:"Dowolny program uruchamiany przez rój na jednym z urządzeń. Gdy urządzenie zniknie, rój uruchomi go na innym, które ma ten program.",
-    tut:["Zainstaluj program na urządzeniach, które mogą go uruchamiać.","Dodaj usługę i w „Edytuj” wpisz polecenie (command), argumenty (args) i port panelu (webPort)."]}
-};
-const svcNeeds=sp=>{ const c=Object.values(SVC_CATALOG).find(x=>x.name===sp.name&&x.kind===sp.kind)||{}; return sp.needs||c.needs||(sp.kind==="docker"?["podman","docker"]:[]); };
-const svcInfo=sp=>{ const c=Object.values(SVC_CATALOG).find(x=>x.name===sp.name)||{}; return {desc:sp.desc||c.desc||"",tut:sp.tut||c.tut||[]}; };
+// ================= website and AI routines =================
 function vUslugi(){
   $("#main").innerHTML = bannerHTML()+`
-  <div class="card"><div class="row"><h3 style="flex:3;margin:0">Usługi roju</h3><div style="flex:0 0 auto"><select id="svcCat" style="width:auto">${Object.keys(SVC_CATALOG).map(k=>`<option>${esc(k)}</option>`).join("")}</select> <button class="b" id="svcAdd">+ Dodaj</button> <button class="b2" onclick="goHelp('uslugi')">❓ Pomoc</button></div></div>
-   <div id="svcCatInfo" class="small" style="margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:10px"></div>
-   <p class="muted small">Usługi działają na urządzeniu wybranym przez rój (kontenery: Podman/Docker na komputerze; natywne: program zainstalowany na urządzeniu). Gdy urządzenie zniknie, usługa uruchomi się na innym – z danymi zapisanymi na nowym urządzeniu. Telefony z Androidem nie uruchamiają usług.</p>
-   <div style="overflow:auto"><table id="svcT"></table></div><div id="svcEdit"></div></div>
-  <div class="grid" style="margin-top:14px">
+  <div class="grid">
    <div class="card" id="webBox"></div>
    <div class="card" id="routBox"></div>
   </div>`;
-  const info=()=>{ const t=SVC_CATALOG[$("#svcCat").value]; const nd=svcNeeds(t);
-    $("#svcCatInfo").innerHTML=`<b>${esc(t.name)}</b> – ${esc(t.desc||t.note||"")}${nd.length?`<br><span class="muted">Potrzebne: ${nd.map(instName).join(" lub ")} · ${svcCapable(t).length?`może działać na: ${svcCapable(t).map(nodeName).map(esc).join(", ")}`:`<span style="color:var(--warn)">żadne urządzenie nie ma go teraz</span> – <a href="#" onclick="svcInstallDialog(${esc(JSON.stringify(nd))});return false">zainstaluj</a>`}</span>`:""}
-     ${(t.tut||[]).length?`<details data-k="tut" style="margin-top:6px"><summary>Samouczek krok po kroku</summary><ol style="padding-left:18px">${t.tut.map(x=>`<li>${esc(x)}</li>`).join("")}</ol></details>`:""}`; };
-  $("#svcCat").onchange=info; info();
-  $("#svcAdd").onclick=async()=>{ const t=JSON.parse(JSON.stringify(SVC_CATALOG[$("#svcCat").value])); delete t.desc; delete t.tut;
-    if((S.state.settings.services||[]).some(x=>x.name===t.name) && !confirm(`Usługa „${t.name}” już jest na liście. Dodać drugą?`)) return;
-    t.id=newId(); t.enabled=true; await saveSettings(st=>{ st.services=(st.services||[]).concat([t]); }); toast("Dodano usługę – rój wybierze urządzenie"); };
-  updSvcList(); drawWeb(); drawRoutines();
-}
-// urządzenia, na których usługa mogłaby działać
-function svcCapable(sp){ return nodes().filter(n=>{ const r=rep(n.id); if(!r||!alive(n.id)) return false;
-  if(sp.kind==="docker") return (r.caps||[]).includes("kontenery");
-  return sp.id?(r.nativeOk||[]).includes(sp.id):(r.caps||[]).includes(sp.command); }).map(n=>n.id); }
-function svcInstallDialog(ids){
-  const pcs=nodes().filter(n=>alive(n.id)&&n.platform!=="android");
-  modal(`<h3>Zainstaluj potrzebne programy</h3>
-   <p class="small muted">Wybierz komputer, na którym usługa ma działać. Rój zainstaluje program sam (pobranie z GitHuba, menedżer pakietów Linuksa, winget na Windows lub Homebrew na macOS). Postęp zobaczysz w zakładce Narzędzia → Programy.</p>
-   <label>Urządzenie</label><select id="siN">${pcs.map(n=>`<option value="${n.id}">${esc(n.name)} – ${platIcon(n.platform)}</option>`).join("")||"<option value=''>brak dostępnych komputerów</option>"}</select>
-   <div class="row" style="margin-top:10px">${ids.map(id=>`<button class="b" onclick="closeModal();installProg($('#siN')?$('#siN').value:'',${esc(JSON.stringify(id))})">⬇ ${esc(instName(id))}</button>`).join("")}<button class="b2" onclick="closeModal()">Anuluj</button></div>
-   ${ids.includes("podman")?`<p class="small muted">Podman działa bez uprawnień administratora – zalecany. Na Windows wymaga WSL2 (po instalacji: „podman machine init”, „podman machine start”).</p>`:""}`);
-}
-function svcHelp(id){
-  const sp=S.state.settings.services.find(s=>s.id===id); const inf=svcInfo(sp);
-  modal(`<h3>${esc(sp.name)}</h3><p>${esc(inf.desc||sp.note||"")}</p>
-   ${inf.tut.length?`<h3>Samouczek</h3><ol style="padding-left:18px">${inf.tut.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>`:""}
-   <p class="small muted">${sp.kind==="docker"?`Kontener: <code>${esc(sp.image)}</code>`:`Program: <code>${esc(sp.command)}</code>`}${sp.webPort?` · panel na porcie ${sp.webPort}`:""}</p>
-   <div class="row"><button class="b2" onclick="closeModal()">Zamknij</button></div>`);
+  drawWeb(); drawRoutines();
 }
 function newId(){ const a=new Uint8Array(6); (crypto.getRandomValues?crypto.getRandomValues(a):a); return [...a].map(x=>x.toString(16).padStart(2,"0")).join(""); }
 async function saveSettings(fn){ const st=JSON.parse(JSON.stringify(S.state.settings)); fn(st); try{ await api("/api/settings",{method:"PUT",json:st}); await refresh(); return true; }catch(e){ toast(e.message); return false; } }
-function updSvcList(){
-  const t=$("#svcT"); if(!t) return;
-  const svcs=S.state.settings.services||[];
-  t.innerHTML=`<tr><th>Usługa</th><th>Urządzenie</th><th>Stan</th><th></th></tr>`+(svcs.map(sp=>{
-    const nid=(S.state.svcAssign||{})[sp.id]; const r=nid&&rep(nid); const stt=r&&r.services&&r.services[sp.id];
-    const url=stt&&stt.url;
-    return `<tr><td><b>${esc(sp.name)}</b><div class="small muted">${sp.kind==="docker"?"kontener "+esc(sp.image):"program "+esc(sp.command)}${sp.note?" · "+esc(sp.note):""}</div></td>
-    <td>${nid?esc(nodeName(nid)):(sp.enabled?(svcCapable(sp).length?'<span class="muted">czeka na urządzenie</span>':`<span style="color:var(--warn)">brak urządzenia z ${esc(svcNeeds(sp).map(instName).join("/")||sp.command)}</span>${svcNeeds(sp).length?`<div><a href="#" class="small" onclick='svcInstallDialog(${esc(JSON.stringify(svcNeeds(sp)))});return false'>zainstaluj potrzebne programy</a></div>`:""}`):"—")}${sp.node?`<div class="small muted">przypięta</div>`:""}</td>
-    <td>${!sp.enabled?'<span class="pill st-cancelled">wyłączona</span>':stt?`<span class="pill ${stt.status==="działa"?"st-done":stt.status==="błąd"?"st-failed":"st-running"}">${esc(stt.status)}</span>${stt.error?`<div class="small" style="color:var(--err)">${esc(stt.error)}</div>`:""}`:'<span class="pill st-queued">—</span>'}</td>
-    <td style="white-space:nowrap">${url?`<a class="b2" style="text-decoration:none;color:var(--text);padding:5px 10px;border:1px solid var(--line);border-radius:8px" target="_blank" href="${esc(url)}">Otwórz</a>`:""}
-      <button class="b2" onclick="svcToggle('${sp.id}')">${sp.enabled?"Wyłącz":"Włącz"}</button><button class="b2" onclick="svcHelp('${sp.id}')" title="Opis i samouczek">?</button><button class="b2" onclick="svcEdit('${sp.id}')">Edytuj</button><button class="b2 danger" onclick="svcDel('${sp.id}')">✕</button></td></tr>`;}).join("")||`<tr><td colspan="4" class="muted">Brak usług – dodaj z katalogu powyżej.</td></tr>`);
-}
-async function svcToggle(id){ await saveSettings(st=>{ const x=st.services.find(s=>s.id===id); x.enabled=!x.enabled; }); }
-async function svcDel(id){ if(!confirm("Usunąć usługę? (kontener zostanie zatrzymany, dane zostają na dysku)")) return; await saveSettings(st=>{ st.services=st.services.filter(s=>s.id!==id); }); }
-function svcEdit(id){
-  const sp=S.state.settings.services.find(s=>s.id===id);
-  $("#svcEdit").innerHTML=`<h3 style="margin-top:12px">Edycja: ${esc(sp.name)}</h3>
-   <label>Przypnij do urządzenia</label><select id="svN"><option value="">dowolne – wybiera rój</option>${nodes().map(n=>`<option value="${n.id}" ${n.id===sp.node?"selected":""}>${esc(n.name)}</option>`).join("")}</select>
-   <label>Definicja (JSON) – w ścieżkach: {data}, {outputs}, {downloads}, {models}</label><textarea id="svJ" style="min-height:200px;font-family:ui-monospace,Consolas,monospace;font-size:12px">${esc(JSON.stringify(sp,null,2))}</textarea>
-   <div class="row" style="margin-top:8px"><button class="b" id="svS">Zapisz</button><button class="b2" onclick="$('#svcEdit').innerHTML=''">Anuluj</button></div>`;
-  $("#svS").onclick=async()=>{ let o; try{ o=JSON.parse($("#svJ").value); }catch(e){ toast("Błąd JSON: "+e.message); return; } o.id=id; o.node=$("#svN").value; if(await saveSettings(st=>{ st.services=st.services.map(s=>s.id===id?o:s); })) $("#svcEdit").innerHTML=""; };
-}
 async function drawWeb(){
   const box=$("#webBox"); if(!box) return;
   const ns=nodes(); const sel=store.get("webNode", S.self);
@@ -2497,34 +2408,6 @@ function drawNetTools(){
 async function netTool(t,body){
   const o=$("#ntOut"); o.classList.remove("hidden"); o.textContent="Wykonywanie…";
   try{ const r=await api(`/api/node/${$("#ntFrom").value}/local/tools/${t}`,{json:body}); o.textContent=r.text||JSON.stringify(r,null,1); }catch(e){ o.textContent="Błąd: "+e.message; }
-}
-
-// ================= udziały plików (NAS) =================
-let SH={node:null,share:null,path:""};
-async function drawShares(){
-  const box=$("#sharesBox"); if(!box) return;
-  if(!SH.node) SH.node=S.self;
-  let shares=[]; try{ shares=await api(`/api/node/${SH.node}/local/fs/shares`); }catch(e){}
-  if(!SH.share && shares.length) SH.share=shares[0].name;
-  let list=[]; let err="";
-  try{ if(SH.share) list=await api(`/api/node/${SH.node}/local/fs/list?share=${encodeURIComponent(SH.share)}&path=${encodeURIComponent(SH.path)}`); }catch(e){ err=e.message; }
-  const q=p=>`share=${encodeURIComponent(SH.share)}&path=${encodeURIComponent(p)}&key=${encodeURIComponent(KEY)}`;
-  const crumbs=SH.path.split("/").filter(Boolean);
-  box.innerHTML=`<div class="row"><h3 style="flex:3;margin:0">Udziały plików (NAS)</h3>
-   <div style="flex:0 0 auto" class="row"><select id="shN" style="width:auto">${nodes().map(n=>`<option value="${n.id}" ${n.id===SH.node?"selected":""}>${esc(n.name)}</option>`).join("")}</select>
-   <select id="shS" style="width:auto">${shares.map(s=>`<option ${s.name===SH.share?"selected":""}>${esc(s.name)}</option>`).join("")}</select></div></div>
-   <p class="muted small">Przeglądaj foldery na dowolnym urządzeniu roju. Wolne miejsce: ${esc(fmtB((shares.find(s=>s.name===SH.share)||{}).free))}</p>
-   <div class="small"><a href="#" data-p="" class="shc" style="color:var(--acc2)">${esc(SH.share||"")}</a>${crumbs.map((c,i)=>` / <a href="#" class="shc" style="color:var(--acc2)" data-p="${esc(crumbs.slice(0,i+1).join("/"))}">${esc(c)}</a>`).join("")}</div>
-   <div class="row" style="margin:8px 0"><input type="file" id="shUp" class="hidden"><button class="b2" onclick="$('#shUp').click()">⬆ Wgraj tutaj</button><button class="b2" id="shMk">+ Folder</button></div>
-   ${err?`<div style="color:var(--err)">${esc(err)}</div>`:""}
-   <table>${list.map(f=>{ const p=(SH.path?SH.path+"/":"")+f.name; return `<tr><td>${f.dir?`📁 <a href="#" class="shd" data-p="${esc(p)}" style="color:var(--text)">${esc(f.name)}</a>`:`📄 ${esc(f.name)}`}</td><td class="small">${f.dir?"":fmtB(f.size)}</td><td class="small">${fmtT(f.mod)}</td>
-     <td style="white-space:nowrap">${f.dir?"":`<a class="b2" style="text-decoration:none;color:var(--text);padding:4px 9px;border:1px solid var(--line);border-radius:8px" href="/api/node/${SH.node}/local/fs/get?${q(p)}">⬇</a> <a class="b2" target="_blank" style="text-decoration:none;color:var(--text);padding:4px 9px;border:1px solid var(--line);border-radius:8px" href="/api/node/${SH.node}/local/fs/view?${q(p)}">👁</a>`} <button class="b2 danger" data-del="${esc(p)}">✕</button></td></tr>`; }).join("")||'<tr><td class="muted">Pusty folder</td></tr>'}</table>`;
-  $("#shN").onchange=e=>{ SH={node:e.target.value,share:null,path:""}; drawShares(); };
-  $("#shS").onchange=e=>{ SH.share=e.target.value; SH.path=""; drawShares(); };
-  box.querySelectorAll(".shc,.shd").forEach(a=>a.onclick=e=>{ e.preventDefault(); SH.path=a.dataset.p; drawShares(); });
-  box.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{ if(!confirm("Usunąć „"+b.dataset.del+"”?")) return; try{ await api(`/api/node/${SH.node}/local/fs/delete?share=${encodeURIComponent(SH.share)}&path=${encodeURIComponent(b.dataset.del)}`,{json:{}}); drawShares(); }catch(e){ toast(e.message); } });
-  $("#shMk").onclick=async()=>{ const n=prompt("Nazwa folderu"); if(!n) return; try{ await api(`/api/node/${SH.node}/local/fs/mkdir?share=${encodeURIComponent(SH.share)}&path=${encodeURIComponent(SH.path)}&name=${encodeURIComponent(n)}`,{json:{}}); drawShares(); }catch(e){ toast(e.message); } };
-  $("#shUp").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; toast("Wysyłanie…"); try{ const r=await fetch(`/api/node/${SH.node}/local/fs/put?share=${encodeURIComponent(SH.share)}&path=${encodeURIComponent(SH.path)}&name=${encodeURIComponent(f.name)}`,{method:"POST",headers:{"Authorization":"Bearer "+KEY},body:f}); if(!r.ok) throw new Error("HTTP "+r.status); drawShares(); toast("Wgrano"); }catch(err){ toast(err.message); } };
 }
 
 // ================= API dla innych aplikacji =================

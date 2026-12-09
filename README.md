@@ -16,20 +16,24 @@ Klaster obliczeniowy z Twoich urządzeń: komputerów z Windows, Linuksem i macO
 
 Pełna pomoc i samouczki są w samej aplikacji: zakładki **Pomoc**, **Samouczki** i **Informacje** w panelu.
 
+## Zmiany w kolejnej wersji
+
+- **Rój skupia się na AI:** usunięte usługi w kontenerach (Jellyfin, torrenty, Home Assistant, AdGuard, Syncthing, Vaultwarden, Immich, tunel Cloudflare, własne programy) wraz z instalacją Podmana, Dockera i cloudflared oraz udziały plików (NAS). Zostają: czat, modele, klaster modeli, pamięć i douczanie, wyszukiwanie w internecie, API, narzędzia AI, pliki wyników, strona WWW z GitHuba, rutyny AI i narzędzia sieciowe.
+- Kontenery uruchomione przez starsze wersje nie są zatrzymywane – zarządzasz nimi Podmanem/Dockerem; programy uruchomione jako usługi natywne zostają zamknięte po aktualizacji.
+
 ## Nowości w 0.7.1
 
 - **Modele producentów:** Google, OpenAI, Meta, Mistral AI, Cohere, DeepSeek (oficjalne repozytoria + wyszukiwanie wersji GGUF). Anthropic, Skild AI i Safe Superintelligence nie udostępniają wag – panel to wyjaśnia i (dla SSI eksperymentalnie, na własną odpowiedzialność) pokazuje wyłącznie oznaczone repozytoria nieoficjalne.
 - **Cenzura przy każdym modelu do pobrania:** 🔓 nieocenzurowany / 🔒 z filtrem bezpieczeństwa / ◐ bazowy / ❔ nieznane – z uzasadnieniem; filtr „Cenzura” w wyszukiwarce.
 - **Modele aplikacji muzycznych:** ACE-Step, acestep.cpp, audio.cpp, HOT-Step, MiniMax Music 3, YuE (YuE2 Studio), HeartMuLa.
 - **Aktualizacje:** pytanie o instalację na każdym urządzeniu (Android – powiadomienie z przyciskami, Windows – okno, Linux – powiadomienie, macOS – okno), potwierdzenie w panelu; przed instalacją urządzenie dokańcza bieżące zadania.
-- **Ponowne uruchomienie bez przerywania modeli:** po aktualizacji albo restarcie z panelu załadowany model, rpc-server i usługi działają dalej; nowy rdzeń je przejmuje. Osobny przycisk „Uruchom ponownie usługi”.
+- **Ponowne uruchomienie bez przerywania modeli:** po aktualizacji albo restarcie z panelu załadowany model i rpc-server działają dalej; nowy rdzeń je przejmuje.
 - **Poprawki:** Android rozwiązuje nazwy w internecie (DNS) – aktualizacje i pobieranie modeli z telefonu; załącznik czatu nie daje już „HTTP 404” zaraz po wgraniu i nie przerywa rozmowy.
 
 ## Nowości w 0.7
 
 - **Zakładka Narzędzia:** wszystkie narzędzia roju w jednym miejscu, edytor formularzowy zamiast JSON, szablony (obrazy i przeróbka obrazów – stable-diffusion.cpp, transkrypcja – whisper.cpp, czytanie tekstu – Piper, konwersja – FFmpeg, muzyka, wideo), kopiowanie narzędzi między urządzeniami, opcjonalne argumenty `[-i {image}]`, tekst na wejście programu.
 - **Instalator programów:** rój sam instaluje programy potrzebne narzędziom i usługom – z wydań na GitHubie (bez uprawnień administratora, z kontrolą SHA-256), z menedżera pakietów Linuksa (apt/dnf/zypper/pacman przez usługę systemową), winget (Windows) albo Homebrew (macOS); także modele whisper i polskie głosy Piper.
-- **Usługi:** opisy, samouczki krok po kroku, informacja, które urządzenie może uruchomić usługę, i instalacja potrzebnych programów (Podman, Docker, cloudflared) jednym kliknięciem.
 - **Pomoc, Samouczki, Informacje:** opis każdej części aplikacji dopasowany do systemu, samouczki z przyciskami prowadzącymi w odpowiednie miejsce, wersje urządzeń i strona autora.
 - **Dodawanie urządzenia:** drugi kod QR z adresem pobrania aplikacji dla wybranego systemu i architektury.
 - **Czat:** brakujący załącznik ze starszej wiadomości nie blokuje rozmowy; obraz trafia tylko do modelu z plikiem mmproj, a gdy takiego nie ma – czytelny komunikat.
@@ -45,14 +49,12 @@ Pełna pomoc i samouczki są w samej aplikacji: zakładki **Pomoc**, **Samouczki
   - zgodne z Ollamą: `/api/chat`, `/api/generate`, `/api/tags`, `/api/embed`… (opcjonalnie na osobnym porcie, np. 11434);
   - wirtualne modele `swarm-chat`, `swarm-code`, `swarm-vision`, `swarm-embedding` – rój sam dobiera właściwy model;
   - osobne klucze API dla każdej aplikacji.
-- **Funkcje w stylu homedroid** (zakładka Usługi, Pliki, Sieć):
-  - usługi: Jellyfin, qBittorrent, Home Assistant, AdGuard Home, Syncthing, Vaultwarden, Immich (punkt wyjścia), tunel Cloudflare, dowolny program – w kontenerach (Docker/Podman) lub natywnie; rój wybiera urządzenie i przenosi usługę po awarii;
+- **Funkcje dodatkowe** (zakładki Usługi i Sieć):
   - strona WWW z automatycznym wdrażaniem z GitHuba;
   - rutyny AI (zaplanowane zapytania, wynik jako plik);
-  - udziały plików (NAS) – przeglądanie, wgrywanie i pobieranie z każdego urządzenia;
   - narzędzia sieciowe: Wake on LAN, ping, DNS, trasa, skan portów, test prędkości Wi‑Fi między urządzeniami.
 
-Na telefonie (APK) działają funkcje wbudowane (strona WWW, udziały, narzędzia, rutyny, API, pula mocy); usługi kontenerowe wymagają komputera z Dockerem lub Podmanem.
+Na telefonie (APK) działają funkcje wbudowane (strona WWW, narzędzia, rutyny, API, pula mocy).
 
 ## Wersje beta
 Każda zmiana wypchnięta na `main` jest automatycznie budowana i publikowana w Releases jako **beta** (przedpremierowa). Po przetestowaniu: zakładka **Actions → „Zatwierdź betę” → Run workflow** – beta staje się wersją stabilną.

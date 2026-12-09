@@ -159,7 +159,7 @@ func configDiff(a, b Config) string {
 	flat := func(c Config) map[string]string {
 		out := map[string]string{}
 		for k, v := range map[string]any{"nazwa": c.Name, "foldery": c.Dirs, "limity": c.Limits, "silnik": c.Llama, "zewnętrzne": c.Externals,
-			"narzędzia": len(c.Tools), "seeds": c.Seeds, "udziały": c.Shares, "www": c.Web, "start": c.AutoJoin} {
+			"narzędzia": len(c.Tools), "seeds": c.Seeds, "www": c.Web, "start": c.AutoJoin} {
 			{
 				bs, _ := json.Marshal(v)
 				var fields map[string]any
@@ -623,10 +623,6 @@ func appendUnique(l []string, x string) []string {
 
 func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 	sub := strings.TrimPrefix(r.URL.Path, "/api/local/")
-	if strings.HasPrefix(sub, "fs/") {
-		a.handleFS(w, r, sub)
-		return
-	}
 	if sub == "leave" {
 		a.handleLeave(w, r)
 		return
@@ -709,9 +705,6 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 			}
 			if q.Seeds != nil {
 				c.Seeds = q.Seeds
-			}
-			if q.Shares != nil {
-				c.Shares = q.Shares
 			}
 			c.Web = q.Web
 			c.Lang = normLang(q.Lang)

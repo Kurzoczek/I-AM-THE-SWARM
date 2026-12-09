@@ -29,11 +29,6 @@ func TestPickAsset(t *testing.T) {
 	}
 	var a ghAsset
 	var ok bool
-	cf := names("cloudflared-linux-amd64", "cloudflared-linux-amd64.deb", "cloudflared-windows-amd64.exe", "cloudflared-darwin-arm64.tgz")
-	a, ok = pickAsset(*instFind("cloudflared"), cf)
-	if runtime.GOOS == "linux" && runtime.GOARCH == "amd64" && (!ok || a.Name != "cloudflared-linux-amd64") {
-		t.Fatalf("cloudflared: %q", a.Name)
-	}
 	ll := names("llama-b8064-bin-ubuntu-x64.tar.gz", "llama-b8064-bin-ubuntu-vulkan-x64.tar.gz", "llama-b8064-bin-win-cpu-x64.zip", "llama-b8064-bin-win-cuda-12.4-x64.zip")
 	a, ok = pickAsset(*instFind("llama"), ll)
 	if runtime.GOOS == "linux" && runtime.GOARCH == "amd64" && (!ok || a.Name != "llama-b8064-bin-ubuntu-x64.tar.gz") {

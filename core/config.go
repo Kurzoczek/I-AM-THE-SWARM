@@ -104,7 +104,6 @@ type Config struct {
 	Externals         []External   `json:"externals"`
 	Tools             []Tool       `json:"tools"`
 	Bench             *BenchResult `json:"bench,omitempty"`
-	Shares            []Share      `json:"shares"`
 	Web               WebConfig    `json:"web"`
 
 	path string

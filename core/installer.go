@@ -100,21 +100,6 @@ var instCatalog = []instPkg{
 		Desc: "Uniwersalny konwerter plików dźwiękowych i filmów.",
 		Bins: []string{"ffmpeg"}, Winget: "Gyan.FFmpeg", Brew: "ffmpeg",
 		Sys: map[string][]string{"apt": {"ffmpeg"}, "dnf": {"ffmpeg-free"}, "zypper": {"ffmpeg"}, "pacman": {"ffmpeg"}}},
-	{ID: "podman", Name: "Podman (kontenery, bez uprawnień administratora)", For: "usługi roju w kontenerach (Jellyfin, Syncthing, Vaultwarden…)",
-		Desc: "Uruchamia usługi w kontenerach. Działa bez uprawnień administratora (zalecany zamiast Dockera). Na Windows wymaga WSL2 – po instalacji uruchom „podman machine init” i „podman machine start”.",
-		Bins: []string{"podman"}, Winget: "RedHat.Podman", Brew: "podman",
-		Sys: map[string][]string{"apt": {"podman"}, "dnf": {"podman"}, "zypper": {"podman"}, "pacman": {"podman"}}},
-	{ID: "docker", Name: "Docker (kontenery)", For: "usługi roju w kontenerach",
-		Desc: "Najpopularniejszy silnik kontenerów. Na Linuksie usługa startuje automatycznie; jeśli prosisz o instalację jako administrator komputera (grupa sudo/wheel), dostajesz też dostęp do Dockera bez sudo (po ponownym zalogowaniu).",
-		Bins: []string{"docker"}, Winget: "Docker.DockerDesktop", Brew: "--cask docker",
-		Sys: map[string][]string{"apt": {"docker.io"}, "dnf": {"moby-engine"}, "zypper": {"docker"}, "pacman": {"docker"}}},
-	{ID: "cloudflared", Name: "cloudflared (tunel Cloudflare)", For: "usługa „Tunel Cloudflare” – dostęp do roju z internetu",
-		Desc: "Wystawia wybrane usługi do internetu przez Cloudflare, bez przekierowywania portów na routerze.",
-		Bins: []string{"cloudflared"}, Repo: "cloudflare/cloudflared", Size: "~40 MB",
-		Exact: map[string]string{
-			"linux/amd64": `^cloudflared-linux-amd64$`, "linux/arm64": `^cloudflared-linux-arm64$`, "linux/arm": `^cloudflared-linux-arm$`, "linux/386": `^cloudflared-linux-386$`,
-			"windows/amd64": `^cloudflared-windows-amd64\.exe$`, "windows/386": `^cloudflared-windows-386\.exe$`,
-			"darwin/amd64": `^cloudflared-darwin-amd64\.tgz$`, "darwin/arm64": `^cloudflared-darwin-arm64\.tgz$`}},
 	{ID: "python", Name: "Python 3", For: "narzędzia w Pythonie (ACE-Step, własne skrypty)",
 		Desc: "Język, w którym napisana jest większość narzędzi AI (muzyka, wideo). Instaluje też venv i pip.",
 		Bins: []string{"python3", "python"}, Winget: "Python.Python.3.12", Brew: "python",
@@ -508,9 +493,7 @@ func (a *App) runInstall(p instPkg, method string) {
 	}
 	inst.set(p.ID, func(j *instJob) { j.Status, j.Progress, j.Step = "gotowe", 100, "zainstalowano" })
 	a.event("ok", "Zainstalowano: "+p.Name+" na "+cfg.Name)
-	a.ag.svc.mu.Lock()
-	a.ag.svc.capsAt = time.Time{} // odśwież możliwości urządzenia (usługi, kontenery)
-	a.ag.svc.mu.Unlock()
+	a.ag.caps.Invalidate() // refresh device capabilities
 }
 
 func runInstallCmd(timeout time.Duration, name string, args ...string) error {
@@ -902,7 +885,6 @@ func runSystemInstall() int {
 	if err != nil {
 		return 0
 	}
-	owner := fileOwner(instReqFile)
 	os.Remove(instReqFile)
 	status := func(s string) {
 		os.WriteFile(instStatusFile, []byte(s+"\n"), 0o644)
@@ -936,13 +918,6 @@ func runSystemInstall() int {
 		}
 		status("error " + pm + ": " + msg)
 		return 1
-	}
-	if p.ID == "docker" {
-		exec.Command("systemctl", "enable", "--now", "docker").Run()
-		// dostęp do Dockera = uprawnienia administratora, więc tylko dla administratorów komputera
-		if owner != "" && userIsAdmin(owner) {
-			exec.Command("usermod", "-aG", "docker", owner).Run()
-		}
 	}
 	status("ok " + p.ID)
 	return 0

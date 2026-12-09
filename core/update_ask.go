@@ -114,7 +114,7 @@ func (a *App) desktopUpdateAsk() {
 		}
 		asked[rel.Tag] = time.Now()
 		act := askDesktop("I am THE SWARM – nowa wersja "+rel.Tag,
-			"Zainstalować aktualizację na tym komputerze? Bieżące zadania zostaną najpierw dokończone, modele i usługi działają dalej (zmienisz to w panelu: Urządzenia → Aktualizacje).")
+			"Zainstalować aktualizację na tym komputerze? Bieżące zadania zostaną najpierw dokończone, modele działają dalej (zmienisz to w panelu: Urządzenia → Aktualizacje).")
 		if act != "" {
 			a.answerUpdate(act)
 		}
