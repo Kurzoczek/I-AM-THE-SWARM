@@ -265,14 +265,14 @@ function drawWakeBar(){
   const upBar = nOut && !(S.state.updateRun||{}).active && store.get("updHidden","")!==((S.state.update||{}).beta||{}).tag ? `<div class="banner warn" style="margin:10px 16px 0"><div class="dot"></div><div style="flex:1">⬆ Jest nowa wersja aplikacji dla ${nOut} urządz.</div>${rep(S.self)&&rep(S.self).update&&rep(S.self).update.available&&can("operator")?`<button class="b" onclick="updConfirm([S.self],()=>api('/api/local/update',{json:{action:'install'}}).then(()=>toast('Aktualizacja tego urządzenia ruszyła')).catch(e=>toast(e.message)))">⬆ Zainstaluj tutaj</button> `:""}<button class="b2" onclick="TAB='urzadzenia';buildNav();render(true)">Urządzenia → Aktualizacje</button> <button class="b2" onclick="store.set('updHidden',((S.state.update||{}).beta||{}).tag);api('/api/local/update',{json:{action:'later'}}).catch(()=>{});drawWakeBar()">Później</button></div>` : "";
   const noUsers = can("admin") && S.state.users && !Object.keys(S.state.users).length && !store.get("noUsersHidden",false);
   const reqs=can("operator")?Object.values(S.state.wakeRequests||{}).filter(w=>w.status==="pending"):[];
-  box.innerHTML=reqs.map(w=>`<div class="banner warn" style="margin:10px 16px 0"><div class="dot"></div><div style="flex:1">📶 <b>${esc(w.name||nodeName(w.id))}</b> (${platIcon(w.platform)}) wróciło do sieci i prosi o zgodę na dołączenie do roju.</div>
+  setHTML(box, reqs.map(w=>`<div class="banner warn" style="margin:10px 16px 0"><div class="dot"></div><div style="flex:1">📶 <b>${esc(w.name||nodeName(w.id))}</b> (${platIcon(w.platform)}) wróciło do sieci i prosi o zgodę na dołączenie do roju.</div>
     <button class="b" onclick="wakeDo('${w.id}','approve')">Zgoda</button> <button class="b2" onclick="wakeDo('${w.id}','always')">Zawsze zezwalaj</button> <button class="b2" onclick="wakeDo('${w.id}','reject')">Odmowa</button></div>`).join("")
-   +upBar+(noUsers?`<div class="banner warn" style="margin:10px 16px 0"><div class="dot"></div><div style="flex:1">🔐 Załóż konto administratora z hasłem – wtedy do panelu z innych urządzeń logujesz się kontem, a nie kluczem roju.</div><button class="b" onclick="TAB='ustawienia';buildNav();render(true)">Ustawienia → Konta</button> <button class="b2" onclick="store.set('noUsersHidden',true);drawWakeBar()">Później</button></div>`:"");
+   +upBar+(noUsers?`<div class="banner warn" style="margin:10px 16px 0"><div class="dot"></div><div style="flex:1">🔐 Załóż konto administratora z hasłem – wtedy do panelu z innych urządzeń logujesz się kontem, a nie kluczem roju.</div><button class="b" onclick="TAB='ustawienia';buildNav();render(true)">Ustawienia → Konta</button> <button class="b2" onclick="store.set('noUsersHidden',true);drawWakeBar()">Później</button></div>`:""));
 }
 async function wakeDo(id,action){ try{ await api("/api/wake",{json:{id,action}}); toast({approve:"Zgoda wysłana",always:"To urządzenie będzie dołączać bez pytania",reject:"Odmówiono",forget:"Usunięto z „zawsze zezwalaj”"}[action]); refresh(); }catch(e){ toast(e.message); } }
 
 function showLogin(){
-  $("#nav").innerHTML=""; $("#wakeBar").innerHTML="";
+  $("#nav").innerHTML=""; setHTML($("#wakeBar"),"");
   const insecure = location.protocol==="http:" && !HELLO.local;
   $("#main").innerHTML = `<div class="card" style="max-width:520px;margin:40px auto">
   <h3>Zaloguj się do roju „${esc(HELLO.clusterName||"")}”</h3>
@@ -334,11 +334,18 @@ async function refresh(){
 }
 
 // ================= pomocnicze dane =================
-const nodes = () => S ? Object.values(S.state.nodes||{}).sort((a,b)=>a.name.localeCompare(b.name)) : [];
+// memoS – a list derived from the state, computed once per state snapshot (S is replaced on every
+// refresh); callers get a copy, so sorting or filtering it does not touch the cache.
+function memoS(fn){ let at=null, v=null; return ()=>{ if(!S) return fn(); if(at!==S){ at=S; v=fn(); } return v.slice(); }; }
+// setHTML – writes markup only when it differs from what this function last wrote into the element
+// (unchanged parts of the page are not rebuilt every 1.5 s: no re-layout, re-translation or lost focus).
+const HTML_SRC=new WeakMap();
+function setHTML(el,html){ if(!el) return false; if(HTML_SRC.get(el)===html) return false; HTML_SRC.set(el,html); el.innerHTML=html; return true; }
+const nodes = memoS(() => S ? Object.values(S.state.nodes||{}).sort((a,b)=>a.name.localeCompare(b.name)) : []);
 const rep = id => (S && S.reports && S.reports[id]) || null;
 const alive = id => { const r=rep(id); if(!r) return false; return (new Date(S.now)-new Date(r.receivedAt)) < 9000 || id===S.self; };
 const nodeName = id => (S && S.state.nodes[id] && S.state.nodes[id].name) || (id? id.slice(0,6):"—");
-const jobs = () => S ? Object.values(S.state.jobs||{}).sort((a,b)=>new Date(b.created)-new Date(a.created)) : [];
+const jobs = memoS(() => S ? Object.values(S.state.jobs||{}).sort((a,b)=>new Date(b.created)-new Date(a.created)) : []);
 const allModels = () => { const m=new Map(); for(const n of nodes()){ const r=rep(n.id); if(r&&alive(n.id)) for(const x of (r.models||[])) if(!m.has(x.name)||x.loaded) m.set(x.name,x); } return [...m.values()].sort((a,b)=>a.name.localeCompare(b.name)); };
 const allTools = () => { const m=new Map(); for(const n of nodes()){ const r=rep(n.id); if(r) for(const t of (r.tools||[])){ if(!m.has(t.name)) m.set(t.name,{...t,nodes:[],ready:[]}); const x=m.get(t.name); x.nodes.push(n.id); if(t.missing) x.missing=t.missing; else x.ready.push(n.id); } } return [...m.values()]; };
 const PURPOSE_ICON={image:"🖼",video:"🎬",music:"🎵",speech:"🗣",transcription:"📝"};
@@ -362,8 +369,8 @@ function health(){
 }
 function bannerHTML(){ const [c,t]=health(); return `<div class="banner ${c}"><div class="dot"></div><div>${esc(t)}</div></div>`; }
 function renderBannerOnly(err){
-  const b = document.querySelector(".banner");
-  if(b){ b.className="banner err"; b.innerHTML=`<div class="dot"></div><div>Utracono połączenie z tym urządzeniem (${esc(err)}). Ponawiam…</div>`; }
+  const b = document.querySelector("#main > .banner");
+  if(b){ b.className="banner err"; b.innerHTML=`<div class="dot"></div><div>Utracono połączenie z tym urządzeniem (${esc(err)}). Ponawiam…</div>`; bannerEl=null; HTML_SRC.delete($("#main")); }
 }
 
 // ================= spis sekcji i zwijane sekcje =================
@@ -447,24 +454,36 @@ new MutationObserver(()=>{ if(!OPEN_DETAILS.size) return; document.querySelector
 let lastTab=null;
 function render(force){
   if(!S) return;
-  $("#hdrSub").textContent = `${S.state.settings.clusterName||"Rój"} · to urządzenie: ${nodeName(S.self)}${S.info.role==="leader"?" (koordynator)":""}`;
+  const sub=`${S.state.settings.clusterName||"Rój"} · to urządzenie: ${nodeName(S.self)}${S.info.role==="leader"?" (koordynator)":""}`;
+  if(HTML_SRC.get($("#hdrSub"))!==sub){ HTML_SRC.set($("#hdrSub"),sub); $("#hdrSub").textContent=sub; }
   const keep = ["czat","urzadzenia","ustawienia","modele","pamiec","zadania","pliki","uslugi","api","siec","narzedzia","pomoc","samouczki","informacje","zdarzenia"];
   if(!force && lastTab===TAB && keep.includes(TAB)){ partialUpdate(); return; }
+  // a new tab (or a forced redraw) always rebuilds #main; on refresh a view that uses setHTML on
+  // #main (Pulpit) skips the rebuild when nothing changed
+  if(force || lastTab!==TAB) HTML_SRC.delete($("#main"));
   lastTab=TAB;
   const f = {pulpit:vPulpit,czat:vCzat,zadania:vZadania,pliki:vPliki,modele:vModele,pamiec:vPamiec,narzedzia:vNarzedzia,uslugi:vUslugi,urzadzenia:vUrzadzenia,siec:vSiec,api:vApi,zdarzenia:vZdarzenia,ustawienia:vUstawienia,
     pomoc:()=>vHelp("pomoc"),samouczki:()=>vHelp("samouczki"),informacje:()=>vHelp("informacje")}[TAB]||vPulpit;
   f();
   sectionize();
 }
+// updBanner – the health banner is replaced only when its text or colour changes.
+let bannerEl=null, bannerSrc="";
+function updBanner(){
+  // the health banner is the one directly in #main (banners in #wakeBar or inside cards are other ones)
+  const b=document.querySelector("#main > .banner"); if(!b) return;
+  const h=bannerHTML(); if(b===bannerEl && h===bannerSrc) return;
+  b.outerHTML=h; bannerEl=document.querySelector("#main > .banner"); bannerSrc=h;
+}
 function partialUpdate(){
-  const b=document.querySelector(".banner"); if(b) b.outerHTML = bannerHTML();
+  updBanner();
   if(TAB==="zadania") updJobsTable();
   if(TAB==="pliki") updFilesTable();
   if(TAB==="modele") updModels();
   if(TAB==="urzadzenia") updDevList();
   if(TAB==="czat") updChatModels();
   if(TAB==="zdarzenia") updEvents();
-  const mb=$("#modeBox"); if(mb && !mb.contains(document.activeElement)) mb.innerHTML=modeBoxHTML();
+  const mb=$("#modeBox"); if(mb && !mb.contains(document.activeElement)) setHTML(mb,modeBoxHTML());
 }
 
 // ---------- Pulpit ----------
@@ -540,7 +559,7 @@ function vPulpit(){
   let ram=0, bud=0, lim=0; for(const n of on){ const r=rep(n.id); if(r){ ram+=r.metrics.ramTotal||0; bud+=r.ramBudget||0; lim+=r.ramLimit||r.ramBudget||0; } }
   const shares=modelShares();
   const js=jobs();
-  $("#main").innerHTML = bannerHTML() + `
+  setHTML($("#main"), bannerHTML() + `
   <div class="card" style="margin-bottom:14px"><label class="check"><input type="checkbox" id="p_keepScreen" ${(DEVCFG&&DEVCFG.keepScreenOn)?"checked":""}> Pracuj przy wyłączonym ekranie</label></div>
   <div class="stats">
    <div class="card stat"><div class="v">${on.length} / ${ns.length}</div><div class="l">urządzeń dostępnych</div></div>
@@ -551,7 +570,7 @@ function vPulpit(){
    <div class="card stat"><div class="v">${poolText()}</div><div class="l">pula mocy (RAM udostępniany innym · łączne GFLOPS)</div></div>
   </div>
   <div class="grid">${ns.map(n=>nodeCard(n,shares)).join("")}</div>
-  <div class="card" style="margin-top:14px"><h3>Ostatnie zdarzenia</h3><div class="evscroll" style="max-height:260px">${eventsHTML(30)}</div></div>`;
+  <div class="card" style="margin-top:14px"><h3>Ostatnie zdarzenia</h3><div class="evscroll" style="max-height:260px">${eventsHTML(30)}</div></div>`);
   setTimeout(async()=>{ const box=$("#p_keepScreen"); if(!box)return; box.onchange=async()=>{ try{const d=await api("/api/local/config");d.config.keepScreenOn=box.checked;await api("/api/local/config",{method:"PUT",json:d.config});toast("Zapisano ustawienie");}catch(e){box.checked=!box.checked;toast(e.message);} };},0);
 }
 
@@ -567,7 +586,7 @@ function vZdarzenia(){
     <p class="small muted" id="evCount">${n} zdarzeń (rój trzyma ostatnie 400; pełna historia każdego urządzenia jest w jego dzienniku: Urządzenia → Zarządzaj → 📜 Dziennik).</p>
     <div class="evscroll" id="evList">${eventsHTML()}</div></div>`;
 }
-function updEvents(){ const b=$("#evList"); if(!b) return; const top=b.scrollTop; b.innerHTML=eventsHTML(); b.scrollTop=top; const c=$("#evCount"); if(c) c.firstChild.textContent=(S.state.events||[]).length+" zdarzeń (rój trzyma ostatnie 400; pełna historia każdego urządzenia jest w jego dzienniku: Urządzenia → Zarządzaj → 📜 Dziennik)."; }
+function updEvents(){ const b=$("#evList"); if(!b) return; const top=b.scrollTop; if(setHTML(b,eventsHTML())) b.scrollTop=top; const c=$("#evCount"); if(c) c.firstChild.textContent=(S.state.events||[]).length+" zdarzeń (rój trzyma ostatnie 400; pełna historia każdego urządzenia jest w jego dzienniku: Urządzenia → Zarządzaj → 📜 Dziennik)."; }
 function eventsSave(){
   const lv={info:"",ok:"",warn:"[uwaga] ",error:"[BŁĄD] ",err:"[BŁĄD] "};
   const txt=(S.state.events||[]).map(e=>`${new Date(e.t).toLocaleString("pl-PL")}\t${lv[e.level]||""}${e.text}`).join("\n")+"\n";
@@ -1207,7 +1226,7 @@ function vZadania(){
 function updJobsTable(){
   const t=$("#jobsT"); if(!t) return;
   const js=jobs();
-  t.innerHTML = `<tr><th>Zadanie</th><th>Stan</th><th>Urządzenie</th><th>Model / narzędzie</th><th>Postęp</th><th>Utworzono</th><th></th></tr>`+
+  setHTML(t, `<tr><th>Zadanie</th><th>Stan</th><th>Urządzenie</th><th>Model / narzędzie</th><th>Postęp</th><th>Utworzono</th><th></th></tr>`+
   (js.map(j=>`<tr>
     <td><b>${esc(j.title)}</b><div class="small muted">${j.kind==="chat"?"czat":"narzędzie"} · ${esc(j.id.slice(0,6))}${j.note?" · "+esc(j.note):""}</div></td>
     <td><span class="pill st-${j.status}">${statusPL[j.status]||j.status}</span>${j.attempts?`<div class="small muted">prób: ${j.attempts}</div>`:""}</td>
@@ -1218,7 +1237,7 @@ function updJobsTable(){
     <td style="white-space:nowrap"><button class="b2" onclick="jobDetails('${j.id}')">Szczegóły</button>
       ${["running","queued","paused"].includes(j.status)?`<button class="b2" onclick="jobAct('${j.id}','cancel')">Anuluj</button>`:""}
       ${["failed","cancelled","paused"].includes(j.status)?`<button class="b2" onclick="jobAct('${j.id}','retry')">Ponów</button>`:""}
-      ${["done","failed","cancelled"].includes(j.status)?`<button class="b2 danger" onclick="jobAct('${j.id}','delete')">Usuń</button>`:""}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">Brak zadań</td></tr>`);
+      ${["done","failed","cancelled"].includes(j.status)?`<button class="b2 danger" onclick="jobAct('${j.id}','delete')">Usuń</button>`:""}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">Brak zadań</td></tr>`));
 }
 async function jobAct(id,a){ try{ await api(`/api/jobs/${id}`+(a==="delete"?"":"/"+a),{method:a==="delete"?"DELETE":"POST",json:a==="delete"?undefined:{}}); toast("OK"); refresh(); }catch(e){ toast(e.message); } }
 function jobDetails(id){
@@ -1247,7 +1266,7 @@ function vPliki(){
 function updFilesTable(){
   const t=$("#filesT"); if(!t) return;
   const fs=Object.values(S.state.files||{}).sort((a,b)=>new Date(b.created)-new Date(a.created));
-  t.innerHTML=`<tr><th>Plik</th><th>Rozmiar</th><th>Kopie na</th><th>Zadanie</th><th>Data</th><th></th></tr>`+(fs.map(f=>{
+  setHTML(t,`<tr><th>Plik</th><th>Rozmiar</th><th>Kopie na</th><th>Zadanie</th><th>Data</th><th></th></tr>`+(fs.map(f=>{
     const pend=(f.targets||[]).filter(x=>!(f.replicas||[]).includes(x));
     const j=f.job&&S.state.jobs[f.job];
     return `<tr><td><b>${esc(f.name)}</b><div class="small muted">${f.kind==="upload"?"wgrany":"wynik"}${f.found?' · <span class="badge warn" title="plik był na dysku, ale nie w spisie roju (np. po zaniku prądu albo awarii sieci)">odnaleziony</span>':""}</div></td><td>${fmtB(f.size)}</td>
@@ -1256,7 +1275,7 @@ function updFilesTable(){
     <td style="white-space:nowrap"><a class="b2" style="text-decoration:none;color:var(--text);padding:5px 10px;border:1px solid var(--line);border-radius:8px" href="/api/files/${f.id}/download?key=${encodeURIComponent(KEY)}">⬇</a>
      <a class="b2" target="_blank" style="text-decoration:none;color:var(--text);padding:5px 10px;border:1px solid var(--line);border-radius:8px" href="/api/files/${f.id}/view?key=${encodeURIComponent(KEY)}">👁</a>
      <button class="b2" onclick="saveFileTo('${f.id}')">💾</button>
-     <button class="b2 danger" onclick="delFile('${f.id}')">✕</button></td></tr>`;}).join("")||`<tr><td colspan="6" class="muted">Brak plików</td></tr>`);
+     <button class="b2 danger" onclick="delFile('${f.id}')">✕</button></td></tr>`;}).join("")||`<tr><td colspan="6" class="muted">Brak plików</td></tr>`));
 }
 async function delFile(id){ if(!confirm("Usunąć plik z listy? (plik na dysku urządzenia zostaje)")) return; try{ await api("/api/files/"+id,{method:"DELETE"}); refresh(); }catch(e){ toast(e.message); } }
 
@@ -1304,13 +1323,13 @@ function drawModelFiles(){
   const st=S.state.settings, reps=st.modelReplicas||{}, mc=st.modelCluster||{}, em=st.emergencyModel||{};
   const files=allModelFiles();
   const holders=name=>nodes().filter(n=>{ const r=rep(n.id); return r&&alive(n.id)&&(r.modelFiles||[]).some(f=>f.name===name); });
-  box.innerHTML=`<h3>Wszystkie modele w roju – także do obrazów, muzyki, wideo, YuE2 Studio</h3>
+  setHTML(box, `<h3>Wszystkie modele w roju – także do obrazów, muzyki, wideo, YuE2 Studio</h3>
    <p class="muted small">Pliki i foldery z folderu „Modele” każdego urządzenia (GGUF, safetensors, ONNX, foldery modeli). Rój trzyma kopie na kilku urządzeniach i sam dociąga brakujący model – od innego urządzenia albo z internetu.</p>
    <table><tr><th>Model</th><th>Rodzaj</th><th>Rozmiar</th><th>Jest na</th><th>Kopie</th><th></th></tr>${files.map(f=>{ const hs=holders(f.name); const want=f.name===em.name&&em.enabled?"wszystkie":f.name===mc.model&&mc.enabled?(st.modelCopies||2)+" (klaster)":(reps[f.name]||"—");
      return `<tr><td>${esc(f.name)}${st.modelSources&&st.modelSources[f.name]?' <span class="small muted" title="znane źródło – można dociągnąć z internetu">🌐</span>':""}</td><td class="small">${{gguf:"GGUF",dir:"folder",file:"plik"}[f.kind]||f.kind}</td><td class="small">${fmtB(f.size)}</td>
      <td>${hs.map(n=>`<span class="badge ok">${esc(n.name)}</span>`).join(" ")}</td>
      <td><select onchange="setReplicas('${esc(f.name)}',+this.value)" style="width:auto">${[0,1,2,3,5].map(v=>`<option value="${v}" ${(reps[f.name]||0)===v?"selected":""}>${v?v+" kop.":"auto"}</option>`).join("")}</select> <span class="small muted">${esc(String(want))}</span></td>
-     <td>${can("operator")?`<button class="b2" style="padding:3px 9px" title="Usuń model" onclick="modelDelDialog('${esc(f.name)}')">🗑</button>`:""}</td></tr>`; }).join("")||'<tr><td class="muted">Brak modeli</td></tr>'}</table>`;
+     <td>${can("operator")?`<button class="b2" style="padding:3px 9px" title="Usuń model" onclick="modelDelDialog('${esc(f.name)}')">🗑</button>`:""}</td></tr>`; }).join("")||'<tr><td class="muted">Brak modeli</td></tr>'}</table>`);
 }
 function modelDelDialog(name){
   const st=S.state.settings, hs=nodes().filter(n=>{ const r=rep(n.id); return r&&alive(n.id)&&(r.modelFiles||[]).some(f=>f.name===name); });
@@ -1388,7 +1407,7 @@ function recommendationStatus(m,capacity){
 }
 function drawModelCategories(){
  const tabs=$("#modelCategories"), view=$("#modelCategoryView"); if(!tabs||!view)return;
- tabs.innerHTML=MODEL_CATEGORIES.map(c=>`<button class="b2 ${c.id===modelCategory?"active":""}" style="margin:3px" onclick="modelCategory='${c.id}';drawModelCategories()">${esc(c.name)}</button>`).join("");
+ setHTML(tabs, MODEL_CATEGORIES.map(c=>`<button class="b2 ${c.id===modelCategory?"active":""}" style="margin:3px" onclick="modelCategory='${c.id}';drawModelCategories()">${esc(c.name)}</button>`).join(""));
  const cat=MODEL_CATEGORIES.find(c=>c.id===modelCategory)||MODEL_CATEGORIES[0];
  const local=allModelFiles().filter(f=>{
    const category=modelCategoryOf(f);
@@ -1396,7 +1415,7 @@ function drawModelCategories(){
    return category===modelCategory || (modelCategory==="text" && category==="chat");
  });
  const capacity=clusterCapacity();
- view.innerHTML=`<p class="muted small">${esc(cat.hint)} · Moc klastra: ${capacity.live} urządz., ${fmtB(capacity.total)} łącznie RAM, ${fmtB(capacity.maxRam)} maks. na jednym urządzeniu</p>
+ setHTML(view, `<p class="muted small">${esc(cat.hint)} · Moc klastra: ${capacity.live} urządz., ${fmtB(capacity.total)} łącznie RAM, ${fmtB(capacity.maxRam)} maks. na jednym urządzeniu</p>
    <div class="grid" style="grid-template-columns:1fr 1fr">
     <div><h3>Lokalnie dostępne</h3>${local.length?`<table><tr><th>Model</th><th>Rozmiar</th><th>Urządzenia</th></tr>${local.map(f=>{
       const hs=nodes().filter(n=>{const r=rep(n.id);return r&&alive(n.id)&&(r.modelFiles||[]).some(x=>x.name===f.name)});
@@ -1417,7 +1436,7 @@ function drawModelCategories(){
        <a class="small" style="margin-left:8px;color:var(--acc2)" href="${esc(m.url)}" target="_blank" rel="noopener">Strona modelu ↗</a>
       </div>`;
     }).join("")}</div>
-   </div>`;
+   </div>`);
 }
 async function proposeModelDownload(url,name){
   const id=$("#dlNode")&&$("#dlNode").value;
@@ -1636,21 +1655,21 @@ function updModels(){
   const box=$("#modelMatrix"); if(!box) return;
   const ns=nodes(); const names=new Set(); for(const n of ns){ const r=rep(n.id); if(r) (r.models||[]).forEach(m=>names.add(m.name)); }
   const list=[...names].sort();
-  box.innerHTML = list.length?`<table class="matrix"><tr><th>Model</th><th>Rozmiar</th>${ns.map(n=>`<th>${esc(n.name)}</th>`).join("")}</tr>${list.map(name=>{
+  setHTML(box, list.length?`<table class="matrix"><tr><th>Model</th><th>Rozmiar</th>${ns.map(n=>`<th>${esc(n.name)}</th>`).join("")}</tr>${list.map(name=>{
     let size=0; const cells=ns.map(n=>{ const r=rep(n.id); const m=r&&(r.models||[]).find(x=>x.name===name); if(!m) return `<td class="muted">·</td>`; if(m.size) size=m.size;
       if(m.loaded) return `<td style="color:var(--acc2)">●</td>`; if(m.source!=="local") return `<td title="${esc(m.source)}">✓ ${esc(m.source)}</td>`;
       const fits = m.size*1.15+268435456 <= r.ramBudget; return `<td style="color:${fits?"var(--text)":"var(--warn)"}">${fits?"✓":"◐"}</td>`; }).join("");
-    return `<tr><td>${esc(name)}</td><td class="small">${size?fmtB(size):"—"}</td>${cells}</tr>`; }).join("")}</table>`:`<div class="muted">Żadne urządzenie nie zgłosiło modeli. Pobierz model poniżej albo ustaw folder modeli / serwer Ollama w zakładce Urządzenia.</div>`;
+    return `<tr><td>${esc(name)}</td><td class="small">${size?fmtB(size):"—"}</td>${cells}</tr>`; }).join("")}</table>`:`<div class="muted">Żadne urządzenie nie zgłosiło modeli. Pobierz model poniżej albo ustaw folder modeli / serwer Ollama w zakładce Urządzenia.</div>`);
   const id=$("#dlNode")&&$("#dlNode").value, r=id&&rep(id);
   if($("#dlRec")) $("#dlRec").textContent = r&&r.bench ? r.bench.recText : "Uruchom test wydajności tego urządzenia (zakładka Urządzenia), aby zobaczyć zalecany rozmiar modelu.";
-  if($("#dlList")) $("#dlList").innerHTML = r&&(r.downloads||[]).length ? r.downloads.map(d=>{
+  if($("#dlList")) setHTML($("#dlList"), r&&(r.downloads||[]).length ? r.downloads.map(d=>{
     const pct=d.total?Math.max(0,Math.min(100,d.done/d.total*100)):0;
     const eta=d.status==="pobieranie"&&d.speed>0&&d.total>0?` · zostało ${Math.max(0,Math.ceil((d.total-d.done)/d.speed))} s`:"";
     return `<div class="small" style="margin:8px 0"><b>${esc(d.name)}</b> – ${esc(d.status)}
     ${d.total?`<div class="muted" style="margin-top:3px">${fmtB(d.done)} / ${fmtB(d.total)} (${pct.toFixed(0)}%)${d.speed?` · ${fmtB(d.speed)}/s${eta}`:""}</div>`:(d.done?`<div class="muted">${fmtB(d.done)} pobrano${d.speed?` · ${fmtB(d.speed)}/s`:""}</div>`:"")}
     ${d.total?`<div class="bar"><i style="width:${pct.toFixed(0)}%"></i></div>`:""}${d.error?`<span style="color:var(--warn)">${esc(d.error)}</span>`:""}
     ${d.status==="pobieranie"?`<button class="b2" onclick="api('/api/node/${id}/local/download/${d.id}/cancel',{json:{}})">Anuluj</button>`:""}</div>`;
-  }).join("") : "";
+  }).join("") : "");
 }
 
 // ---------- Urządzenia ----------
@@ -1668,7 +1687,7 @@ function drawUpdates(){
   const rel=st.updateChannel==="stable"?u.stable:u.beta;
   const outd=nodes().filter(n=>{ const r=rep(n.id); return r&&alive(n.id)&&r.update&&r.update.available; });
   const busy=nodes().filter(n=>{ const r=rep(n.id); return r&&r.update&&r.update.state; });
-  box.innerHTML=`<div class="card" style="margin-bottom:14px"><div class="row"><h3 style="flex:3;margin:0">⬆ Aktualizacje</h3>
+  setHTML(box, `<div class="card" style="margin-bottom:14px"><div class="row"><h3 style="flex:3;margin:0">⬆ Aktualizacje</h3>
    <div style="flex:0 0 auto;display:flex;gap:6px">${can("operator")?`<button class="b2" onclick="updAct('check')">Sprawdź teraz</button>`:""}
    ${can("operator")&&outd.length&&!run.active?`<button class="b" onclick="updAct('all')">⬆ Aktualizuj wszystkie (${outd.length})</button>`:""}
    ${can("operator")&&run.active?`<button class="b2" onclick="updAct('stop')">Przerwij kolejkę</button>`:""}</div></div>
@@ -1683,7 +1702,7 @@ function drawUpdates(){
      <div class="row"><div><label>Po aktualizacji – modele w pamięci</label><select id="u_mod" onchange="updSet()"><option value="keep" ${st.updateModels!=="reload"?"selected":""}>działają dalej (bez ponownego wczytywania)</option><option value="reload" ${st.updateModels==="reload"?"selected":""}>wczytaj od nowa</option></select></div></div>
      <div class="row" style="margin-top:6px;align-items:center"><div class="small" style="flex:3">🔓 <b>Bez pytania</b>: ${(()=>{const sl=nodes().filter(n=>(st.updateSilent||{})[n.id]); return sl.length?sl.map(n=>esc(n.name)).join(", "):"żadne urządzenie"})()} – te urządzenia koordynator aktualizuje sam, od razu po wydaniu nowej wersji (także przy „zapytaj”). Ustawisz to przy każdym urządzeniu na liście.</div>
       <div style="flex:0 0 auto;display:flex;gap:6px"><button class="b2" onclick="setSilentAll(true)">Wszystkie</button><button class="b2" onclick="setSilentAll(false)">Żadne</button></div></div>
-     <p class="small muted">Aplikacja uruchamia się po aktualizacji ponownie, a załadowany model i udostępniona pamięć (rpc-server) działają dalej. Wyjątek: przy wymianie całej aplikacji na Androidzie i w Windows modele wczytują się od nowa (system wymienia pliki programu).</p>`:""}</div>`;
+     <p class="small muted">Aplikacja uruchamia się po aktualizacji ponownie, a załadowany model i udostępniona pamięć (rpc-server) działają dalej. Wyjątek: przy wymianie całej aplikacji na Androidzie i w Windows modele wczytują się od nowa (system wymienia pliki programu).</p>`:""}</div>`);
 }
 // confirmation before installing: what, where and what happens to loaded models
 function updConfirm(ids,doIt){
@@ -1727,14 +1746,14 @@ async function setSilentAll(on){
 }
 function updDevList(){
   const box=$("#devList"); if(!box) return;
-  box.innerHTML = `<div class="card"><h3>📋 Lista urządzeń</h3><div style="overflow:auto"><table><tr><th>Urządzenie</th><th>Rola</th><th>Stan</th><th>Zasoby dla klastra</th><th>Test</th><th>Wersja</th><th></th></tr>${nodes().map(n=>{const r=rep(n.id);
+  setHTML(box, `<div class="card"><h3>📋 Lista urządzeń</h3><div style="overflow:auto"><table><tr><th>Urządzenie</th><th>Rola</th><th>Stan</th><th>Zasoby dla klastra</th><th>Test</th><th>Wersja</th><th></th></tr>${nodes().map(n=>{const r=rep(n.id);
    return `<tr><td><b>${esc(n.name)}</b><div class="small muted">${platIcon(n.platform)} · ${esc(n.http)}</div></td>
     <td>${n.id===S.info.leaderId?"👑 koordynator":(S.state.voters||[]).includes(n.id)?"rada":"agent"}</td>
     <td>${alive(n.id)?(r.accepting?"dostępne":"pauza: "+esc(r.reason)):"rozłączone"}</td>
     <td class="small">${r?`${fmtB(r.ramBudget)} RAM · ${r.threads} wątków · ${r.slots} zad. naraz · tryb ${({auto:"auto",manual:"ręczny",force:"⚠ wymuś"})[r.limits.mode]||"auto"}`:"—"}</td>
     <td class="small">${r&&r.bench?`${r.bench.gflops.toFixed(1)} GFLOPS · ${r.bench.memGBs.toFixed(1)} GB/s`:"—"}</td>
     <td class="small">${verOf(r)}${r&&r.update&&r.update.available&&alive(n.id)&&can("operator")?` <button class="b2" style="padding:2px 8px" onclick="updAct('node','${n.id}')">Aktualizuj</button>`:""}${silentHTML(n,r)}</td>
-    <td style="white-space:nowrap">${can("operator")?`<button class="b2" onclick="editDevice('${n.id}')">Zarządzaj</button>`:""}${!alive(n.id)&&n.mac&&can("operator")?` <button class="b2" onclick="nodeAct('${n.id}','wol')" title="Wake-on-LAN">⏻ Obudź</button>`:""}</td></tr>`}).join("")}</table></div></div>`;
+    <td style="white-space:nowrap">${can("operator")?`<button class="b2" onclick="editDevice('${n.id}')">Zarządzaj</button>`:""}${!alive(n.id)&&n.mac&&can("operator")?` <button class="b2" onclick="nodeAct('${n.id}','wol')" title="Wake-on-LAN">⏻ Obudź</button>`:""}</td></tr>`}).join("")}</table></div></div>`);
 }
 async function manage(id,action){
   const msg={restart:"Uruchomić ponownie aplikację na tym urządzeniu? Załadowany model działa dalej; zadanie liczone właśnie na tym urządzeniu zostanie dokończone przez rój.",quit:"Zamknąć aplikację na tym urządzeniu? Nie uruchomi się sama, dopóki ktoś jej nie włączy (albo urządzenie nie połączy się ponownie z Wi‑Fi, jeśli tak ustawiono)."}[action];
@@ -2252,7 +2271,7 @@ async function setDevMode(id,mode){
     }catch(e){ toast(nodeName(nid)+": "+e.message,6000); }
   }
   if(ok) toast(`Tryb „${(MODES.find(x=>x[0]===mode)||[])[1]}” – ${ok} urządz.`);
-  const b=$("#modeBox"); if(b) b.innerHTML=modeBoxHTML();
+  const b=$("#modeBox"); if(b) setHTML(b,modeBoxHTML());
   if(TAB==="pulpit") render(true);
 }
 function vUstawienia(){
@@ -2491,7 +2510,7 @@ function parseJoinCode(code){
 // ================= kreator pierwszego uruchomienia =================
 let W = {step:0, code:"", forceCreate:false, det:null, bench:null, auto:null};
 async function setupWizard(){
-  $("#nav").innerHTML=""; $("#hdrSub").textContent="Pierwsze uruchomienie: "+(HELLO.name||"");
+  $("#nav").innerHTML=""; HTML_SRC.delete($("#hdrSub")); $("#hdrSub").textContent="Pierwsze uruchomienie: "+(HELLO.name||"");
   const h=location.hash.match(/join=([^&]+)/); if(h){ try{ W.code=decodeURIComponent(h[1]); }catch(e){} }
   try{ W.det = await api("/api/setup/detect"); }catch(e){ W.det={defaults:{dirs:{},limits:{},llama:{}},hints:[]}; }
   const d=W.det.defaults;
