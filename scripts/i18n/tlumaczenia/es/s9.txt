@@ -1,0 +1,23 @@
+2091	Añadir
+2099	Pestaña
+2100	Actualizaciones
+2110	Panel
+2116	Chat
+2118	Programas
+2121	Archivos
+2125	Instalar
+2126	Haz clic
+2129	Mantenimiento
+2131	Ajustes
+2136	Compilado
+2137	Autor
+2138	Repositorio
+2139	Versiones
+2332	cancelada
+2333	red eléctrica
+2334	descargando
+2335	bloqueado
+2336	opcional
+2337	automáticamente
+2338	cualquiera
+2339	tutoriales

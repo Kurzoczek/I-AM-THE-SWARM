@@ -1,0 +1,21 @@
+2508	{0} · este dispositivo: {1} (coordinador)
+2509	{0} · este dispositivo: {1}
+2312	RAM {0} / {1} · para el clúster hasta {2}
+2345	{0} · {1} núcleos · hilos para el clúster: {2}
+2314	{0} – no hay herramienta en el enjambre
+1117	Programas para herramientas y servicios
+2319	y no requieren permisos de administrador. La instalación desde el gestor de paquetes funciona tras instalar la aplicación desde un paquete .deb/.rpm – si no, usa el comando indicado junto al programa.
+2320	falta
+2316	Para: {0} · {1}
+2317	Para: {0}
+2323	{0} RAM · {1} hilos · {2} tareas a la vez · modo {3}
+2325	{0} hilos · {1}
+2510	disponible {0}
+2326	Libre {0} de {1} en este disco · los modelos descargados ocupan {2}
+2511	– el dispositivo que reparte las tareas;
+2512	– cuántos segundos esperar a dispositivos más potentes antes de que el enjambre use un modelo más pequeño; número de copias del modelo del clúster;
+2330	En la aplicación (p. ej. YuE2 Studio) indica la carpeta Modele/<autor>__<nombre> o conviértela en una herramienta del enjambre (
+2331	(p. ej. Gemma 3, Qwen2.5-VL, SmolVLM). Descarga
+1007	manual
+1008	⚠ forzar
+2315	Programas para herramientas y servicios – {0}

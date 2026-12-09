@@ -1,0 +1,217 @@
+1132	Arguments – un par ligne. Variables : {nazwa_parametru}, {out}, {threads}, {models}, {tools}, {job}, {rpc}. Une ligne entre [crochets] est facultative, p. ex.
+1498	port du panneau/de l'API (7700 par défaut)
+1499	adresse IP visible par les autres appareils (détectée par défaut)
+1500	nom de l'appareil
+1501	afficher la version
+1502	demander seulement au coordinateur l'accord pour rejoindre (code de sortie 0 = accord)
+1503	combien de temps attendre l'accord en mode -wake
+1504	Linux (root) : installer le paquet .deb de la version indiquée dans /var/lib/iamtheswarm/update-request
+1505	démarrage automatique (système, connexion, Wi‑Fi) – en mode « demander », attend l'accord
+1776	Auto
+1926	Test
+1967	Programme
+1988	Port
+2053	Ping
+2068	Démarrer
+2096	– nom, dossiers des résultats, des fichiers téléchargés et du cache. Le dossier des modèles se change dans {0} (bouton
+2098	– mode automatique (l'application s'adapte d'elle-même à la batterie et à la température) ou limites manuelles ; le nombre de threads réglé vaut dans les deux modes (en automatique, l'essaim le réduit selon la batterie, la chaleur et la charge), la limite de RAM en mode automatique ne couvre que la mémoire libre. Vous pouvez aussi changer de mode avec les boutons dans {0} (chaque appareil ou tous à la fois). Le mode
+2101	{0} – panneau et API
+2102	{0} – détection des appareils sur le réseau
+2103	{0} – communication chiffrée entre appareils (TLS)
+2104	, clé API : la clé de l'application dans l'onglet API (ou la clé de l'essaim).
+2105	(l'essaim choisit le modèle ou la chaîne de modèles),
+2106	avec les champs models, messages, combine.
+2107	– utilisent les outils de l'essaim.
+2108	Sur les autres architectures, installez llama.cpp dans {0} ou indiquez le chemin dans les paramètres de l'appareil.
+2109	Sur l'ordinateur, ouvrez {0} et cliquez sur
+2111	Après quelques secondes, le téléphone apparaîtra dans {0}. C'est prêt – les deux appareils calculent ensemble.
+2112	Ouvrir {0} →
+2115	Dans {0}, ouvrez la catégorie
+2117	Dans {0}, joignez une image (📎 ou Ctrl+V) et posez une question. Le modèle « auto » passera de lui-même à un modèle multimodal.
+2119	Ouvrez {0}, dans la section
+2120	Téléchargez un modèle : dans {0}, cherchez p. ex.
+2122	Le résultat apparaîtra dans le chat et dans {0}.
+2123	Lancez : {0} → choisissez le fichier d'enregistrement, la langue
+2124	Résultat : fichier .txt et sous-titres .srt dans {0}.
+2128	Dans {0}, créez
+2130	Quand une nouvelle version est disponible, une barre apparaît en haut du panneau. Ouvrez {0} →
+2132	Le canal (bêta/stable) et l'installation automatique se règlent dans {0}.
+2133	Dans les paramètres de l'appareil ({0}) →
+2134	Quand l'ordinateur est éteint, dans {0} cliquez à côté de lui sur
+2140	Système
+2145	Paramètres → Comptes
+2146	🔋 batterie
+2147	– en pause
+2148	Derniers événements
+2149	Fichier collé depuis le presse-papiers
+2150	Fichiers collés depuis le presse-papiers :
+2151	Plusieurs modèles à la fois
+2152	· copie…
+2156	⏳ chargement du modèle {0}%
+2157	⏳ chargement du modèle
+2158	Catégories de modèles
+2159	Nom (facultatif)
+2160	Modèles de secours
+2161	copies du modèle
+2162	Copies automatiques
+2163	Modèles multimodaux
+2164	N'importe quoi → n'importe quoi (omni)
+2165	Questions sur une image
+2166	Questions sur un document
+2167	dépôt à plusieurs fichiers
+2168	Choisir des fichiers…
+2169	Avis, téléchargements, confiance…
+2170	Page du modèle ↗
+2171	N'importe quoi → n'importe quoi
+2172	Génération de texte (chat)
+2173	Questions sur des tableaux
+2174	Génération de masques
+2175	Points caractéristiques
+2176	Reconnaissance vocale
+2177	Détection de la parole
+2178	Données tabulaires
+2179	Apprentissage par renforcement
+2180	Populaires en ce moment
+2181	Les plus aimés
+2182	Modifiés récemment
+2183	CC BY-NC 4.0 (non commerciale)
+2184	p. ex. bartowski, ggml-org, speakleash
+2185	Hugging Face – tous les modèles
+2186	Format / bibliothèque
+2187	Téléchargements (30 jours)
+2188	licence non commerciale
+2189	Fichiers / télécharger
+2190	page ↗
+2191	· modifié
+2192	🔓 non censuré
+2193	❔ filtre inconnu
+2194	◐ de base
+2195	❔ inconnu
+2196	{0} (évaluation automatique)
+2197	note {0} pts
+2198	{0} (RAM libre : {1})
+2199	(RAM libre :
+2200	Télécharger la sélection
+2201	Sélectionner des fichiers
+2202	Famille de modèles musicaux ouverts (génération de chansons, codec, reconnaissance des paroles).
+2203	page du projet ↗
+2204	Applications musicales (YuE2 Studio…)
+2205	⬆ Tout mettre à jour ({0})
+2206	⬆ Tout mettre à jour (
+2207	Dernière version ({0}) :
+2208	Dernière version (
+2209	, échouées
+2210	, terminées
+2211	téléchargement {0}%
+2213	Sans demander
+2214	File d'attente interrompue
+2215	Redémarrage…
+2216	Fermeture de l'application…
+2217	Travail en pause
+2218	Travail repris
+2219	· fichiers :
+2220	🐧 Autre Linux (Arch, Alpine…) – x64
+2221	Code QR de téléchargement de l'application
+2222	🎵 musique
+2223	🔧 autres
+2224	Change le format du fichier (p. ex. vidéo → mp3, wav → flac).
+2225	ACE-Step – musique
+2226	Paroles de la chanson
+2227	Image de départ (facultatif)
+2228	Programme nécessaire :
+2229	À quoi ça sert
+2230	Avancé : définition JSON
+2231	↻ Réinstaller
+2232	✓ téléchargé
+2233	· libre
+2234	Contexte (tokens)
+2235	Arguments supplémentaires
+2236	Arguments supplémentaires de rpc-server
+2237	Espace libre :
+2238	, libre là-bas
+2239	– libre {0} ·
+2240	– libre
+2241	Dossier modifié :
+2242	Dossier modifié : {0}.
+2243	supprimer automatiquement
+2244	Nom du modèle de secours
+2245	Adresse de téléchargement
+2246	État technique
+2251	Site web
+2252	Dossier du site
+2253	Dépôt GitHub (facultatif)
+2254	Routines IA
+2255	+ Nouvelle routine
+2256	Résumé du matin
+2257	Chaque jour à (HH:MM)
+2258	Usage des modèles
+2259	Premier démarrage :
+2260	Paramètres avancés →
+2261	Membre uniquement – jamais coordinateur
+2262	🚀 Premiers pas
+2263	, anciens 32 bits :
+2264	réseaux privés
+2265	Fedora/openSUSE : paquet
+2266	Autres distributions (Arch, Alpine…) : archive
+2267	 ; les plus anciens 32 bits –
+2268	🧩 Multimodal
+2269	🎵 Musique
+2270	retouche d'image
+2271	Interroger plusieurs modèles à la fois
+2272	Ce modèle uniquement
+2273	Modes (boutons au-dessus du champ de saisie)
+2274	📋 Tâches
+2275	note de confiance
+2276	Applications musicales
+2277	(p. ex. reconnaissance vocale).
+2278	– requêtes planifiées (p. ex. un résumé du matin) enregistrées comme fichiers.
+2279	↻ Redémarrer
+2280	installer automatiquement
+2281	Tout mettre à jour
+2282	– répartition du modèle (rpc-server),
+2283	{0} – répartition du modèle (rpc-server),
+2284	– son tunnel chiffré
+2285	{0} – répartition du modèle (rpc-server), {1} – son tunnel chiffré
+2286	Modèles virtuels :
+2287	Plusieurs modèles à la fois :
+2288	Images, voix, transcription, musique, vidéo :
+2289	🕒 Événements
+2290	⚙️ Paramètres
+2291	modèle de secours
+2292	(chat, tâches),
+2293	Android : « Échec de la mise à jour … lookup github.com … connection refused »
+2294	Windows : SmartScreen bloque le lancement
+2295	code QR de téléchargement
+2296	(modèle polonais) ou
+2297	Modèles multimodaux → image + texte
+2298	Lecture de texte (Piper)
+2299	Musique (ACE-Step, YuE)
+2300	Musique (ACE-Step – script Python)
+2301	Dans le chat, choisissez le mode
+2302	Modèle vide
+2305	(chat, tâches) ou
+2306	Résumé du matin (routine IA)
+2307	paquet Linux (.deb/.rpm)
+2308	Projets utilisés
+2415	entrées
+2416	Données prêtes :
+2417	entrées →
+2422	Sources d'internet (
+2441	L'application redémarre après la mise à jour, et le modèle chargé ainsi que la mémoire partagée (rpc-server) continuent de tourner. Exception : lors du remplacement de toute l'application sous Android et Windows, les modèles sont rechargés (le système remplace les fichiers du programme).
+2442	Redémarrer l'application sur cet appareil ? Le modèle chargé continue de tourner ; la tâche calculée en ce moment sur cet appareil sera terminée par l'essaim.
+2444	Graine (-1 = aléatoire)
+2446	le modèle en mémoire continue de tourner
+2452	Jours (1=lun … 7=dim, vide = tous les jours)
+2454	Lignes vides = détection automatique.
+2455	, qui calcule ensemble des tâches d'IA : conversations, images, voix et musique. Chaque appareil peut être
+2456	📁 Fichiers
+2457	Site web et routines IA qui tournent dans l'essaim.
+2458	(application, moteur de modèles et rpc-server ; recherche, mise en évidence des erreurs, téléchargement complet – fichiers dans le dossier de données de l'application, sous-dossier
+2459	le modèle chargé et rpc-server continuent de tourner
+2460	(ou – au choix – le modèle est rechargé). Sous Android et Windows, le remplacement de toute l'application recharge les modèles.
+2461	(le modèle reste en mémoire).
+2462	(appareils, outils),
+2504	Installer la mise à jour sur cet ordinateur ? Les tâches en cours seront d'abord terminées, les modèles continuent de tourner (modifiable dans le panneau : Appareils → Mises à jour).
+2505	Fichier du cœur mis à jour – redémarrage (modèles : {0})
+2506	ancien service {0}
+2507	rechargés

@@ -1,0 +1,29 @@
+1776	Auto
+1926	Test
+1967	Program
+1988	Port
+2053	Ping
+2068	Start
+2140	System
+2415	entries
+2416	Data ready:
+2417	entries →
+2422	Sources from the internet (
+2441	The app restarts after the update, and the loaded model and the shared memory (rpc-server) keep running. Exception: when the whole app is replaced on Android and Windows, the models are loaded again (the system replaces the program files).
+2442	Restart the app on this device? The loaded model keeps running; a job computed right now on this device will be finished by the swarm.
+2444	Seed (-1 = random)
+2446	the model in memory keeps running
+2452	Days (1=Mon … 7=Sun, empty = every day)
+2454	Empty lines = automatic detection.
+2455	, which together computes AI jobs: conversations, images, speech and music. Each device can be a
+2456	📁 Files
+2457	A website and AI routines running in the swarm.
+2458	(app, model engine and rpc-server; search, error highlighting, downloading everything – files in the app data folder, subfolder
+2459	the loaded model and rpc-server keep running
+2460	(or – optionally – the model is loaded again). On Android and Windows replacing the whole app loads the models again.
+2461	(the model stays in memory).
+2462	(devices, tools),
+2504	Install the update on this computer? Current jobs will be finished first, models keep running (change it in the panel: Devices → Updates).
+2505	Core file updated – restarting (models: {0})
+2506	former service {0}
+2507	loaded again

@@ -1,0 +1,217 @@
+1132	Argumentos – uno por línea. Variables: {nazwa_parametru}, {out}, {threads}, {models}, {tools}, {job}, {rpc}. Una línea entre [corchetes] es opcional, p. ej.
+1498	puerto del panel/API (por defecto 7700)
+1499	dirección IP visible para otros dispositivos (detectada por defecto)
+1500	nombre del dispositivo
+1501	mostrar la versión
+1502	solo pedir permiso al coordinador para unirse (código de salida 0 = permiso)
+1503	cuánto esperar el permiso en el modo -wake
+1504	Linux (root): instalar el paquete .deb de la versión indicada en /var/lib/iamtheswarm/update-request
+1505	inicio automático (sistema, inicio de sesión, Wi‑Fi) – en el modo «preguntar» espera el permiso
+1776	Auto
+1926	Prueba
+1967	Programa
+1988	Puerto
+2053	Ping
+2068	Inicio
+2096	– nombre, carpetas de resultados, archivos descargados y caché. La carpeta de modelos se cambia en {0} (botón
+2098	– modo automático (la aplicación se adapta sola a la batería y la temperatura) o límites manuales; el número de hilos configurado vale en ambos modos (en el automático el enjambre lo reduce con batería, calor y carga), el límite de RAM en modo automático abarca solo la memoria libre. También puedes cambiar el modo con los botones en {0} (cada dispositivo o todos a la vez). El modo
+2101	{0} – panel y API
+2102	{0} – detección de dispositivos en la red
+2103	{0} – comunicación cifrada entre dispositivos (TLS)
+2104	, clave API: la clave de la aplicación de la pestaña API (o la clave del enjambre).
+2105	(el enjambre elige el modelo o la cadena de modelos),
+2106	con los campos models, messages, combine.
+2107	– usan las herramientas del enjambre.
+2108	En otras arquitecturas instala llama.cpp en {0} o indica la ruta en los ajustes del dispositivo.
+2109	En el ordenador abre {0} y haz clic en
+2111	Tras unos segundos el teléfono aparecerá en {0}. Listo – ambos dispositivos calculan juntos.
+2112	Abrir {0} →
+2115	En {0} abre la categoría
+2117	En {0} adjunta una imagen (📎 o Ctrl+V) y haz una pregunta. El modelo «auto» cambiará solo a un modelo multimodal.
+2119	Abre {0}, en la sección
+2120	Descarga un modelo: en {0} busca p. ej.
+2122	El resultado aparecerá en el chat y en {0}.
+2123	Ejecuta: {0} → elige el archivo de grabación, el idioma
+2124	Resultado: archivo .txt y subtítulos .srt en {0}.
+2128	En {0} crea
+2130	Cuando haya una nueva versión, aparecerá una barra arriba del panel. Abre {0} →
+2132	El canal (beta/estable) y la instalación automática se configuran en {0}.
+2133	En los ajustes del dispositivo ({0}) →
+2134	Cuando el ordenador esté apagado, en {0} haz clic junto a él en
+2140	Sistema
+2145	Ajustes → Cuentas
+2146	🔋 batería
+2147	– en pausa
+2148	Últimos eventos
+2149	Archivo pegado desde el portapapeles
+2150	Archivos pegados desde el portapapeles:
+2151	Varios modelos a la vez
+2152	· copiando…
+2156	⏳ cargando el modelo {0}%
+2157	⏳ cargando el modelo
+2158	Categorías de modelos
+2159	Nombre (opcional)
+2160	Modelos de reserva
+2161	copias del modelo
+2162	Copias automáticas
+2163	Modelos multimodales
+2164	Cualquiera → cualquiera (omni)
+2165	Preguntas sobre imágenes
+2166	Preguntas sobre documentos
+2167	repositorio con varios archivos
+2168	Elegir archivos…
+2169	Opiniones, descargas, confianza…
+2170	Página del modelo ↗
+2171	Cualquiera → cualquiera
+2172	Generación de texto (chat)
+2173	Preguntas sobre tablas
+2174	Generación de máscaras
+2175	Puntos característicos
+2176	Reconocimiento de voz
+2177	Detección de voz
+2178	Datos tabulares
+2179	Aprendizaje por refuerzo
+2180	Populares ahora
+2181	Los que más gustan
+2182	Modificados recientemente
+2183	CC BY-NC 4.0 (no comercial)
+2184	p. ej. bartowski, ggml-org, speakleash
+2185	Hugging Face – todos los modelos
+2186	Formato / biblioteca
+2187	Descargas (30 días)
+2188	licencia no comercial
+2189	Archivos / descargar
+2190	página ↗
+2191	· modificado
+2192	🔓 sin censura
+2193	❔ filtro desconocido
+2194	◐ base
+2195	❔ desconocido
+2196	{0} (valoración automática)
+2197	valoración {0} pts
+2198	{0} (RAM libre: {1})
+2199	(RAM libre:
+2200	Descargar seleccionados
+2201	Seleccionar archivos
+2202	Familia de modelos musicales abiertos (generación de canciones, códec, reconocimiento de letras).
+2203	página del proyecto ↗
+2204	Aplicaciones musicales (YuE2 Studio…)
+2205	⬆ Actualizar todos ({0})
+2206	⬆ Actualizar todos (
+2207	Última versión ({0}):
+2208	Última versión (
+2209	, fallidas
+2210	, listas
+2211	descargando {0}%
+2213	Sin preguntar
+2214	Cola interrumpida
+2215	Reiniciando…
+2216	Cerrando la aplicación…
+2217	Trabajo en pausa
+2218	Trabajo reanudado
+2219	· archivos:
+2220	🐧 Otro Linux (Arch, Alpine…) – x64
+2221	Código QR para descargar la aplicación
+2222	🎵 música
+2223	🔧 otros
+2224	Cambia el formato del archivo (p. ej. vídeo → mp3, wav → flac).
+2225	ACE-Step – música
+2226	Letra de la canción
+2227	Imagen inicial (opcional)
+2228	Programa necesario:
+2229	Para qué
+2230	Avanzado: definición JSON
+2231	↻ Reinstalar
+2232	✓ descargado
+2233	· libre
+2234	Contexto (tokens)
+2235	Argumentos adicionales
+2236	Argumentos adicionales de rpc-server
+2237	Espacio libre:
+2238	, libre allí
+2239	– libre {0} ·
+2240	– libre
+2241	Carpeta cambiada:
+2242	Carpeta cambiada: {0}.
+2243	eliminar automáticamente
+2244	Nombre del modelo de emergencia
+2245	Dirección de descarga
+2246	Estado técnico
+2251	Sitio web
+2252	Carpeta del sitio
+2253	Repositorio de GitHub (opcional)
+2254	Rutinas de IA
+2255	+ Nueva rutina
+2256	Resumen matutino
+2257	Cada día a las (HH:MM)
+2258	Propósito de los modelos
+2259	Primer inicio:
+2260	Ajustes avanzados →
+2261	Solo miembro – nunca coordinador
+2262	🚀 Primeros pasos
+2263	, los antiguos de 32 bits:
+2264	redes privadas
+2265	Fedora/openSUSE: paquete
+2266	Otras distribuciones (Arch, Alpine…): archivo
+2267	; los más antiguos de 32 bits –
+2268	🧩 Multimodal
+2269	🎵 Música
+2270	retocar una imagen
+2271	Preguntar a varios modelos a la vez
+2272	Solo este modelo
+2273	Modos (botones sobre el campo de texto)
+2274	📋 Tareas
+2275	valoración de confianza
+2276	Aplicaciones musicales
+2277	(p. ej. reconocimiento de voz).
+2278	– consultas programadas (p. ej. un resumen matutino) guardadas como archivos.
+2279	↻ Reiniciar
+2280	instalar automáticamente
+2281	Actualizar todos
+2282	– división del modelo (rpc-server),
+2283	{0} – división del modelo (rpc-server),
+2284	– su túnel cifrado
+2285	{0} – división del modelo (rpc-server), {1} – su túnel cifrado
+2286	Modelos virtuales:
+2287	Varios modelos a la vez:
+2288	Imágenes, voz, transcripción, música, vídeo:
+2289	🕒 Eventos
+2290	⚙️ Ajustes
+2291	modelo de emergencia
+2292	(chat, tareas),
+2293	Android: «Actualización fallida … lookup github.com … connection refused»
+2294	Windows: SmartScreen bloquea el inicio
+2295	código QR de descarga
+2296	(modelo polaco) o
+2297	Modelos multimodales → imagen + texto
+2298	Lectura de texto (Piper)
+2299	Música (ACE-Step, YuE)
+2300	Música (ACE-Step – script de Python)
+2301	En el chat elige el modo
+2302	Plantilla vacía
+2305	(chat, tareas) o
+2306	Resumen matutino (rutina de IA)
+2307	paquete Linux (.deb/.rpm)
+2308	Proyectos utilizados
+2415	entradas
+2416	Datos listos:
+2417	entradas →
+2422	Fuentes de internet (
+2441	La aplicación se reinicia tras la actualización, y el modelo cargado y la memoria compartida (rpc-server) siguen funcionando. Excepción: al sustituir toda la aplicación en Android y Windows, los modelos se cargan de nuevo (el sistema sustituye los archivos del programa).
+2442	¿Reiniciar la aplicación en este dispositivo? El modelo cargado sigue funcionando; la tarea que se calcula ahora en este dispositivo la terminará el enjambre.
+2444	Semilla (-1 = aleatoria)
+2446	el modelo en memoria sigue funcionando
+2452	Días (1=lun … 7=dom, vacío = cada día)
+2454	Líneas vacías = detección automática.
+2455	, que calcula en conjunto tareas de IA: conversaciones, imágenes, voz y música. Cada dispositivo puede ser
+2456	📁 Archivos
+2457	Sitio web y rutinas de IA que funcionan en el enjambre.
+2458	(aplicación, motor de modelos y rpc-server; búsqueda, resaltado de errores, descarga completa – archivos en la carpeta de datos de la aplicación, subcarpeta
+2459	el modelo cargado y rpc-server siguen funcionando
+2460	(o – a elección – el modelo se carga de nuevo). En Android y Windows, al sustituir toda la aplicación los modelos se cargan de nuevo.
+2461	(el modelo se queda en memoria).
+2462	(dispositivos, herramientas),
+2504	¿Instalar la actualización en este ordenador? Primero se terminarán las tareas en curso; los modelos siguen funcionando (cámbialo en el panel: Dispositivos → Actualizaciones).
+2505	Archivo del núcleo actualizado – reiniciando (modelos: {0})
+2506	antiguo servicio {0}
+2507	se cargan de nuevo

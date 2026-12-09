@@ -1,0 +1,21 @@
+2508	{0} · cet appareil : {1} (coordinateur)
+2509	{0} · cet appareil : {1}
+2312	RAM {0} / {1} · pour le cluster jusqu'à {2}
+2345	{0} · {1} cœurs · threads pour le cluster : {2}
+2314	{0} – aucun outil dans l'essaim
+1117	Programmes pour les outils et services
+2319	et ne nécessitent pas de droits d'administrateur. L'installation depuis le gestionnaire de paquets fonctionne après l'installation de l'application depuis un paquet .deb/.rpm – sinon utilisez la commande indiquée à côté du programme.
+2320	absent
+2316	Pour : {0} · {1}
+2317	Pour : {0}
+2323	{0} RAM · {1} threads · {2} tâches à la fois · mode {3}
+2325	{0} threads · {1}
+2510	disponible {0}
+2326	Libre {0} sur {1} sur ce disque · les modèles téléchargés occupent {2}
+2511	– l'appareil qui répartit les tâches ;
+2512	– combien de secondes attendre des appareils plus puissants avant que l'essaim utilise un modèle plus petit ; nombre de copies du modèle du cluster ;
+2330	Dans l'application (p. ex. YuE2 Studio), indiquez le dossier Modele/<auteur>__<nom> ou faites-en un outil de l'essaim (
+2331	(p. ex. Gemma 3, Qwen2.5-VL, SmolVLM). Téléchargez
+1007	manuel
+1008	⚠ forcer
+2315	Programmes pour les outils et services – {0}

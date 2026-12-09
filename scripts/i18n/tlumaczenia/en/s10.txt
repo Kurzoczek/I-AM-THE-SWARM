@@ -1,0 +1,21 @@
+2508	{0} · this device: {1} (coordinator)
+2509	{0} · this device: {1}
+2312	RAM {0} / {1} · for the cluster up to {2}
+2345	{0} · {1} cores · threads for the cluster: {2}
+2314	{0} – no tool in the swarm
+1117	Programs for tools and services
+2319	and do not require administrator rights. Installation from the package manager works after installing the app from a .deb/.rpm package – otherwise use the command given next to the program.
+2320	missing
+2316	For: {0} · {1}
+2317	For: {0}
+2323	{0} RAM · {1} threads · {2} jobs at once · mode {3}
+2325	{0} threads · {1}
+2510	available {0}
+2326	Free {0} of {1} on this disk · downloaded models take {2}
+2511	– the device that distributes jobs;
+2512	– how many seconds to wait for stronger devices before the swarm uses a smaller model; number of copies of the cluster's model;
+2330	In the app (e.g. YuE2 Studio) point to the folder Modele/<author>__<name> or make it a swarm tool (
+2331	(e.g. Gemma 3, Qwen2.5-VL, SmolVLM). Download
+1007	manual
+1008	⚠ force
+2315	Programs for tools and services – {0}

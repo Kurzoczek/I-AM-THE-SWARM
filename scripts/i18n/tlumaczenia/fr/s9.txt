@@ -1,0 +1,23 @@
+2091	Ajout
+2099	Onglet
+2100	Mises à jour
+2110	Tableau de bord
+2116	Chat
+2118	Programmes
+2121	Fichiers
+2125	Installer
+2126	Cliquez
+2129	Maintenance
+2131	Paramètres
+2136	Compilé
+2137	Auteur
+2138	Dépôt
+2139	Versions
+2332	annulée
+2333	secteur
+2334	téléchargement
+2335	bloqué
+2336	facultatif
+2337	automatiquement
+2338	n'importe lequel
+2339	tutoriels
