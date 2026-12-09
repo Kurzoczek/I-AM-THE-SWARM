@@ -236,7 +236,8 @@ jobs:
           mkdir -p llama-zip llama
           name=$(gh api "repos/ggml-org/llama.cpp/releases/tags/$LLAMA_TAG" --jq '.assets[].name' | grep -E "bin-win-cpu-${{ matrix.arch }}\.zip$" | head -1 || true)
           if [ -n "$name" ] && gh release download "$LLAMA_TAG" -R ggml-org/llama.cpp -p "$name" -D llama-zip; then
-            unzip -q llama-zip/*.zip -d llama
+            # some Windows runner images have no unzip – fall back to 7-Zip
+            if command -v unzip >/dev/null; then unzip -q llama-zip/*.zip -d llama; else 7z x -y -ollama llama-zip/*.zip >/dev/null; fi
             ls llama
           else
             echo "::warning::Brak gotowego llama.cpp dla Windows ${{ matrix.arch }} – aplikacja bez wbudowanego silnika"
