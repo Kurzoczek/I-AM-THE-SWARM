@@ -37,10 +37,15 @@ function run(code,file){
     }
   });
 }
-const html=fs.readFileSync(process.argv[2],'utf8');
+const path=require('path');
+const indexPath=process.argv[2];
+const html=fs.readFileSync(indexPath,'utf8');
 for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) run(m[1],'index.html');
 // statyczny HTML poza skryptami
 splitHTML(html.replace(/<script>[\s\S]*?<\/script>/g,'').replace(/<style>[\s\S]*?<\/style>/g,''),'index.html');
+// główny skrypt panelu jest w osobnym pliku app.js (obok index.html)
+const appJs=path.join(path.dirname(indexPath),'app.js');
+if(fs.existsSync(appJs)) run(fs.readFileSync(appJs,'utf8'),'app.js');
 run(fs.readFileSync(process.argv[3],'utf8'),'help.js');
 // renumeracja {n} w obrębie każdego kawałka
 const res={};

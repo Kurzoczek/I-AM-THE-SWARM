@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-//go:embed web/index.html web/help.js web/i18n.js web/i18n
+//go:embed web/index.html web/app.js web/help.js web/i18n.js web/i18n
 var webFS embed.FS
 
 type App struct {
@@ -46,6 +46,7 @@ func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", a.handleIndex)
 	mux.HandleFunc("/help.js", a.handleHelpJS)
+	mux.HandleFunc("/app.js", a.handleAppJS)
 	mux.HandleFunc("/i18n.js", a.handleI18n)
 	mux.HandleFunc("/i18n/", a.handleI18n)
 	mux.HandleFunc("/api/qr.svg", a.need(lvlViewer, a.handleQR))
@@ -361,6 +362,13 @@ func (a *App) handleI18n(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(b)
+}
+
+func (a *App) handleAppJS(w http.ResponseWriter, r *http.Request) {
+	b, _ := webFS.ReadFile("web/app.js")
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Write(b)
 }
