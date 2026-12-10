@@ -17,10 +17,50 @@ const fmtB = b => { if(!b && b!==0) return "—"; const u=["B","KB","MB","GB","T
 const fmtT = t => { const d=new Date(t); return isNaN(d)||d.getFullYear()<2000 ? "—" : d.toLocaleString("pl-PL",{hour:"2-digit",minute:"2-digit",second:"2-digit",day:"2-digit",month:"2-digit"}); };
 function toast(msg, ms=3500){ const d=document.createElement("div"); d.className="toast"; d.textContent=msg; document.body.appendChild(d); setTimeout(()=>d.remove(), ms); }
 
+// ===== podpisywanie działań / action signing =====
+// Ephemeral ECDSA P-256 key, generated in RAM (private non-extractable, never stored), bound to the
+// session. Every state-changing request made as a logged-in user is signed; the private key dies with
+// the tab. "This device"/cluster-key requests are exempt. Server verifies against the session's key.
+const SIG = {
+  priv:null, forKey:null, enrolling:null,
+  b64(buf){ let s=""; const u=new Uint8Array(buf); for(let i=0;i<u.length;i++) s+=String.fromCharCode(u[i]); return btoa(s); },
+  usable(){ return KEY && KEY.indexOf("sess-")===0 && typeof crypto!=="undefined" && crypto.subtle; },
+  async ensure(){
+    if(!this.usable()) return false;
+    if(this.priv && this.forKey===KEY) return true;      // key already bound for this session
+    if(this.enrolling) return this.enrolling;
+    this.enrolling = (async ()=>{
+      try{
+        const kp = await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"}, false, ["sign","verify"]); // private non-extractable
+        const spki = await crypto.subtle.exportKey("spki", kp.publicKey);
+        await api("/api/me/signkey",{json:{pub:this.b64(spki)}, _nosign:true});
+        this.priv = kp.privateKey; this.forKey = KEY;
+        return true;
+      }catch(e){ this.priv=null; return false; } finally { this.enrolling=null; }
+    })();
+    return this.enrolling;
+  },
+  async headers(method, path, body){
+    try{
+      if(!(await this.ensure())) return {};
+      const ts = Math.floor(Date.now()/1000).toString();
+      const nb = new Uint8Array(12); crypto.getRandomValues(nb); const nonce=this.b64(nb.buffer);
+      const bh = this.b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body||"")));
+      const msg = new TextEncoder().encode(method+"\n"+path+"\n"+bh+"\n"+ts+"\n"+nonce);
+      const sig = await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"}, this.priv, msg);
+      return {"X-Swarm-Sig":this.b64(sig), "X-Swarm-Ts":ts, "X-Swarm-Nonce":nonce};
+    }catch(e){ return {}; }
+  }
+};
+
 async function api(path, opt={}){
   const o = Object.assign({headers:{}}, opt);
   if(KEY) o.headers["Authorization"] = "Bearer "+KEY;
   if(o.json !== undefined){ o.body = JSON.stringify(o.json); o.headers["Content-Type"]="application/json"; if(!o.method) o.method="POST"; }
+  const _m = (o.method||"GET").toUpperCase();
+  if(!o._nosign && KEY && KEY.indexOf("sess-")===0 && _m!=="GET" && _m!=="HEAD"){
+    Object.assign(o.headers, await SIG.headers(_m, path.split("?")[0], o.body||""));
+  }
   const r = await fetch(path, o);
   if(r.status === 401 && HELLO && HELLO.setupDone){ showLogin(); throw new Error("Brak klucza"); }
   const ct = r.headers.get("content-type")||"";
@@ -52,6 +92,7 @@ async function boot(){
   }
   if(!KEY) return showLogin();
   if(HELLO.local){ try{ const g=await api("/api/local/gate"); if(g.gated) return showGate(g); }catch(e){} }
+  SIG.ensure(); // enrol an ephemeral signing key for this session up front (no-op for "this device"/key)
   buildNav(); refresh(); setInterval(refresh, 1500);
 }
 
