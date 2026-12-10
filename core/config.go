@@ -111,6 +111,7 @@ type Config struct {
 	// DownloadsKeepHours – finished downloads stay on the list this long: 0 – 24 h, -1 – until removed
 	DownloadsKeepHours int          `json:"downloadsKeepHours,omitempty"`
 	LogLevel           string       `json:"logLevel,omitempty"` // normal | verbose | debug (loguj wszystko)
+	Schema             int          `json:"schema,omitempty"`   // wersja formatu pliku (migracje) – patrz migrate.go
 	Bench              *BenchResult `json:"bench,omitempty"`
 	Web                WebConfig    `json:"web"`
 
@@ -188,7 +189,9 @@ func loadConfig(dataDir string) (*Config, error) {
 	}
 	b, err := os.ReadFile(p)
 	if err == nil {
-		if err := json.Unmarshal(b, c); err != nil {
+		if err := json.Unmarshal(b, c); err == nil {
+			migrateConfig(c)
+		} else if err != nil {
 			// a damaged file (power cut while saving, full disk) must not stop the app: keep it for
 			// inspection and use the last good copy – without it the device would leave its swarm
 			broken := fmt.Sprintf("%s.uszkodzony-%s", p, time.Now().Format("20060102-150405"))

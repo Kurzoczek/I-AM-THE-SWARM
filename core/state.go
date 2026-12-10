@@ -119,6 +119,7 @@ type APIKey struct {
 }
 
 type State struct {
+	Schema       int                   `json:"schema,omitempty"` // wersja formatu state.json (migracje) – patrz migrate.go
 	Version      uint64                `json:"version"`
 	Term         uint64                `json:"term"`
 	Leader       string                `json:"leader"`
@@ -163,6 +164,7 @@ func newState(name string) *State {
 }
 
 func (s *State) fix() {
+	migrateState(s)
 	if s.Nodes == nil {
 		s.Nodes = map[string]*NodeInfo{}
 	}
