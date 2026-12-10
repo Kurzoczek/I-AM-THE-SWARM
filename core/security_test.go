@@ -76,9 +76,11 @@ func TestAdminChangeReason(t *testing.T) {
 		t.Fatalf("title/limits change needs admin: %s", r)
 	}
 	mods := map[string]func(c *Config){
-		"new tool":       func(c *Config) { c.Tools = append(c.Tools, Tool{Name: "b", Command: "/bin/sh"}) },
-		"tool command":   func(c *Config) { c.Tools = []Tool{{Name: "a", Command: "/bin/sh", Args: []string{"-i", "{in}"}}} },
-		"tool args":      func(c *Config) { c.Tools = []Tool{{Name: "a", Command: "/usr/bin/ffmpeg", Args: []string{"-i", "/etc/passwd"}}} },
+		"new tool":     func(c *Config) { c.Tools = append(c.Tools, Tool{Name: "b", Command: "/bin/sh"}) },
+		"tool command": func(c *Config) { c.Tools = []Tool{{Name: "a", Command: "/bin/sh", Args: []string{"-i", "{in}"}}} },
+		"tool args": func(c *Config) {
+			c.Tools = []Tool{{Name: "a", Command: "/usr/bin/ffmpeg", Args: []string{"-i", "/etc/passwd"}}}
+		},
 		"models dir":     func(c *Config) { c.Dirs.Models = "/" },
 		"llama path":     func(c *Config) { c.Llama.ServerPath = "/tmp/x" },
 		"llama args":     func(c *Config) { c.Llama.ExtraArgs = "--foo" },
