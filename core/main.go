@@ -8,10 +8,12 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"runtime"
+	"strconv"
 	"syscall"
 	"time"
 )
@@ -87,7 +89,7 @@ func main() {
 	if ip == "" {
 		ip = localIP()
 	}
-	self := NodeInfo{ID: snap.NodeID, Name: snap.Name, HTTP: fmt.Sprintf("%s:%d", ip, snap.HTTPPort), Platform: platformName(), Arch: runtime.GOARCH}
+	self := NodeInfo{ID: snap.NodeID, Name: snap.Name, HTTP: net.JoinHostPort(ip, strconv.Itoa(snap.HTTPPort)), Platform: platformName(), Arch: runtime.GOARCH}
 	setSelfHTTP(self.HTTP)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -218,7 +220,7 @@ func (a *App) watchIP() {
 		if ip == "127.0.0.1" {
 			continue // chwilowo bez sieci – zostawiamy stary adres
 		}
-		addr := fmt.Sprintf("%s:%d", ip, cfg.HTTPPort)
+		addr := net.JoinHostPort(ip, strconv.Itoa(cfg.HTTPPort))
 		if addr != selfHTTP() {
 			logf("Zmiana adresu w sieci: %s → %s", selfHTTP(), addr)
 			setSelfHTTP(addr)

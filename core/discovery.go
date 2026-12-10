@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -112,7 +113,7 @@ func (d *Discovery) send(port int) {
 	}
 	defer conn.Close()
 	for _, a := range broadcastAddrs() {
-		if ua, err := net.ResolveUDPAddr("udp4", fmt.Sprintf("%s:%d", a, port)); err == nil {
+		if ua, err := net.ResolveUDPAddr("udp4", net.JoinHostPort(a, strconv.Itoa(port))); err == nil {
 			conn.WriteTo(data, ua)
 		}
 	}

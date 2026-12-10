@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -188,7 +189,7 @@ func sendWOL(mac string) error {
 	}
 	for _, b := range broadcastAddrs() {
 		for _, port := range []int{9, 7} {
-			if c, err := net.Dial("udp4", fmt.Sprintf("%s:%d", b, port)); err == nil {
+			if c, err := net.Dial("udp4", net.JoinHostPort(b, strconv.Itoa(port))); err == nil {
 				c.Write(pkt)
 				c.Close()
 			}

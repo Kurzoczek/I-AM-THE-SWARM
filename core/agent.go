@@ -12,11 +12,13 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -277,7 +279,7 @@ func swapBudget(L Limits, m Metrics) uint64 {
 }
 
 func (a *Agent) rpcEndpoint(cfg Config) string {
-	return fmt.Sprintf("%s:%d", strings.Split(selfHTTP(), ":")[0], cfg.Llama.RPCPort)
+	return net.JoinHostPort(strings.Split(selfHTTP(), ":")[0], strconv.Itoa(cfg.Llama.RPCPort))
 }
 
 // rpcNeeded – czy któreś urządzenie ma wczytany model z częścią w rpc-serverze tego urządzenia.

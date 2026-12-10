@@ -17,12 +17,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -231,7 +233,7 @@ func (w *wakeClient) findLeader() string {
 // run – zwraca: 0 zgoda, 3 odmowa, 4 koniec czasu, 5 przerwane.
 func (w *wakeClient) run(ctx context.Context) int {
 	me := map[string]any{"id": w.cfg.NodeID, "name": w.cfg.Name, "platform": platformName(),
-		"addr": fmt.Sprintf("%s:%d", localIP(), w.cfg.HTTPPort)}
+		"addr": net.JoinHostPort(localIP(), strconv.Itoa(w.cfg.HTTPPort))}
 	leader := ""
 	defer func() {
 		if leader != "" && ctx.Err() != nil { // przerwane lokalnie – wycofujemy prośbę
