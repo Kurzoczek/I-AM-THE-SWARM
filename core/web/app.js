@@ -1502,20 +1502,22 @@ function updModels(){
   if($("#dlRec")) $("#dlRec").textContent = r&&r.bench ? r.bench.recText : "Uruchom test wydajności tego urządzenia (zakładka Urządzenia), aby zobaczyć zalecany rozmiar modelu.";
   const keepH=r?(r.dlKeepHours||0):0, keepMs=keepH<0?0:(keepH||24)*3600e3;
   const fin=r?(r.downloads||[]).filter(d=>d.status!=="pobieranie"):[];
+  const self=id===S.self; // akcje na pobraniach (usuń/anuluj/ponów/chowanie) działają tylko na własnym urządzeniu (CSRF chroni akcje między urządzeniami)
   if($("#dlList")) setHTML($("#dlList"), r&&(r.downloads||[]).length ? `<div class="row" style="align-items:center;margin-top:4px">
      <b class="small" style="flex:3">Pobrania na tym urządzeniu</b>
-     <div style="flex:0 0 auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+     ${self?`<div style="flex:0 0 auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
       <label class="small muted" style="margin:0">Gotowe chowaj po</label>
       <select class="small" style="width:auto" onchange="dlKeepSet('${id}',+this.value)">${[[1,"1 h"],[0,"24 h"],[168,"7 dniach"],[-1,"nigdy"]].map(([v,t])=>`<option value="${v}" ${keepH===v?"selected":""}>${t}</option>`).join("")}</select>
-      ${fin.length?`<button class="b2" onclick="dlRemoveDialog('${id}','')">🧹 Wyczyść zakończone (${fin.length})</button>`:""}</div></div>`+r.downloads.map(d=>{
+      ${fin.length?`<button class="b2" onclick="dlRemoveDialog('${id}','')">🧹 Wyczyść zakończone (${fin.length})</button>`:""}</div>`:""}</div>
+     ${self?"":`<div class="banner warn" style="margin:4px 0 8px;padding:8px 12px"><div class="dot"></div><div class="small">ℹ Pobrania innego urządzenia zarządzasz (usuwasz, zatrzymujesz, ponawiasz) na <b>jego własnym panelu</b> – otwórz panel urządzenia „${esc(nodeName(id))}". Dla bezpieczeństwa akcje na pobraniach działają tylko na urządzeniu docelowym.</div></div>`}`+r.downloads.map(d=>{
     const pct=d.total?Math.max(0,Math.min(100,d.done/d.total*100)):0;
     const eta=d.status==="pobieranie"&&d.speed>0&&d.total>0?` · zostało ${Math.max(0,Math.ceil((d.total-d.done)/d.speed))} s`:"";
     const left=d.status==="gotowe"&&keepMs&&d.finished?Math.max(1,Math.ceil((new Date(d.finished).getTime()+keepMs-Date.now())/3600e3)):0;
     return `<div class="small" style="margin:8px 0"><div style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1;min-width:0"><b>${esc(d.name)}</b> – ${esc(d.status)}${left?` <span class="muted">(zniknie z listy za ${left} h)</span>`:""}</div>
-    ${d.status!=="pobieranie"?`<button class="b2" style="padding:2px 8px;flex:none" title="Usuń z listy" onclick="dlRemoveDialog('${id}','${esc(d.id)}')">✕</button>`:""}</div>
+    ${self&&d.status!=="pobieranie"?`<button class="b2" style="padding:2px 8px;flex:none" title="Usuń z listy" onclick="dlRemoveDialog('${id}','${esc(d.id)}')">✕</button>`:""}</div>
     ${d.total?`<div class="muted" style="margin-top:3px">${fmtB(d.done)} / ${fmtB(d.total)} (${pct.toFixed(0)}%)${d.speed?` · ${fmtB(d.speed)}/s${eta}`:""}</div>`:(d.done?`<div class="muted">${fmtB(d.done)} pobrano${d.speed?` · ${fmtB(d.speed)}/s`:""}</div>`:"")}
     ${d.total?`<div class="bar"><i style="width:${pct.toFixed(0)}%"></i></div>`:""}${d.error?`<span style="color:var(--warn)">${esc(d.error)}</span>`:""}
-    ${d.status==="pobieranie"?`<button class="b2" onclick="api('/api/node/${id}/local/download/${d.id}/cancel',{json:{}})">Anuluj</button>`:""}</div>`;
+    ${self?(d.status==="pobieranie"?`<button class="b2" onclick="api('/api/node/${id}/local/download/${d.id}/cancel',{json:{}}).then(()=>{toast('Anulowano');refresh()}).catch(e=>toast(e.message))">Anuluj</button>`:(d.url?`<button class="b2" onclick="dlRedownload('${id}','${esc(d.id)}')">⟳ Pobierz ponownie</button>`:"")):""}</div>`;
   }).join("") : "");
 }
 
@@ -1544,6 +1546,12 @@ function dlRemoveDialog(node,did){
   if($("#dlrFiles")) $("#dlrFiles").onclick=()=>go(true);
 }
 async function dlKeepSet(node,hours){ try{ await api(`/api/node/${node}/local/downloads/keep`,{json:{hours}}); toast("Zapisano"); refresh(); }catch(e){ toast(e.message); } }
+// dlRedownload – restart a finished/failed/cancelled download from its stored source URL.
+async function dlRedownload(node,did){
+  const r=rep(node), d=r&&(r.downloads||[]).find(x=>x.id===did);
+  if(!d||!d.url){ toast("Brak zapisanego adresu – pobierz z listy modeli"); return; }
+  try{ await api(`/api/node/${node}/local/download`,{json:{url:d.url,dir:d.dir,name:d.name}}); toast("Pobieranie ponowione"); refresh(); }catch(e){ toast(e.message); }
+}
 
 // ---------- Urządzenia ----------
 let DEV_OPEN = null;
