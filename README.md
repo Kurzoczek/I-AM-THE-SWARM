@@ -1,6 +1,6 @@
 # I am THE SWARM
 
-[Polski](README.pl.md) | [English](README.en.md) | [中文](README.zh.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | [Français](README.fr.md) | [Українська](README.uk.md)
+[Polski](README.pl.md) | [English](README.en.md) | [中文](README.zh.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | [Français](README.fr.md) | [Українська](README.uk.md) · 📝 [Historia zmian](CHANGELOG.md)
 
 Klaster obliczeniowy z Twoich urządzeń: komputerów z Windows, Linuksem i macOS oraz telefonów z Androidem. Wszystko działa po Wi‑Fi. Każde urządzenie jest jednocześnie **agentem** (liczy zadania) i **koordynatorem** (gdy trzeba, przejmuje dowodzenie). Panel jest po polsku.
 

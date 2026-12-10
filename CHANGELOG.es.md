@@ -1,0 +1,34 @@
+# Historial de cambios – I am THE SWARM
+
+🇵🇱 [Polski](CHANGELOG.md) · 🇬🇧 [English](CHANGELOG.en.md) · 🇨🇳 [中文](CHANGELOG.zh.md) · 🇮🇳 [हिन्दी](CHANGELOG.hi.md) · 🇫🇷 [Français](CHANGELOG.fr.md) · 🇺🇦 [Українська](CHANGELOG.uk.md)
+
+Los cambios más recientes, arriba. La primera sección se añade automáticamente a la descripción de cada versión en GitHub.
+
+## 2026-12-10 – Windows: instalador y panel en el navegador
+- **Instalador `setup.exe`** para Windows (x64, ARM64, x86): sin permisos de administrador, acceso directo en el menú Inicio, acceso en el escritorio e inicio automático opcionales, desinstalación en Configuración → Aplicaciones. Los datos del enjambre se quedan en el disco. La versión portátil (ZIP) sigue disponible.
+- **El panel del enjambre se abre en el navegador predeterminado** en lugar de en una ventana aparte. La aplicación funciona en segundo plano como icono en la bandeja: doble clic abre el panel, clic derecho muestra el menú.
+- La aplicación de Windows ya no necesita Microsoft Edge WebView2.
+- Configuración → Aplicaciones muestra la versión actual también tras una actualización desde el enjambre.
+- La descripción de cada versión incluye el historial de cambios y la lista de commits desde la versión anterior.
+
+## 2026-12-10 – Un enjambre más rápido (beta 48)
+- El planificador asigna tareas unas 24 veces más rápido (0,07 ms en lugar de 1,72 ms por ronda con 8 dispositivos y 400 tareas).
+- El panel web cambia solo lo que cambió al actualizarse: las tablas no saltan y los elementos desplegados siguen desplegados.
+- Montaje más rápido de respuestas largas del chat, ping comprueba puertos en paralelo, menos cálculos en cuentas y estado.
+- Correcciones: la barra de estado ya no tapa la barra de actualización; eliminado un error de concurrencia en el chat.
+- Nuevas pruebas: 3000 situaciones registradas del planificador y una prueba de rendimiento.
+
+## 2026-12-09 – El enjambre se centra en la IA (beta 47)
+- Eliminados los servicios en contenedores (Jellyfin, torrents, Home Assistant, AdGuard, Syncthing, Vaultwarden, Immich, túnel de Cloudflare) con la instalación de Podman, Docker y cloudflared, y los recursos compartidos de archivos (NAS).
+- Se mantienen: chat, modelos, clúster de modelos, memoria y ajuste fino, búsqueda en internet, API, herramientas de IA, archivos de resultados, sitio web desde GitHub, rutinas de IA, herramientas de red.
+- Panel traducido por completo al inglés, español, francés, ucraniano, chino e hindi.
+
+## 2026-12-05 – Carga de modelos, idiomas, memoria del enjambre (beta 44)
+- La carga de un modelo grande (p. ej. desde una memoria USB) se ve en Panel, Eventos, Tareas y Chat; el enjambre la espera en lugar de mover la tarea.
+- El chat puede mostrar el «razonamiento» del modelo.
+- Actualizaciones «sin preguntar», activadas desde el coordinador para cada dispositivo.
+- Elección del idioma de la aplicación (detecta el idioma del sistema): polaco, inglés, chino, hindi, español, francés, ucraniano.
+- Funciona con la pantalla apagada.
+- Memoria del enjambre (RAG) y preparación de datos para ajuste fino (LoRA), sin datos sensibles; búsqueda en internet para los modelos.
+
+Cambios anteriores: README.md → „Nowości w 0.7.1”.

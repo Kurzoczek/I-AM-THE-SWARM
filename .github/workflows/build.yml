@@ -286,7 +286,8 @@ jobs:
       - name: Wersja
         id: ver
         run: |
-          git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" src
+          # full commit history (without file contents) – the changelog lists commits since the previous release
+          git clone --filter=blob:none --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" src
           V=$(grep -oP 'appVersion = "\K[^"]+' src/core/util.go)
           MSG=$(git -C src log -1 --format=%B)
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
@@ -316,9 +317,24 @@ jobs:
             HEAD='✅ Wersja stabilna.'
             FLAGS="--latest"
           fi
+          # changelog: the first section of CHANGELOG*.md (Polish + other languages) and commits since the previous release
+          section() { awk '/^## /{n++} n==1' "$1" | sed '1s/^## /### /'; }
+          {
+            echo "$HEAD"; echo
+            if [ -f src/CHANGELOG.md ]; then echo "## Co nowego"; echo; section src/CHANGELOG.md; echo; fi
+            for l in en zh hi es fr uk; do
+              f="src/CHANGELOG.$l.md"; [ -f "$f" ] || continue
+              case $l in en) L="🇬🇧 English";; zh) L="🇨🇳 中文";; hi) L="🇮🇳 हिन्दी";; es) L="🇪🇸 Español";; fr) L="🇫🇷 Français";; uk) L="🇺🇦 Українська";; esac
+              printf '<details>\n<summary>%s</summary>\n\n' "$L"; section "$f"; printf '\n</details>\n\n'
+            done
+            PREV=$(gh api "repos/$REPO/releases?per_page=20" --jq "[.[] | select(.draft==false and .tag_name!=\"$TAG\") | .tag_name][0] // empty" 2>/dev/null || true)
+            if [ -n "$PREV" ] && git -C src rev-parse -q --verify "$PREV^{commit}" >/dev/null; then
+              echo "## Commity od $PREV"; echo
+              git -C src log --no-merges --format='- %s (%h)' "$PREV..HEAD" | grep -v '^- i18n: .*segment' | head -80 || true
+              echo; echo "[Pełna lista zmian](https://github.com/$REPO/compare/$PREV...$TAG) · [CHANGELOG.md](https://github.com/$REPO/blob/main/CHANGELOG.md)"; echo
+            fi
+          } > changes.md
           cat > body.md <<EOT
-          $HEAD
-
           ## Pliki do pobrania
           - **Android 10+:** \`IamTheSwarm-android-arm64.apk\` (większość telefonów), \`-armv7.apk\` (starsze 32-bit), \`-x86_64.apk\` (Chromebooki, emulatory), \`-universal.apk\` (wszystkie naraz)
           - **Windows 10/11 – instalator:** \`IamTheSwarm-windows-x64-setup.exe\`, \`-arm64-setup.exe\` (Snapdragon), \`-x86-setup.exe\` (32-bit) – bez uprawnień administratora; menu Start, autostart, odinstalowanie w Ustawieniach. Panel otwiera się w przeglądarce, aplikacja działa jako ikona w zasobniku.
@@ -335,6 +351,7 @@ jobs:
           Instrukcja: README.md
           EOT
           sed -i 's/^          //' body.md
+          cat changes.md body.md > body.tmp && mv body.tmp body.md
           shopt -s nullglob
           FILES=(art/*.apk art/*-setup.exe art/*.zip art/*.deb art/*.rpm art/*.tar.gz art/swarm-*)
           [ ${#FILES[@]} -gt 0 ] || { echo "Brak plików do wydania"; exit 1; }
