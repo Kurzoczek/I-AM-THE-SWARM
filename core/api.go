@@ -1072,6 +1072,10 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, err.Error())
 		return
 	}
+	if !validUpdateKey(q.UpdateKey) {
+		httpErr(w, 400, "Zły klucz publiczny aktualizacji – oczekiwano ed25519 w base64 (32 bajty) albo pusty")
+		return
+	}
 	_, err := a.cl.Apply(func(st *State) {
 		if q.Fallbacks == nil {
 			q.Fallbacks = map[string][]string{}
@@ -1099,6 +1103,16 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		// aktualizacje bez pytania to zmiana bezpieczeństwa – osobny wpis w Zdarzeniach (kto i dla którego urządzenia)
 		who := r.Header.Get("X-Swarm-User")
+		// zaufany klucz podpisu aktualizacji to korzeń zaufania – każda zmiana ma ślad w Zdarzeniach
+		if strings.TrimSpace(q.UpdateKey) != strings.TrimSpace(st.Settings.UpdateKey) {
+			act := "ustawiono"
+			if strings.TrimSpace(q.UpdateKey) == "" {
+				act = "WYCZYSZCZONO (weryfikacja podpisu wyłączona)"
+			} else if strings.TrimSpace(st.Settings.UpdateKey) != "" {
+				act = "ZMIENIONO"
+			}
+			st.addEvent("warn", fmt.Sprintf("Zaufany klucz podpisu aktualizacji: %s (%s)", act, who))
+		}
 		for id := range st.Nodes {
 			if q.UpdateSilent[id] != st.Settings.UpdateSilent[id] {
 				st.addEvent("warn", fmt.Sprintf("Aktualizacje bez pytania %s dla %s (%s)",

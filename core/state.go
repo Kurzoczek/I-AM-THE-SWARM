@@ -107,6 +107,7 @@ type Settings struct {
 	ModelPurposes     map[string][]string `json:"modelPurposes"`   // model → chat/code/vision/embedding (ręcznie)
 	APIOpenLAN        bool                `json:"apiOpenLan"`      // API AI bez klucza z sieci domowej
 	OllamaPort        int                 `json:"ollamaPort"`      // 0 = wyłączone; np. 11434
+	UpdateKey         string              `json:"updateKey"`       // zaufany klucz publiczny aktualizacji (ed25519 base64); pusty = stała wbudowana
 	Routines          []Routine           `json:"routines"`
 }
 

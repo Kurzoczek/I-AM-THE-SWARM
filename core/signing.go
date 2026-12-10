@@ -26,22 +26,50 @@ import (
 	"time"
 )
 
-// updatePubKey – base64 ed25519 public key (32 bytes). Empty = signature checking off.
+// updatePubKey – compile-time fallback ed25519 public key (base64, 32 bytes). Empty by default.
+// The per-swarm trusted key in Settings.UpdateKey (set once at setup, admin-only to change) takes
+// precedence, so each deployment signs with ITS OWN offline key without rebuilding the binary.
 var updatePubKey = ""
 
-// signingOn – whether update signatures are required.
+// signingOn – whether update signatures are required at compile time (no swarm state). Kept for the
+// default-off contract; runtime decisions use (*App).updatesSigned, which also honours the config key.
 func signingOn() bool { return strings.TrimSpace(updatePubKey) != "" }
+
+// trustedUpdateKey – the public key this swarm verifies updates against: the per-swarm config key if
+// set, otherwise the compile-time fallback. The config key never has to be secret (it only verifies).
+func (a *App) trustedUpdateKey() string {
+	k := ""
+	a.cl.View(func(s *State) { k = strings.TrimSpace(s.Settings.UpdateKey) })
+	if k != "" {
+		return k
+	}
+	return strings.TrimSpace(updatePubKey)
+}
+
+// updatesSigned – whether this swarm requires signed updates right now.
+func (a *App) updatesSigned() bool { return a.trustedUpdateKey() != "" }
+
+// validUpdateKey – accepts a base64 ed25519 public key (32 bytes) or empty (clears signing).
+func validUpdateKey(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return true
+	}
+	b, err := base64.StdEncoding.DecodeString(s)
+	return err == nil && len(b) == ed25519.PublicKeySize
+}
 
 // verifyReleaseSignature – checks that the downloaded file is signed by our key. No-op when signing
 // is off. The signature is a release asset named "<asset>.sig" (base64 of the ed25519 signature over
 // the file's SHA-256 digest bytes).
 func (a *App) verifyReleaseSignature(rel *Release, asset RelAsset, file string) error {
-	if !signingOn() {
+	trusted := a.trustedUpdateKey()
+	if trusted == "" {
 		return nil
 	}
-	pub, err := base64.StdEncoding.DecodeString(strings.TrimSpace(updatePubKey))
+	pub, err := base64.StdEncoding.DecodeString(trusted)
 	if err != nil || len(pub) != ed25519.PublicKeySize {
-		return fmt.Errorf("zły wbudowany klucz publiczny aktualizacji")
+		return fmt.Errorf("zły zaufany klucz publiczny aktualizacji")
 	}
 	sigAsset, ok := rel.Assets[asset.Name+".sig"]
 	if !ok {
