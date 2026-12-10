@@ -11,7 +11,7 @@ Klaster obliczeniowy z Twoich urządzeń: komputerów z Windows, Linuksem i macO
 | Debian / Ubuntu / Raspberry Pi OS | **.deb**: `amd64`, `arm64`, `armhf`, `i386`, `riscv64` | usługa użytkownika systemd, ikona w zasobniku, skrót w menu, wbudowany llama.cpp (amd64, arm64) |
 | Fedora / openSUSE | **.rpm**: `x86_64`, `aarch64` | jak .deb |
 | Inny Linux | **.tar.gz** + `install.sh` (`amd64`, `arm64`) | instalacja w katalogu domowym, bez sudo |
-| macOS 11+ | **.app w ZIP**: `arm64` (Apple Silicon), `x64` (Intel) | agent launchd, panel w przeglądarce, wbudowany llama.cpp; aplikacja bez podpisu Apple |
+| macOS 12+ | **.app w ZIP**: `arm64` (Apple Silicon), `x64` (Intel) | agent launchd, panel w przeglądarce, wbudowany llama.cpp; aplikacja bez podpisu Apple |
 | FreeBSD | sam rdzeń `swarm-freebsd-*` | dla zaawansowanych |
 
 Pełna pomoc i samouczki są w samej aplikacji: zakładki **Pomoc**, **Samouczki** i **Informacje** w panelu.

@@ -22,7 +22,7 @@ Testy regresji: `core/security_test.go` (CSRF, rebinding, uprawnienia operatora,
 
 ## Do decyzji (nie zmienione)
 
-1. **Wersja Go w CI: 1.22** – nie dostaje już poprawek bezpieczeństwa biblioteki standardowej (m.in. `net/http`, `crypto/x509`), a panel jest dostępny w sieci lokalnej. Obsługiwane wersje Go wymagają macOS 12 lub nowszego (README podaje macOS 11+). Zalecenie: podnieść Go i wymaganie macOS.
+1. ~~**Wersja Go w CI: 1.22**~~ – **zrobione:** CI buduje na Go 1.26 (wspierane, z poprawkami bezpieczeństwa); minimalny macOS podniesiony do 12. Go 1.26 dostaje poprawki do wydania Go 1.28 (luty 2027); Go 1.27 wymaga już macOS 13.
 2. **Panel przez zwykłe HTTP w sieci** – hasło i sesja idą jawnym tekstem przez Wi‑Fi. Zalecenie: panel także po HTTPS (rdzeń ma już własny urząd certyfikacji dla połączeń między urządzeniami).
 3. **Klucz w adresie** (`?key=`) przy pobieraniu i podglądzie plików – zostaje w historii przeglądarki.
 4. **Zaufanie do 127.0.0.1** – inne programy na tym samym urządzeniu (np. aplikacje na telefonie) mają prawa administratora bez klucza. Odznaczenie „Panel na samym urządzeniu (aplikacja, 127.0.0.1) bez logowania” to wyłącza; można rozważyć to jako domyślne.
