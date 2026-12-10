@@ -3,9 +3,11 @@ package main
 // Pobieranie plików z internetu (modele, dowolne pliki) z możliwością wznowienia.
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -240,6 +242,49 @@ func (d *Downloader) set(info *DownloadInfo, fn func(x *DownloadInfo)) {
 	d.mu.Unlock()
 }
 
+// safeDialSSRF – refuses to connect to loopback or link-local addresses when downloading a URL.
+// Link-local covers the cloud metadata endpoint (169.254.169.254 / fd00:ec2::254); loopback covers
+// other local-only services. Private LAN ranges stay allowed on purpose – hosting a model on your
+// own LAN server is a normal use of the swarm. The check runs per connection, so it also covers
+// HTTP redirects and DNS rebinding (the resolved IP is what gets checked).
+func safeDialSSRF(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	var d net.Dialer
+	var firstErr error
+	for _, ip := range ips {
+		if ip.IP.IsLoopback() || ip.IP.IsLinkLocalUnicast() || ip.IP.IsLinkLocalMulticast() {
+			firstErr = fmt.Errorf("odmowa połączenia z adresem lokalnym urządzenia (%s) – pobieraj modele z internetu lub serwera w sieci LAN", ip.IP)
+			continue
+		}
+		conn, err := d.DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
+		if err == nil {
+			return conn, nil
+		}
+		firstErr = err
+	}
+	if firstErr == nil {
+		firstErr = fmt.Errorf("brak adresu dla %s", host)
+	}
+	return nil, firstErr
+}
+
+// downloadClient – HTTP client for model downloads, with the SSRF guard above.
+var downloadClient = &http.Client{Transport: &http.Transport{
+	DialContext:           safeDialSSRF,
+	ForceAttemptHTTP2:     true,
+	MaxIdleConns:          10,
+	IdleConnTimeout:       90 * time.Second,
+	TLSHandshakeTimeout:   15 * time.Second,
+	ExpectContinueTimeout: time.Second,
+}}
+
 func (d *Downloader) run(info *DownloadInfo) {
 	part := info.Path + ".part"
 	for attempt := 0; attempt < 30; attempt++ {
@@ -292,8 +337,7 @@ func (d *Downloader) once(info *DownloadInfo, part string) error {
 	if have > 0 {
 		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", have))
 	}
-	client := &http.Client{Timeout: 0}
-	resp, err := client.Do(req)
+	resp, err := downloadClient.Do(req)
 	if err != nil {
 		return err
 	}

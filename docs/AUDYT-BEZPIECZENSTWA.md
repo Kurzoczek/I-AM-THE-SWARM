@@ -42,3 +42,16 @@ Testy regresji: `core/security_test.go` (CSRF, rebinding, uprawnienia operatora,
 ## Ograniczenia testu
 
 Narzędzia gosec, staticcheck i govulncheck nie były dostępne (zablokowany serwer modułów Go) – użyto `go vet`, `-race`, fuzzingu i ręcznego przeglądu. Aplikacji Android i Windows nie uruchamiano.
+
+## Druga runda – Claude-BugHunter (grudzień 2026)
+
+Przejście zestawem Claude-BugHunter (metodyka bug bounty / red team) pod kątem klas, których pierwsza runda nie drążyła: SSRF, przejścia po ścieżkach, IDOR między rolami, open redirect, wyścigi. Dwa nowe błędy – naprawione.
+
+| # | Waga | Problem | Jak wywołać (przed poprawką) | Poprawka |
+|---|------|---------|------------------------------|----------|
+| 12 | Średnia | **Otwarte API w sieci LAN odsłaniało pliki roju.** Ustawienie „API bez klucza z sieci domowej” (`apiOpenLan`, domyślnie wyłączone) miało udostępniać tylko model AI, ale `/api/files/<id>/download` i `/view` przechodziły tą samą ścieżką – więc każdy w sieci LAN mógł bez klucza pobrać wgrane pliki i wyniki zadań całego roju (znając 48‑bitowy identyfikator pliku). | Włącz „API bez klucza z sieci”, potem `GET /api/files/<id>/download` bez klucza z adresu w sieci lokalnej. | Podgląd i pobieranie plików wymagają klucza API albo zalogowanej sesji nawet przy otwartym API; czat zostaje otwarty jak dotąd (`aiAuthKeyed`). |
+| 13 | Średnia–niska | **SSRF przy pobieraniu modelu** (rola operatora). `/api/local/download` sprawdzało tylko schemat adresu – operator mógł zmusić urządzenie do połączenia z `169.254.169.254` (metadane chmury), `127.0.0.1` czy `::1`; żądanie szło też za przekierowaniami. | `POST /api/local/download {"url":"http://169.254.169.254/latest/meta-data/"}`. | Pobieranie odmawia połączenia z adresami loopback i link‑local (w tym metadanymi chmury) – sprawdzane przy łączeniu, więc działa też po przekierowaniu i przy DNS rebinding. Adresy LAN zostają dozwolone (hostowanie modelu na własnym serwerze w sieci to normalne użycie). |
+
+Testy regresji: `TestFilesKeylessOpenLAN` (w zachowaniu serwera), `TestDownloadSSRFGuard`.
+
+**Sprawdzone, bez problemów (druga runda):** przejścia po ścieżkach w `/internal/model-file`, pobieraniu i wgrywaniu (oczyszczanie nazw + kontrola prefiksu folderu); `/internal/file/<id>` używa identyfikatora tylko jako klucza mapy; host Hugging Face i adres wyszukiwarki są stałe albo zarezerwowane dla administratora; dostęp do plików i narzędzi sieciowych w granicach ról ustalonych w pierwszej rundzie.

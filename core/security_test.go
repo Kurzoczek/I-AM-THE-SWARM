@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -125,5 +127,24 @@ func TestNoDotFiles(t *testing.T) {
 		if w.Code != want {
 			t.Errorf("%s: %d, want %d", p, w.Code, want)
 		}
+	}
+}
+
+// From the Claude-BugHunter pass (2026-12): the model downloader must refuse loopback and
+// link-local addresses (169.254.169.254 cloud metadata, 127.x local services), while private LAN
+// ranges stay allowed (hosting a model on your own LAN server is a normal use).
+func TestDownloadSSRFGuard(t *testing.T) {
+	refused := func(addr string) bool {
+		_, err := safeDialSSRF(context.Background(), "tcp", addr)
+		return err != nil && strings.Contains(err.Error(), "odmowa")
+	}
+	for _, a := range []string{"127.0.0.1:80", "169.254.169.254:80", "[::1]:80", "[fe80::1]:80"} {
+		if !refused(a) {
+			t.Errorf("%s: not refused", a)
+		}
+	}
+	// a public IP is not refused by the guard (it fails later with a normal dial error, if at all)
+	if _, err := safeDialSSRF(context.Background(), "tcp", "93.184.216.34:1"); err != nil && strings.Contains(err.Error(), "odmowa") {
+		t.Error("public IP wrongly refused as local")
 	}
 }

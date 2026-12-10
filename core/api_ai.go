@@ -25,7 +25,14 @@ import (
 // ---------- uprawnienia API AI ----------
 
 // aiAuth – klucz roju, klucz aplikacji albo (jeśli włączone) dostęp bez klucza z sieci domowej.
-func (a *App) aiAuth(h http.HandlerFunc) http.HandlerFunc {
+func (a *App) aiAuth(h http.HandlerFunc) http.HandlerFunc { return a.aiAuthCore(h, true) }
+
+// aiAuthKeyed – like aiAuth but WITHOUT the keyless open-LAN bypass. Used for file view/download:
+// "open the AI to the LAN" must not also hand out the swarm's uploaded files and job outputs to
+// anyone on the network. A real API key or a logged-in session is still required.
+func (a *App) aiAuthKeyed(h http.HandlerFunc) http.HandlerFunc { return a.aiAuthCore(h, false) }
+
+func (a *App) aiAuthCore(h http.HandlerFunc, allowOpenLAN bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cfg := a.cfg.Snapshot()
 		if !cfg.SetupDone {
@@ -57,7 +64,7 @@ func (a *App) aiAuth(h http.HandlerFunc) http.HandlerFunc {
 				}
 			}
 		})
-		if !ok && open && isPrivateRequest(r) {
+		if !ok && allowOpenLAN && open && isPrivateRequest(r) {
 			ok = true
 		}
 		if !ok {
@@ -72,7 +79,7 @@ func (a *App) aiAuth(h http.HandlerFunc) http.HandlerFunc {
 func (a *App) filesAuth(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "GET" && (strings.HasSuffix(r.URL.Path, "/view") || strings.HasSuffix(r.URL.Path, "/download")) {
-			a.aiAuth(h)(w, r)
+			a.aiAuthKeyed(h)(w, r)
 			return
 		}
 		a.need(lvlUser, h)(w, r)
