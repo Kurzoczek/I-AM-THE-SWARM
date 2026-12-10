@@ -214,5 +214,5 @@ func (a *App) handleLogs(w http.ResponseWriter, r *http.Request) {
 		lines = ring.tail(n)
 	}
 	writeJSON(w, 200, map[string]any{"sources": sources, "source": src, "lines": lines, "dir": appLog.dir,
-		"version": appVersion, "started": a.started, "platform": platformName()})
+		"version": appVersion, "started": a.started, "platform": platformName(), "level": logLevelName(logLevel.Load())})
 }

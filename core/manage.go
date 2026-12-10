@@ -27,9 +27,10 @@ const (
 type logRing struct {
 	mu    sync.Mutex
 	lines []string
+	max   int
 }
 
-var ring = &logRing{}
+var ring = &logRing{max: 800}
 
 func (l *logRing) Write(b []byte) (int, error) {
 	os.Stderr.Write(b)
@@ -38,8 +39,11 @@ func (l *logRing) Write(b []byte) (int, error) {
 	for _, s := range strings.Split(strings.TrimRight(string(b), "\n"), "\n") {
 		l.lines = append(l.lines, s)
 	}
-	if len(l.lines) > 800 {
-		l.lines = l.lines[len(l.lines)-800:]
+	if l.max <= 0 {
+		l.max = 800
+	}
+	if len(l.lines) > l.max {
+		l.lines = l.lines[len(l.lines)-l.max:]
 	}
 	l.mu.Unlock()
 	return len(b), nil

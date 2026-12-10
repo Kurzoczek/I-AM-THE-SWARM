@@ -2229,6 +2229,8 @@ async function editDevice(id){
       <label class="check"><input type="checkbox" id="e_ragPrivate" ${c.ragPrivate?"checked":""}> Tryb prywatny – nie zapisuj nowych rozmów w pamięci</label>
       <label>Rola w roju</label><select id="e_role">${roleOptions(L.role||(L.allowCoordinator===false?"agent":"auto"))}</select>
       <label>Po starcie lub połączeniu z Wi‑Fi</label><select id="e_aj">${[["ask","zapytaj o zgodę (tutaj albo w panelu koordynatora)"],["auto","dołącz do roju bez pytania"],["off","nie uruchamiaj się samo"]].map(([v,t])=>`<option value="${v}" ${(c.autoJoin||"ask")===v?"selected":""}>${t}</option>`).join("")}</select>
+      <label>Dziennik działania</label><select id="e_log">${[["normal","zwykły – zmiany, błędy, ważne zdarzenia"],["verbose","szczegółowy – też decyzje i żądania zmieniające stan"],["debug","wszystko – każde żądanie, rozmiar, kto i jak długo (sekrety maskowane)"]].map(([v,t])=>`<option value="${v}" ${(c.logLevel||"normal")===v?"selected":""}>${t}</option>`).join("")}</select>
+      <div class="small muted">„Wszystko” zapisuje bardzo dużo – przydatne do zgłaszania błędów, potem wróć do zwykłego. Dziennik obejrzysz i pobierzesz w Zarządzaj → 📜 Dziennik.</div>
       ${(S.state.settings.wakeAutoApprove||[]).includes(id)?`<div class="small muted">Koordynator zawsze zezwala temu urządzeniu · <a href="#" onclick="wakeDo('${id}','forget');return false">pytaj znowu</a></div>`:""}
       <div class="small muted">Teraz: ${r.threads} wątków, ${fmtB(r.ramBudget)} RAM${r.reason?", "+esc(r.reason):""}</div>
     </div>
@@ -2267,7 +2269,7 @@ async function editDevice(id){
     const nc={ name:$("#e_name").value.trim(), lang:$("#e_lang").value, keepScreenOn:$("#e_keepScreen").checked, ragEnabled:$("#e_rag").checked, ragPrivate:$("#e_ragPrivate").checked, webSearchEnabled:c.webSearchEnabled,webSearchProvider:c.webSearchProvider,searxUrl:c.searxUrl, dirs:{models:$("#e_dm").value,outputs:$("#e_do").value,downloads:$("#e_dd").value,cache:$("#e_dc").value},
       limits:{mode:$("#e_mode").value,maxRamPercent:+$("#e_ram").value,maxThreads:+$("#e_thr").value,noSwap:!$("#e_swap").checked,slots:+$("#e_slots").value,minBattery:+$("#e_bat").value,requireCharging:$("#e_chg").checked,maxTempC:+$("#e_temp").value,role:$("#e_role").value},
       llama:{serverPath:$("#e_ls").value.trim(),ctxSize:+$("#e_ctx").value,extraArgs:$("#e_xa").value,kvCache:$("#e_kv").value,noDraft:!$("#e_draft").checked,keepLoaded:$("#e_keep").checked,rpcPath:$("#e_rp").value.trim(),shareRam:$("#e_share").checked,shareRamMb:+$("#e_rmb").value,rpcPort:+$("#e_rport").value,rpcArgs:$("#e_rargs").value},
-      externals:ext, tools, autoJoin:$("#e_aj").value };
+      externals:ext, tools, autoJoin:$("#e_aj").value, logLevel:$("#e_log").value };
     try{ await api(`/api/node/${id}/local/config`,{method:"PUT",json:nc}); toast("Zapisano ustawienia urządzenia"); }catch(e){ toast(e.message); }
   };
 }

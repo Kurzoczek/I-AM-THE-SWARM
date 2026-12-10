@@ -110,6 +110,7 @@ type Config struct {
 	Tools             []Tool      `json:"tools"`
 	// DownloadsKeepHours – finished downloads stay on the list this long: 0 – 24 h, -1 – until removed
 	DownloadsKeepHours int          `json:"downloadsKeepHours,omitempty"`
+	LogLevel           string       `json:"logLevel,omitempty"` // normal | verbose | debug (loguj wszystko)
 	Bench              *BenchResult `json:"bench,omitempty"`
 	Web                WebConfig    `json:"web"`
 

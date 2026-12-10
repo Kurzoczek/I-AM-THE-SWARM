@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"sort"
 	"strings"
 	"sync"
@@ -206,9 +207,15 @@ func configDiff(a, b Config) string {
 type statusWriter struct {
 	http.ResponseWriter
 	code int
+	n    int64
 }
 
 func (s *statusWriter) WriteHeader(c int) { s.code = c; s.ResponseWriter.WriteHeader(c) }
+func (s *statusWriter) Write(b []byte) (int, error) {
+	n, err := s.ResponseWriter.Write(b)
+	s.n += int64(n)
+	return n, err
+}
 func (s *statusWriter) Flush() {
 	if f, ok := s.ResponseWriter.(http.Flusher); ok {
 		f.Flush()
@@ -220,15 +227,27 @@ func (s *statusWriter) Flush() {
 func (a *App) logRequests(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
-		quiet := strings.HasPrefix(p, "/internal/") || r.Header.Get("X-Swarm-Node") == "1" ||
+		// normalnie cichniemy ruch między urządzeniami i częste odczyty stanu; w trybie debug
+		// (loguj wszystko) nie pomijamy niczego
+		noise := strings.HasPrefix(p, "/internal/") || r.Header.Get("X-Swarm-Node") == "1" ||
 			(r.Method == "GET" && !strings.Contains(p, "/download") && !strings.HasPrefix(p, "/api/update/asset/"))
-		if quiet {
+		if noise && !logLevelAtLeast(logDebug) {
 			h.ServeHTTP(w, r)
 			return
 		}
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w, code: 200}
-		h.ServeHTTP(sw, r)
+		func() {
+			defer func() {
+				if e := recover(); e != nil {
+					logf("PANIKA przy %s %s: %v\n%s", r.Method, redactPath(p, r.URL.RawQuery), e, redactSecrets(string(debug.Stack())))
+					if sw.code == 200 && sw.n == 0 {
+						httpErr(sw, 500, "błąd wewnętrzny")
+					}
+				}
+			}()
+			h.ServeHTTP(sw, r)
+		}()
 		who := r.Header.Get("X-Swarm-User") // ustawia need() po sprawdzeniu uprawnień
 		if who == "" {
 			who = "?"
@@ -236,6 +255,15 @@ func (a *App) logRequests(h http.Handler) http.Handler {
 		from := r.RemoteAddr
 		if i := strings.LastIndex(from, ":"); i > 0 {
 			from = from[:i]
+		}
+		if logLevelAtLeast(logDebug) {
+			role := r.Header.Get("X-Swarm-Role")
+			if role == "" {
+				role = "-"
+			}
+			logf("%s %s – %d (%s/%s, %s, %dB, %s)", r.Method, redactPath(p, r.URL.RawQuery), sw.code,
+				who, role, from, sw.n, time.Since(start).Round(time.Millisecond))
+			return
 		}
 		logf("%s %s – %d (%s, %s, %s)", r.Method, p, sw.code, who, from, time.Since(start).Round(time.Millisecond))
 	})
@@ -739,6 +767,8 @@ func applyConfigUpdate(c *Config, q *Config) {
 	if q.AutoJoin == "ask" || q.AutoJoin == "auto" || q.AutoJoin == "off" {
 		c.AutoJoin = q.AutoJoin
 	}
+	c.LogLevel = q.LogLevel
+	setLogLevel(c.LogLevel)
 }
 
 // rpcSettingsChanged – whether the rpc-server has to be restarted. Other settings do not touch a
