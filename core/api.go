@@ -1372,6 +1372,9 @@ func (o *chatOut) chunk(delta map[string]any, finish any, runModel, node string)
 	if o.final != nil && o.final.Ctx > 0 {
 		sw["ctx"], sw["tokens"] = o.final.Ctx, o.final.Tokens // panel kompresuje rozmowę, zanim przestanie się mieścić
 	}
+	if o.final != nil && o.final.Speed != nil {
+		sw["speed"] = o.final.Speed
+	}
 	o.send(map[string]any{"id": o.id, "object": "chat.completion.chunk", "created": o.created, "model": runModel,
 		"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}},
 		"swarm":   sw})
@@ -1394,7 +1397,7 @@ func (o *chatOut) done(j *Job, node string) {
 	}
 	writeJSON(o.w, 200, map[string]any{"id": o.id, "object": "chat.completion", "created": o.created, "model": j.RunModel,
 		"choices": []any{map[string]any{"index": 0, "message": chatMsg(j.Result, j.Thinking), "finish_reason": j.Finish}},
-		"swarm":   map[string]any{"job": o.jobID, "node": node, "history": j.History, "ctx": j.Ctx, "tokens": j.Tokens}})
+		"swarm":   map[string]any{"job": o.jobID, "node": node, "history": j.History, "ctx": j.Ctx, "tokens": j.Tokens, "speed": j.Speed}})
 }
 
 func (o *chatOut) fail(msg string) {

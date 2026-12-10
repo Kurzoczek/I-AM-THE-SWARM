@@ -83,6 +83,12 @@ const HELP = [
       "Gdy rozmowa zajmuje ok. 70% kontekstu modelu (widać to pod odpowiedzią: „kontekst X% z N”) albo przestaje się mieścić, panel <b>kompresuje</b> starszą część: model pisze jej streszczenie, a cztery ostatnie wiadomości zostają w całości. Przycisk <b>🗜 Kompresuj</b> robi to na żądanie.",
       "Skompresowane wiadomości nie znikają – są pod „🗜 Skompresowane wiadomości” do przeczytania, razem z wcześniejszymi streszczeniami.",
       "Kontekst ustawiasz w ustawieniach urządzenia („Kontekst (tokeny)”, domyślnie 16 384, na telefonie 8 192). Rdzeń sam go zmniejsza, gdy model był uczony na krótszym albo gdy pamięć podręczna kontekstu nie zmieści się w RAM obok modelu."])}
+    <h4>Szybkość odpowiedzi</h4>
+    ${hul([
+      "Pod odpowiedzią widać <b>tok/s</b> – ile tokenów (kawałków słów) na sekundę wygenerował model; „~” oznacza wartość szacowaną (zewnętrzny serwer nie podał dokładnej). Ta sama liczba jest w szczegółach zadania.",
+      "Wbudowany silnik sam przyspiesza pracę: trzyma pamięć kontekstu w 8 bitach (o połowę mniej RAM i szybsze długie rozmowy) i nie czyta od nowa całej rozmowy przy kolejnym pytaniu.",
+      "<b>Model pomocniczy</b> – gdy na urządzeniu jest mały model z tej samej rodziny (np. Qwen2.5 0.5B dla Qwen2.5 7B), podpowiada on kilka słów naprzód, a duży sprawdza je za jednym razem. Pod odpowiedzią widać, jaka część podpowiedzi trafiła. Rój dobiera go sam, gdy starczy pamięci.",
+      "Gdy silnik nie przyjmie któregoś przyspieszenia (nietypowy model albo urządzenie), rój uruchamia model jeszcze raz bez niego – odpowiedź przyjdzie, tylko wolniej."])}
     <h4>Załączniki</h4>
     ${hul([
       "📎 dołącza pliki; możesz też <b>wkleić</b> (Ctrl+V) obraz lub plik ze schowka albo przeciągnąć go na okno.",
@@ -116,7 +122,9 @@ const HELP = [
       "<b>Hugging Face – wszystkie modele</b> – wyszukiwarka ze wszystkimi kategoriami Hugging Face (po polsku), filtrami (sortowanie, biblioteka/format, język, licencja, autor) i opcją <b>tylko nieocenzurowane</b>.",
       "Przy każdym modelu: liczba pobrań, polubienia, dyskusje użytkowników (opinie) i <b>ocena zaufania</b>: Zaufany / Raczej zaufany / Ostrożnie / Niezaufany – z uzasadnieniem (autor, popularność, wiek, bezpieczny format plików, licencja, skan Hugging Face).",
       "Pobieranie: wybierz pliki albo całe repozytorium i urządzenie docelowe. Do modeli GGUF wybierz jedną kwantyzację – <b>Q4_K_M</b> to dobry kompromis; model powinien zająć najwyżej ~70% wolnego RAM urządzenia.",
-      "Niektóre modele wymagają akceptacji licencji – wtedy dodaj <b>Token Hugging Face</b> (przycisk w wyszukiwarce)."])}
+      "Niektóre modele wymagają akceptacji licencji – wtedy dodaj <b>Token Hugging Face</b> (przycisk w wyszukiwarce).",
+      "<b>MoE</b> (mixture of experts, np. Qwen3 30B A3B, gpt-oss 20B) – duży plik, ale na każde słowo model czyta tylko część (np. 3 z 30 mld parametrów), więc odpowiada tak szybko jak model kilka razy mniejszy. Potrzebuje tyle RAM, ile waży plik. Przy modelu „auto” rój pomija modele, które na danym urządzeniu dawałyby mniej niż 2 tok/s, jeśli jest szybszy wybór.",
+      "<b>pomocniczy</b> – mały model, który przyspiesza większy z tej samej rodziny (dekodowanie spekulatywne); wystarczy pobrać go na to samo urządzenie."])}
     <h4>Modele producentów i aplikacji</h4>
     ${hul([
       "<b>Producenci</b>: Google (Gemma), OpenAI (gpt-oss, Whisper), Meta (Llama), Mistral AI, Cohere (Command, Aya), DeepSeek – oficjalne modele z Hugging Face; przycisk <b>GGUF…</b> szuka wersji, które działają w roju.",
@@ -178,7 +186,7 @@ const HELP = [
       "<b>↻ Uruchom ponownie</b>, <b>⏸ Wstrzymaj pracę</b>, <b>⏹ Zamknij aplikację</b>, <b>📜 Dziennik</b> (aplikacja, silnik modeli i rpc-server; szukanie, kolorowanie błędów, pobranie całości – pliki w folderze danych aplikacji, podfolder <code>logi</code>, z datą przy każdym wierszu, 5 plików po 5 MB), <b>👑 Uczyń koordynatorem</b>, <b>⛓ Odłącz od roju</b> (z pytaniem: działaj dalej jako osobny rój albo zakończ).",
       "<b>Ogólne i foldery</b> – nazwa, foldery wyników, pobranych plików i pamięci podręcznej. Folder modeli zmienisz w " + hgo("ustawienia", "Ustawienia → Gdzie są przechowywane modele", "mdirBox") + " (przycisk <b>Przenieś…</b> prowadzi tam) – pobrane modele przenoszą się razem z nim, np. na większy dysk albo kartę pamięci.",
       "<b>Zasoby i zachowanie</b> – tryb automatyczny (aplikacja sama dopasowuje się do baterii i temperatury) albo ręczne limity; ustawiona liczba wątków obowiązuje w obu trybach (w automatycznym rój zmniejsza ją przy baterii, temperaturze i obciążeniu), limit RAM w trybie automatycznym obejmuje tylko wolną pamięć. Tryb zmienisz też przyciskami w " + hgo("ustawienia", "Ustawienia → Tryb pracy urządzeń", "modeBox") + " (każde urządzenie albo wszystkie naraz). Tryb <b>⚠ Wymuś</b> bierze dokładnie ustawione wartości – wątki także ponad liczbę rdzeni, pełny limit RAM nawet kosztem innych programów, bez zmniejszania przy obciążeniu; urządzenie może wtedy zwalniać, a w skrajnych przypadkach system może siłowo zamknąć procesy – wtedy urządzenie samo przechodzi na lżejsze ustawienia (wątki −1, RAM −1 GB na krok, aż do wartości trybu automatycznego; zmiana ustawień zaczyna od nowa; progi baterii i temperatury działają dalej). <b>Swap</b>: gdy model albo narzędzie nie zmieści się w RAM żadnego urządzenia, nawet po podzieleniu, rój uruchomi je na urządzeniu, na którym zmieści się razem ze swapem (wolniej; można wyłączyć w ustawieniach urządzenia); zadania naraz; rola w roju; co robić po połączeniu z Wi‑Fi (zapytaj o zgodę / dołącz sam / nie uruchamiaj).",
-      "<b>Silnik LLM</b> – ścieżka llama-server (puste = wbudowany), kontekst, dodatkowe argumenty, trzymanie modelu w pamięci.",
+      "<b>Silnik LLM</b> – ścieżka llama-server (puste = wbudowany), kontekst, dodatkowe argumenty, trzymanie modelu w pamięci, pamięć kontekstu (8 bitów domyślnie, 16 bitów albo 4 bity) i przyspieszanie modelem pomocniczym. Zmiany działają od następnego pytania. Na telefonach i procesorach z rdzeniami szybkimi i oszczędnymi rój liczy domyślnie tylko na szybkich.",
       "<b>Dzielenie dużych modeli</b> – udostępnianie RAM innym (rpc-server).",
       "<b>Zewnętrzne serwery</b> – Ollama, LM Studio i inne serwery zgodne z OpenAI jako dodatkowe źródła modeli.",
       "<b>Test wydajności</b> – mierzy moc obliczeniową i pamięć; wynik pomaga rojowi dobierać zadania."])}

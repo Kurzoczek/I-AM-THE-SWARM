@@ -1,0 +1,32 @@
+2522	· el modelo auxiliar acierta el {0}%
+2523	· el modelo auxiliar acierta el
+2524	· lectura de la consulta {0} tok/s
+2525	· lectura de la consulta
+2526	mixture of experts – por cada palabra lee solo una parte del archivo, así que funciona como un modelo mucho más pequeño
+2527	30B, 3B activos
+2528	Qwen3 30B A3B Instruct 2507 (Q3, menos memoria)
+2529	21B, 3,6B activos
+2530	8B, ~1,5B activos
+2531	el conocimiento de un modelo grande con la velocidad de uno pequeño – por cada palabra lee solo una parte del archivo
+2532	acelera {0} (decodificación especulativa) – basta con descargarlo en el mismo dispositivo
+2533	(decodificación especulativa) – basta con descargarlo en el mismo dispositivo
+2534	8 bits – más rápido, la mitad de memoria (recomendado)
+2535	16 bits – sin compresión
+2536	4 bits – la menor memoria, la calidad puede bajar
+2537	Memoria de contexto (KV cache)
+2538	Acelerar los modelos grandes con un modelo auxiliar pequeño de la misma familia (decodificación especulativa)
+2539	El modelo auxiliar se elige solo entre los modelos descargados (p. ej. Qwen3‑0.6B para Qwen3‑14B) cuando hay memoria suficiente. Los cambios se aplican desde la siguiente pregunta.
+2541	Debajo de la respuesta se ve
+2542	– cuántos tokens (trozos de palabras) por segundo generó el modelo; «~» indica un valor estimado (el servidor externo no dio uno exacto). El mismo número aparece en los detalles de la tarea.
+2543	El motor integrado acelera el trabajo por sí mismo: guarda la memoria de contexto en 8 bits (la mitad de RAM y conversaciones largas más rápidas) y no vuelve a leer toda la conversación en cada pregunta.
+2544	Modelo auxiliar
+2545	– cuando el dispositivo tiene un modelo pequeño de la misma familia (p. ej. Qwen2.5 0.5B para Qwen2.5 7B), este propone unas palabras por adelantado y el grande las comprueba de una vez. Debajo de la respuesta se ve qué parte de las propuestas acertó. El enjambre lo elige solo cuando hay memoria suficiente.
+2546	Si el motor no acepta alguna de las aceleraciones (un modelo o dispositivo poco habitual), el enjambre vuelve a iniciar el modelo sin ella: la respuesta llega, solo que más despacio.
+2547	Velocidad de respuesta
+2548	(mixture of experts, p. ej. Qwen3 30B A3B, gpt-oss 20B) – un archivo grande, pero por cada palabra el modelo lee solo una parte (p. ej. 3 de 30 mil millones de parámetros), así que responde tan rápido como un modelo varias veces más pequeño. Necesita tanta RAM como pesa el archivo. Con el modelo «auto» el enjambre omite los modelos que en un dispositivo darían menos de 2 tok/s si hay una opción más rápida.
+2549	– un modelo pequeño que acelera a otro mayor de la misma familia (decodificación especulativa); basta con descargarlo en el mismo dispositivo.
+2550	– ruta de llama-server (vacío = integrado), contexto, argumentos adicionales, mantener el modelo en memoria, memoria de contexto (8 bits por defecto, 16 bits o 4 bits) y aceleración con modelo auxiliar. Los cambios se aplican desde la siguiente pregunta. En teléfonos y procesadores con núcleos rápidos y de bajo consumo el enjambre usa por defecto solo los rápidos.
+2553	aceleración: el modelo auxiliar {0} propone las siguientes palabras
+2554	el motor no aceptó las aceleraciones – vuelvo a iniciar el modelo sin algunas de ellas
+2556	{0}: llama-server no arrancó con las aceleraciones (nivel {1}) – reintento con menos: {2}
+2557	{0}: modelo auxiliar (decodificación especulativa): {1}

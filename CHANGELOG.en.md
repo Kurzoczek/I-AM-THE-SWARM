@@ -4,6 +4,17 @@
 
 Newest changes first. The first section goes automatically into every GitHub release description.
 
+## 2026-12-10 – Faster answers
+- **tok/s meter**: every answer and the job details show how many tokens per second the model generated (and how fast it read the prompt).
+- **8-bit context memory** (q8_0 KV cache with flash attention): half the RAM per conversation, faster long conversations and a bigger context in the same memory. Selectable in the device settings: 8 bits (default), 16 or 4 bits.
+- **The next question does not re-read the whole conversation** – the engine reuses the part already processed (prompt cache).
+- **Speculative decoding**: when the device has a small model of the same family (e.g. Qwen2.5 0.5B next to Qwen2.5 7B), it suggests a few words ahead and the big model checks them at once. The swarm picks it by itself (compatible vocabulary, enough memory); the answer shows how many suggestions hit. Can be turned off in the settings.
+- **Safe fallback**: if the engine rejects one of the speed-ups, the model is started again without it.
+- **Threads only on fast cores** on phones and CPUs with performance and efficiency cores.
+- **MoE models** in the catalog: Qwen3 30B A3B Instruct 2507, gpt-oss 20B, LFM2.5 8B A1B – the knowledge of a big model at the speed of a small one. “MoE” badge in the model list.
+- **Draft models** in the catalog: Qwen2.5 0.5B and Llama 3.2 1B.
+- **“auto” skips models that are too slow**: when there is a faster choice, the swarm does not pick a model that would give less than 2 tok/s on a device (e.g. it picks a MoE over a big dense model).
+
 ## 2026-12-10 – Windows: installer and the panel in the browser
 - **`setup.exe` installer** for Windows (x64, ARM64, x86): no administrator rights, Start menu shortcut, optional desktop shortcut and autostart, uninstall in Settings → Apps. Swarm data stays on the disk. The portable version (ZIP) is still available.
 - **The swarm panel opens in the default browser** instead of a separate window. The app runs in the background as a tray icon: double-click opens the panel, right-click shows the menu.

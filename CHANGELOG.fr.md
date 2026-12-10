@@ -4,6 +4,17 @@
 
 Les modifications les plus récentes en haut. La première section est ajoutée automatiquement à la description de chaque version sur GitHub.
 
+## 2026-12-10 – Réponses plus rapides
+- **Compteur tok/s** : chaque réponse et les détails de la tâche indiquent combien de tokens par seconde le modèle a générés (et à quelle vitesse il a lu la requête).
+- **Mémoire de contexte en 8 bits** (KV cache q8_0 avec flash attention) : moitié moins de RAM par conversation, longues conversations plus rapides et plus de contexte dans la même mémoire. Au choix dans les réglages de l’appareil : 8 bits (par défaut), 16 ou 4 bits.
+- **La question suivante ne relit pas toute la conversation** – le moteur réutilise la partie déjà traitée (prompt cache).
+- **Décodage spéculatif** : si l’appareil possède un petit modèle de la même famille (p. ex. Qwen2.5 0.5B à côté de Qwen2.5 7B), celui-ci propose quelques mots d’avance et le grand les vérifie d’un coup. L’essaim le choisit lui-même (vocabulaire compatible, mémoire suffisante) ; la réponse indique combien de propositions étaient justes. Désactivable dans les réglages.
+- **Retour en arrière sûr** : si le moteur refuse une accélération, le modèle est relancé sans elle.
+- **Threads uniquement sur les cœurs rapides** des téléphones et processeurs à cœurs performants et économes.
+- **Modèles MoE** dans le catalogue : Qwen3 30B A3B Instruct 2507, gpt-oss 20B, LFM2.5 8B A1B – les connaissances d’un grand modèle à la vitesse d’un petit. Badge « MoE » dans la liste des modèles.
+- **Modèles auxiliaires** dans le catalogue : Qwen2.5 0.5B et Llama 3.2 1B.
+- **« auto » écarte les modèles trop lents** : s’il existe un choix plus rapide, l’essaim ne choisit pas un modèle qui donnerait moins de 2 tok/s sur un appareil (p. ex. il préfère un MoE à un gros modèle dense).
+
 ## 2026-12-10 – Windows : installateur et panneau dans le navigateur
 - **Installateur `setup.exe`** pour Windows (x64, ARM64, x86) : sans droits d'administrateur, raccourci dans le menu Démarrer, raccourci sur le bureau et démarrage automatique au choix, désinstallation dans Paramètres → Applications. Les données de l'essaim restent sur le disque. La version portable (ZIP) reste disponible.
 - **Le panneau de l'essaim s'ouvre dans le navigateur par défaut** au lieu d'une fenêtre séparée. L'application tourne en arrière-plan sous forme d'icône dans la zone de notification : double-clic pour ouvrir le panneau, clic droit pour le menu.

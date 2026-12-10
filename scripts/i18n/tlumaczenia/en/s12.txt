@@ -1,0 +1,32 @@
+2522	· the draft model hits {0}%
+2523	· the draft model hits
+2524	· reading the prompt {0} tok/s
+2525	· reading the prompt
+2526	mixture of experts – reads only part of the file for each word, so it runs like a much smaller model
+2527	30B, 3B active
+2528	Qwen3 30B A3B Instruct 2507 (Q3, less memory)
+2529	21B, 3.6B active
+2530	8B, ~1.5B active
+2531	the knowledge of a big model at the speed of a small one – reads only part of the file for each word
+2532	speeds up {0} (speculative decoding) – just download it to the same device
+2533	(speculative decoding) – just download it to the same device
+2534	8 bits – faster, half the memory (recommended)
+2535	16 bits – no compression
+2536	4 bits – least memory, quality may drop
+2537	Context memory (KV cache)
+2538	Speed up big models with a small draft model of the same family (speculative decoding)
+2539	The draft model is chosen automatically from the downloaded models (e.g. Qwen3‑0.6B for Qwen3‑14B) when there is enough memory. Changes apply from the next question.
+2541	Under the answer you see
+2542	– how many tokens (pieces of words) per second the model generated; “~” means an estimate (the external server did not report an exact value). The same number is in the job details.
+2543	The built-in engine speeds things up by itself: it keeps the context memory in 8 bits (half the RAM, faster long conversations) and does not re-read the whole conversation for the next question.
+2544	Draft model
+2545	– when the device has a small model of the same family (e.g. Qwen2.5 0.5B for Qwen2.5 7B), it suggests a few words ahead and the big model checks them in one go. Under the answer you see how many suggestions hit. The swarm picks it by itself when there is enough memory.
+2546	When the engine does not accept one of the speed-ups (an unusual model or device), the swarm starts the model again without it – the answer comes, only slower.
+2547	Answer speed
+2548	(mixture of experts, e.g. Qwen3 30B A3B, gpt-oss 20B) – a big file, but for each word the model reads only a part (e.g. 3 of 30 billion parameters), so it answers as fast as a model several times smaller. It needs as much RAM as the file size. With the “auto” model the swarm skips models that would give less than 2 tok/s on a device when there is a faster choice.
+2549	– a small model that speeds up a bigger one of the same family (speculative decoding); just download it to the same device.
+2550	– llama-server path (empty = built-in), context, extra arguments, keeping the model in memory, context memory (8 bits by default, 16 bits or 4 bits) and speeding up with a draft model. Changes apply from the next question. On phones and CPUs with fast and efficient cores the swarm uses only the fast ones by default.
+2553	speed-up: draft model {0} suggests the next words
+2554	the engine did not accept the speed-ups – starting the model again without some of them
+2556	{0}: llama-server did not start with the speed-ups (level {1}) – retrying with fewer: {2}
+2557	{0}: draft model (speculative decoding): {1}

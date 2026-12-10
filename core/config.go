@@ -34,6 +34,8 @@ type LlamaConfig struct {
 	ServerPath string `json:"serverPath"`
 	CtxSize    int    `json:"ctxSize"`
 	ExtraArgs  string `json:"extraArgs"`
+	KVCache    string `json:"kvCache,omitempty"` // context cache type: "" – auto (q8_0), "f16", "q4_0"…
+	NoDraft    bool   `json:"noDraft,omitempty"` // no speculative decoding with a small draft model
 	KeepLoaded bool   `json:"keepLoaded"`
 	RPCPath    string `json:"rpcPath"`
 	ShareRAM   bool   `json:"shareRam"` // udostępniaj RAM innym do dzielenia dużych modeli

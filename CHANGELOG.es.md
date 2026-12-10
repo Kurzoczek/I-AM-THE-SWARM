@@ -4,6 +4,17 @@
 
 Los cambios más recientes, arriba. La primera sección se añade automáticamente a la descripción de cada versión en GitHub.
 
+## 2026-12-10 – Respuestas más rápidas
+- **Contador tok/s**: cada respuesta y los detalles de la tarea muestran cuántos tokens por segundo generó el modelo (y lo rápido que leyó la consulta).
+- **Memoria de contexto de 8 bits** (KV cache q8_0 con flash attention): la mitad de RAM por conversación, conversaciones largas más rápidas y más contexto en la misma memoria. Se elige en los ajustes del dispositivo: 8 bits (por defecto), 16 o 4 bits.
+- **La siguiente pregunta no vuelve a leer toda la conversación**: el motor reutiliza la parte ya procesada (prompt cache).
+- **Decodificación especulativa**: si el dispositivo tiene un modelo pequeño de la misma familia (p. ej. Qwen2.5 0.5B junto a Qwen2.5 7B), este propone unas palabras por adelantado y el grande las comprueba de una vez. El enjambre lo elige solo (vocabulario compatible, memoria suficiente); bajo la respuesta se ve cuántas propuestas acertaron. Se puede desactivar en los ajustes.
+- **Vuelta atrás segura**: si el motor rechaza alguna aceleración, el modelo se vuelve a iniciar sin ella.
+- **Hilos solo en núcleos rápidos** en teléfonos y procesadores con núcleos de rendimiento y de bajo consumo.
+- **Modelos MoE** en el catálogo: Qwen3 30B A3B Instruct 2507, gpt-oss 20B, LFM2.5 8B A1B: el conocimiento de un modelo grande con la velocidad de uno pequeño. Distintivo «MoE» en la lista de modelos.
+- **Modelos auxiliares** en el catálogo: Qwen2.5 0.5B y Llama 3.2 1B.
+- **«auto» omite los modelos demasiado lentos**: si hay una opción más rápida, el enjambre no elige un modelo que daría menos de 2 tok/s en un dispositivo (p. ej. elige un MoE en lugar de un gran modelo denso).
+
 ## 2026-12-10 – Windows: instalador y panel en el navegador
 - **Instalador `setup.exe`** para Windows (x64, ARM64, x86): sin permisos de administrador, acceso directo en el menú Inicio, acceso en el escritorio e inicio automático opcionales, desinstalación en Configuración → Aplicaciones. Los datos del enjambre se quedan en el disco. La versión portátil (ZIP) sigue disponible.
 - **El panel del enjambre se abre en el navegador predeterminado** en lugar de en una ventana aparte. La aplicación funciona en segundo plano como icono en la bandeja: doble clic abre el panel, clic derecho muestra el menú.

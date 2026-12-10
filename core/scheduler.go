@@ -399,6 +399,9 @@ func (s *Scheduler) pickModelCluster(c *pickCtx, cands []candRef, mc ModelCluste
 	return s.ladder(c, cands, mc.Model, purpose)
 }
 
+// autoMinTokS – "auto" prefers models expected to answer at least this fast (from the device test).
+const autoMinTokS = 2.0
+
 // autoModels – models to try for "auto": loaded first, then the largest that fits in RAM;
 // when none fits, a second pass with swap (smallest first).
 func (c *pickCtx) autoModels(cands []candRef, purpose string) ([]string, string) {
@@ -424,6 +427,7 @@ func (c *pickCtx) autoModels(cands []candRef, purpose string) ([]string, string)
 		name   string
 		size   int64
 		loaded bool
+		fast   bool // fast enough on at least one device where it fits (or speed unknown)
 	}
 	collect := func(withSwap bool) []modelChoice {
 		seen := map[string]modelChoice{}
@@ -443,7 +447,8 @@ func (c *pickCtx) autoModels(cands []candRef, purpose string) ([]string, string)
 					continue
 				}
 				x := seen[m.Name]
-				x.name, x.size, x.loaded = m.Name, m.Size, x.loaded || m.Loaded
+				tokS := estTokS(cd.r.Bench, m)
+				x.name, x.size, x.loaded, x.fast = m.Name, m.Size, x.loaded || m.Loaded, x.fast || tokS == 0 || tokS >= autoMinTokS
 				seen[m.Name] = x
 			}
 		}
@@ -465,6 +470,9 @@ func (c *pickCtx) autoModels(cands []candRef, purpose string) ([]string, string)
 		}
 		if withSwap {
 			return all[a].size < all[b].size
+		}
+		if all[a].fast != all[b].fast { // a big dense model crawling at 1 tok/s loses to a MoE or smaller one
+			return all[a].fast
 		}
 		return all[a].size > all[b].size
 	})
@@ -1024,7 +1032,7 @@ func (s *Scheduler) onDone(d doneReq) (int, uint64) {
 		if len(d.Thinking) > len(j.Thinking) {
 			j.Thinking = d.Thinking
 		}
-		j.Ctx, j.Tokens = d.Ctx, d.Tokens
+		j.Ctx, j.Tokens, j.Speed = d.Ctx, d.Tokens, d.Speed
 		if j.Kind == "chat" {
 			j.Partial = ""
 		}

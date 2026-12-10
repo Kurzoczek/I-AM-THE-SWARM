@@ -164,10 +164,7 @@ func (a *Agent) adapt() {
 	m := a.mc.Collect(cfg.Dirs)
 	L := cfg.Limits
 	cores := m.Cores
-	threads := cores - 1
-	if isAndroid() {
-		threads = maxInt(1, cores/2) // zwykle połowa to szybkie rdzenie
-	}
+	threads := autoThreads(cores)                    // fast cores only on phones and hybrid CPUs
 	fixed := L.Mode == "manual" || L.Mode == "force" // stałe wartości, bez dopasowywania do baterii i obciążenia
 	if L.MaxThreads > 0 {                            // ustawione w panelu – w trybie automatycznym i ręcznym, najwyżej tyle, ile rdzeni
 		threads = minInt(L.MaxThreads, cores)
@@ -511,6 +508,7 @@ type doneReq struct {
 	Files    []doneFile `json:"files,omitempty"`
 	Ctx      int        `json:"ctx,omitempty"`    // kontekst modelu (tokeny)
 	Tokens   int        `json:"tokens,omitempty"` // rozmowa razem z odpowiedzią (tokeny)
+	Speed    *genSpeed  `json:"speed,omitempty"`  // generation speed (tok/s)
 }
 
 type doneFile struct {
@@ -543,6 +541,9 @@ func (a *Agent) sendDone(d doneReq) {
 		info := ""
 		if d.Tokens > 0 {
 			info = fmt.Sprintf(", %d tokenów z %d", d.Tokens, d.Ctx)
+		}
+		if d.Speed != nil {
+			info += fmt.Sprintf(", %.1f tok/s", d.Speed.TokS)
 		}
 		if len(d.Files) > 0 {
 			info += fmt.Sprintf(", plików: %d", len(d.Files))
@@ -643,8 +644,12 @@ func (a *Agent) runChat(ctx context.Context, j *Job) {
 		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: retryable(err)})
 		return
 	}
+	var speed *genSpeed
+	if usage.Speed.valid() {
+		speed = &usage.Speed
+	}
 	a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Result: final, Thinking: finalThink, Finish: finish, Files: a.saveRoutineFile(j, final),
-		Ctx: a.be.Ctx(), Tokens: usage.Prompt + usage.Completion})
+		Ctx: a.be.Ctx(), Tokens: usage.Prompt + usage.Completion, Speed: speed})
 }
 
 // retryable – errors the engine rejected (e.g. unknown model architecture) are not retried.
@@ -700,6 +705,7 @@ func chatRequestBody(j *Job, base string) (map[string]any, error) {
 	}
 	if strings.Contains(base, "127.0.0.1") {
 		body["stream_options"] = map[string]any{"include_usage": true}
+		body["cache_prompt"] = true // the next question reuses the processed conversation
 	}
 	return body, nil
 }

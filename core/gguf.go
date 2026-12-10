@@ -2,14 +2,19 @@ package main
 
 // Odczyt metadanych GGUF potrzebnych do doboru kontekstu: liczba warstw, głowic klucz/wartość
 // i ich rozmiar (pamięć podręczna kontekstu – KV cache) oraz kontekst, na którym model uczono.
+// Also the tokenizer (to check whether a small model can be a speculative-decoding draft for a
+// bigger one) and the number of experts (MoE models).
 
 import (
 	"bufio"
 	"encoding/binary"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"os"
 	"strings"
+	"sync"
+	"time"
 )
 
 type ggufInfo struct {
@@ -21,6 +26,78 @@ type ggufInfo struct {
 	KeyLen   int
 	ValLen   int
 	CtxTrain int
+
+	Embedding   bool // has a pooling type – an embedding/reranking model
+	Experts     int  // MoE: experts per layer (0 – a dense model)
+	ExpertsUsed int  // MoE: experts active per token
+
+	TokModel  string   // tokenizer.ggml.model (vocabulary type)
+	BOS, EOS  int64    // special token ids (-1 – not set)
+	AddBOS    int64    // tokenizer.ggml.add_bos_token: 1/0, -1 – not set
+	AddEOS    int64    // tokenizer.ggml.add_eos_token: 1/0, -1 – not set
+	tokenHash []uint64 // hash of every token text, in id order
+}
+
+// draftCompatible – the same checks llama.cpp makes before speculative decoding
+// (common_speculative_are_compatible): vocabulary type, BOS/EOS, at most 128 tokens of size
+// difference and identical token texts from id 5 on. llama-server refuses to start otherwise.
+func draftCompatible(target, draft ggufInfo) bool {
+	const maxVocabDiff, firstChecked = 128, 5
+	if target.TokModel == "" || target.TokModel != draft.TokModel {
+		return false
+	}
+	if target.AddBOS != draft.AddBOS || (target.AddBOS == 1 && target.BOS != draft.BOS) {
+		return false
+	}
+	if target.AddEOS != draft.AddEOS || (target.AddEOS == 1 && target.EOS != draft.EOS) {
+		return false
+	}
+	nt, nd := len(target.tokenHash), len(draft.tokenHash)
+	if nt == 0 || nd == 0 || absInt(nt-nd) > maxVocabDiff {
+		return false
+	}
+	for i := firstChecked; i < minInt(nt, nd); i++ {
+		if target.tokenHash[i] != draft.tokenHash[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// ggufCache – metadata of model files, read once per file version (the token list of a model
+// has up to ~250 thousand entries).
+var ggufCache struct {
+	sync.Mutex
+	m map[string]ggufCached
+}
+
+type ggufCached struct {
+	size int64
+	mod  time.Time
+	info ggufInfo
+	err  error
+}
+
+// readGGUFCached – readGGUF, remembered while the file does not change.
+func readGGUFCached(path string) (ggufInfo, error) {
+	st, err := os.Stat(path)
+	if err != nil {
+		return ggufInfo{}, err
+	}
+	ggufCache.Lock()
+	if c, ok := ggufCache.m[path]; ok && c.size == st.Size() && c.mod.Equal(st.ModTime()) {
+		ggufCache.Unlock()
+		return c.info, c.err
+	}
+	ggufCache.Unlock()
+	info, err := readGGUF(path)
+	ggufCache.Lock()
+	if ggufCache.m == nil {
+		ggufCache.m = map[string]ggufCached{}
+	}
+	ggufCache.m[path] = ggufCached{st.Size(), st.ModTime(), info, err}
+	ggufCache.Unlock()
+	return info, err
 }
 
 // kvPerToken – bajty pamięci podręcznej kontekstu na jeden token (f16, klucz + wartość).
@@ -43,7 +120,7 @@ func (g ggufInfo) kvPerToken() int64 {
 }
 
 func readGGUF(path string) (ggufInfo, error) {
-	var g ggufInfo
+	g := ggufInfo{BOS: -1, EOS: -1, AddBOS: -1, AddEOS: -1}
 	f, err := os.Open(path)
 	if err != nil {
 		return g, err
@@ -129,8 +206,11 @@ func readGGUF(path string) (ggufInfo, error) {
 			if err != nil {
 				return g, err
 			}
-			if key == "general.architecture" {
+			switch key {
+			case "general.architecture":
 				g.Arch = s
+			case "tokenizer.ggml.model":
+				g.TokModel = s
 			}
 		case 9:
 			var et uint32
@@ -139,10 +219,20 @@ func readGGUF(path string) (ggufInfo, error) {
 			if err := binary.Read(r, binary.LittleEndian, &n); err != nil {
 				return g, err
 			}
+			hashTokens := key == "tokenizer.ggml.tokens" && et == 8 && n < 1<<22
+			if hashTokens {
+				g.tokenHash = make([]uint64, 0, n)
+			}
 			for k := uint64(0); k < n; k++ {
 				if et == 8 {
-					if _, err := readStr(); err != nil {
+					s, err := readStr()
+					if err != nil {
 						return g, err
+					}
+					if hashTokens {
+						h := fnv.New64a()
+						h.Write([]byte(s))
+						g.tokenHash = append(g.tokenHash, h.Sum64())
 					}
 					continue
 				}
@@ -193,5 +283,16 @@ func readGGUF(path string) (ggufInfo, error) {
 	g.KeyLen = get("attention.key_length")
 	g.ValLen = get("attention.value_length")
 	g.CtxTrain = get("context_length")
+	_, g.Embedding = nums[g.Arch+".pooling_type"]
+	g.Experts = get("expert_count")
+	g.ExpertsUsed = get("expert_used_count")
+	num := func(key string, def int64) int64 {
+		if v, ok := nums[key]; ok {
+			return v
+		}
+		return def
+	}
+	g.BOS, g.EOS = num("tokenizer.ggml.bos_token_id", -1), num("tokenizer.ggml.eos_token_id", -1)
+	g.AddBOS, g.AddEOS = num("tokenizer.ggml.add_bos_token", -1), num("tokenizer.ggml.add_eos_token", -1)
 	return g, nil
 }

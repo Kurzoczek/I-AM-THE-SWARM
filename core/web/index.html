@@ -1133,6 +1133,7 @@ async function sendChat(){
             if(o.swarm&&o.swarm.node) nodesSeen.add(o.swarm.node);
             if(o.swarm&&o.swarm.status&&o.swarm.status!==ans.status){ ans.status=o.swarm.status; chatStep(ans,o.swarm.status); }
             if(o.swarm&&o.swarm.ctx){ ans.ctx=o.swarm.ctx; ans.tokens=o.swarm.tokens||0; }
+            if(o.swarm&&o.swarm.speed) ans.speed=o.swarm.speed;
             if(o.model) runModel=o.model;
             ans.meta=`${!ans.content&&ans.status?"⏳ "+ans.status+" · ":""}liczy: ${[...nodesSeen].join(" → ")||"…"}${runModel?" · "+runModel:""}`;
             drawChat();
@@ -1155,7 +1156,7 @@ async function sendChat(){
       if(q&&a) api("/api/local/rag",{json:{text:"Pytanie: "+q.slice(0,4000)+"\nOdpowiedź: "+a.slice(0,8000),source:"czat · "+(runModel||model)}}).catch(()=>{});
     }
     const used=ans.ctx?` · kontekst ${Math.round(100*ans.tokens/ans.ctx)}% z ${ans.ctx}`:"";
-    ans.meta=`${[...nodesSeen].join(" → ")||"rój"} · ${runModel||model} · ${((Date.now()-t0)/1000).toFixed(1)} s${nodesSeen.size>1?" · przeniesione w trakcie, dokończone":""}${used}`;
+    ans.meta=`${[...nodesSeen].join(" → ")||"rój"} · ${runModel||model} · ${((Date.now()-t0)/1000).toFixed(1)} s${speedText(ans.speed)}${nodesSeen.size>1?" · przeniesione w trakcie, dokończone":""}${used}`;
     }
   }catch(e){
     if(ans){ ans.meta="⚠ "+(e.name==="AbortError"?"zatrzymano":e.message); if(!ans.content) ans.err=true; }
@@ -1240,11 +1241,18 @@ function updJobsTable(){
       ${["done","failed","cancelled"].includes(j.status)?`<button class="b2 danger" onclick="jobAct('${j.id}','delete')">Usuń</button>`:""}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">Brak zadań</td></tr>`));
 }
 async function jobAct(id,a){ try{ await api(`/api/jobs/${id}`+(a==="delete"?"":"/"+a),{method:a==="delete"?"DELETE":"POST",json:a==="delete"?undefined:{}}); toast("OK"); refresh(); }catch(e){ toast(e.message); } }
+// speedText – generation speed under a chat answer / in job details („ · 12.4 tok/s”).
+function speedText(sp,bare){
+  if(!sp||!sp.tokS) return "";
+  let t=`${sp.estimated?"~":""}${sp.tokS.toFixed(1)} tok/s`;
+  if(sp.draft>0) t+=` · model pomocniczy trafia w ${Math.round(100*(sp.accepted||0)/sp.draft)}%`;
+  return bare?t:" · "+t;
+}
 function jobDetails(id){
   const j=S.state.jobs[id]; if(!j) return;
   modal(`<h3>${esc(j.title)}</h3><div class="kv"><span>Stan</span><span>${statusPL[j.status]||j.status}</span><span>Urządzenie</span><span>${esc(nodeName(j.node))}</span>
   <span>Historia</span><span>${(j.history||[]).map(nodeName).map(esc).join(" → ")||"—"}</span><span>Model</span><span>${esc(j.runModel||j.model||j.tool||"")}</span>
-  <span>Utworzono</span><span>${fmtT(j.created)}</span><span>Zakończono</span><span>${fmtT(j.finished)}</span><span>Uwagi</span><span>${esc(j.note||"—")}</span></div>
+  <span>Utworzono</span><span>${fmtT(j.created)}</span><span>Zakończono</span><span>${fmtT(j.finished)}</span>${j.speed?`<span>Szybkość</span><span>${esc(speedText(j.speed,true))}${j.speed.promptTokS?` · czytanie zapytania ${j.speed.promptTokS.toFixed(0)} tok/s`:""}</span>`:""}<span>Uwagi</span><span>${esc(j.note||"—")}</span></div>
   ${j.error?`<h3 style="margin-top:12px;color:var(--err)">Błąd</h3><pre>${esc(j.error)}</pre>`:""}
   ${j.thinking?`<details style="margin-top:12px"><summary><b>💭 Myślenie modelu</b> <span class="small muted">(${j.thinking.length} znaków)</span></summary><pre>${esc(j.thinking)}</pre></details>`:""}
   ${j.result||j.partial?`<h3 style="margin-top:12px">Wynik</h3><pre>${esc(j.result||j.partial)}</pre>`:""}
@@ -1318,6 +1326,8 @@ function vModele(){
   updModels();
 }
 function allModelFiles(){ const m=new Map(); for(const n of nodes()){ const r=rep(n.id); if(r&&alive(n.id)) for(const f of (r.modelFiles||[])) if(!m.has(f.name)) m.set(f.name,f); } return [...m.values()].sort((a,b)=>a.name.localeCompare(b.name)); }
+// moeModels – names of mixture-of-experts models reported by the devices (badge in the lists).
+const moeModels=memoS(()=>nodes().flatMap(n=>{ const r=rep(n.id); return r?(r.models||[]).filter(m=>m.moe).map(m=>m.name):[]; }));
 function drawModelFiles(){
   const box=$("#mfBox"); if(!box) return;
   const st=S.state.settings, reps=st.modelReplicas||{}, mc=st.modelCluster||{}, em=st.emergencyModel||{};
@@ -1326,7 +1336,7 @@ function drawModelFiles(){
   setHTML(box, `<h3>Wszystkie modele w roju – także do obrazów, muzyki, wideo, YuE2 Studio</h3>
    <p class="muted small">Pliki i foldery z folderu „Modele” każdego urządzenia (GGUF, safetensors, ONNX, foldery modeli). Rój trzyma kopie na kilku urządzeniach i sam dociąga brakujący model – od innego urządzenia albo z internetu.</p>
    <table><tr><th>Model</th><th>Rodzaj</th><th>Rozmiar</th><th>Jest na</th><th>Kopie</th><th></th></tr>${files.map(f=>{ const hs=holders(f.name); const want=f.name===em.name&&em.enabled?"wszystkie":f.name===mc.model&&mc.enabled?(st.modelCopies||2)+" (klaster)":(reps[f.name]||"—");
-     return `<tr><td>${esc(f.name)}${st.modelSources&&st.modelSources[f.name]?' <span class="small muted" title="znane źródło – można dociągnąć z internetu">🌐</span>':""}</td><td class="small">${{gguf:"GGUF",dir:"folder",file:"plik"}[f.kind]||f.kind}</td><td class="small">${fmtB(f.size)}</td>
+     return `<tr><td>${esc(f.name)}${moeModels().includes(f.name.replace(/\.gguf$/i,""))?' <span class="badge" title="mixture of experts – na każde słowo czyta tylko część pliku, więc działa jak dużo mniejszy model">MoE</span>':""}${st.modelSources&&st.modelSources[f.name]?' <span class="small muted" title="znane źródło – można dociągnąć z internetu">🌐</span>':""}</td><td class="small">${{gguf:"GGUF",dir:"folder",file:"plik"}[f.kind]||f.kind}</td><td class="small">${fmtB(f.size)}</td>
      <td>${hs.map(n=>`<span class="badge ok">${esc(n.name)}</span>`).join(" ")}</td>
      <td><select onchange="setReplicas('${esc(f.name)}',+this.value)" style="width:auto">${[0,1,2,3,5].map(v=>`<option value="${v}" ${(reps[f.name]||0)===v?"selected":""}>${v?v+" kop.":"auto"}</option>`).join("")}</select> <span class="small muted">${esc(String(want))}</span></td>
      <td>${can("operator")?`<button class="b2" style="padding:3px 9px" title="Usuń model" onclick="modelDelDialog('${esc(f.name)}')">🗑</button>`:""}</td></tr>`; }).join("")||'<tr><td class="muted">Brak modeli</td></tr>'}</table>`);
@@ -1370,6 +1380,12 @@ const MODEL_CATALOG=[
  {category:"chat",name:"Llama 3.2 3B Instruct",size:2.1*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_K_M.gguf"},
  {category:"chat",name:"Qwen2.5 7B Instruct",size:4.7*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf"},
  {category:"chat",name:"Qwen2.5 14B Instruct",size:9.1*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/second-state/Qwen2.5-14B-Instruct-GGUF/resolve/main/Qwen2.5-14B-Instruct-Q4_K_M.gguf"},
+ {category:"chat",name:"Qwen3 30B A3B Instruct 2507",moe:"30B, aktywne 3B",size:18.6e9,provider:"Hugging Face · unsloth",downloadable:true,file:"Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf",url:"https://huggingface.co/unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/main/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf"},
+ {category:"chat",name:"Qwen3 30B A3B Instruct 2507 (Q3, mniej pamięci)",moe:"30B, aktywne 3B",size:14.7e9,provider:"Hugging Face · unsloth",downloadable:true,file:"Qwen3-30B-A3B-Instruct-2507-Q3_K_M.gguf",url:"https://huggingface.co/unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/main/Qwen3-30B-A3B-Instruct-2507-Q3_K_M.gguf"},
+ {category:"chat",name:"gpt-oss 20B",moe:"21B, aktywne 3,6B",size:12.1e9,provider:"Hugging Face · ggml-org",downloadable:true,file:"gpt-oss-20b-MXFP4.gguf",url:"https://huggingface.co/ggml-org/gpt-oss-20b-GGUF/resolve/main/gpt-oss-20b-MXFP4.gguf"},
+ {category:"chat",name:"LFM2.5 8B A1B",moe:"8B, aktywne ~1,5B",size:5.16e9,provider:"Hugging Face · LiquidAI",downloadable:true,file:"LFM2.5-8B-A1B-Q4_K_M.gguf",url:"https://huggingface.co/LiquidAI/LFM2.5-8B-A1B-GGUF/resolve/main/LFM2.5-8B-A1B-Q4_K_M.gguf"},
+ {category:"chat",name:"Qwen2.5 0.5B Instruct",draftFor:"Qwen2.5 7B / 14B",size:0.531e9,provider:"Hugging Face",downloadable:true,file:"Qwen2.5-0.5B-Instruct-Q8_0.gguf",url:"https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q8_0.gguf"},
+ {category:"chat",name:"Llama 3.2 1B Instruct",draftFor:"Llama 3.1 8B",size:0.773e9,provider:"Hugging Face",downloadable:true,file:"Llama-3.2-1B-Instruct-Q4_0.gguf",url:"https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_0.gguf"},
  {category:"chat",name:"Mistral Small 24B",size:15*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/bartowski/Mistral-Small-24B-Instruct-2501-GGUF/resolve/main/Mistral-Small-24B-Instruct-2501-Q4_K_M.gguf"},
  {category:"image",name:"Stable Diffusion XL Base",size:6.9*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors"},
  {category:"image",name:"Stable Diffusion 1.5 (fp16)",size:2.1*1024*1024*1024,provider:"Hugging Face",downloadable:true,url:"https://huggingface.co/Comfy-Org/stable-diffusion-v1-5-archive/resolve/main/v1-5-pruned-emaonly-fp16.safetensors"},
@@ -1425,10 +1441,12 @@ function drawModelCategories(){
      <h3>Proponowane ze źródeł AI</h3>${MODEL_CATALOG.filter(m=>m.category===modelCategory&&(!mmKind||modelCategory!=="multimodal"||m.kind===mmKind)).map(m=>{
       const rs=recommendationStatus(m,capacity);
       const downloadLabel=rs.ok?"Pobierz":"Pobierz mimo to";
-      const downloadName=m.name+(m.category==="chat"||m.category==="text"?".gguf":".safetensors");
+      const downloadName=m.file||m.name+(m.category==="chat"||m.category==="text"?".gguf":".safetensors");
       return `<div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0">
        <div><b>${esc(m.name)}</b> <span class="badge">${esc(m.provider)}</span> ${censorBadge(censorOf(m.url.replace("https://huggingface.co/",""),[],{chat:"text-generation",text:"text-generation",image:"text-to-image",video:"text-to-video",music:"text-to-audio",multimodal:"image-text-to-text"}[m.category]))}</div>
        <div class="small muted" style="margin-top:4px">Wielkość: ${fmtB(m.size)} · <span style="color:${rs.style==="ok"?"var(--ok)":"var(--warn)"}">${esc(rs.label)}</span></div>
+       ${m.moe?`<div class="small" style="margin-top:4px"><span class="badge">MoE · ${esc(m.moe)}</span> wiedza dużego modelu, a szybkość małego – na każde słowo czyta tylko część pliku</div>`:""}
+       ${m.draftFor?`<div class="small" style="margin-top:4px"><span class="badge">pomocniczy</span> przyspiesza ${esc(m.draftFor)} (dekodowanie spekulatywne) – wystarczy pobrać na to samo urządzenie</div>`:""}
        ${m.downloadable
          ? `<button class="b2" style="margin-top:8px" onclick="proposeModelDownload('${encodeURIComponent(m.url)}','${encodeURIComponent(downloadName)}')">${downloadLabel}</button>`
          : `<button class="b2" style="margin-top:8px" onclick="hfFiles('${esc(m.url.replace("https://huggingface.co/",""))}')">Wybierz pliki…</button> <span class="small muted">${m.kind?esc((MM_KINDS.find(k=>k.id===m.kind)||{}).name||""):"repozytorium wieloplikowe"}</span>`}
@@ -2133,6 +2151,9 @@ async function editDevice(id){
       <label>Ścieżka llama-server (@wbudowany = z aplikacji Android)</label><input id="e_ls" value="${esc(Lm.serverPath)}" placeholder="np. /usr/bin/llama-server lub C:\\llama.cpp\\llama-server.exe">
       <div class="row"><div><label>Kontekst (tokeny)</label><input id="e_ctx" type="number" value="${Lm.ctxSize}"></div><div><label>Dodatkowe argumenty</label><input id="e_xa" value="${esc(Lm.extraArgs)}" placeholder="np. -ngl 99"></div></div>
       <label class="check"><input type="checkbox" id="e_keep" ${Lm.keepLoaded?"checked":""}> Trzymaj model w pamięci (szybsze odpowiedzi, zajmuje RAM)</label>
+      <label>Pamięć kontekstu (KV cache)</label><select id="e_kv">${[["","8 bitów – szybciej, o połowę mniej pamięci (zalecane)"],["f16","16 bitów – bez kompresji"],["q4_0","4 bity – najmniej pamięci, możliwa niższa jakość"]].map(([v,t])=>`<option value="${v}" ${(Lm.kvCache||"")===v?"selected":""}>${t}</option>`).join("")}</select>
+      <label class="check"><input type="checkbox" id="e_draft" ${Lm.noDraft?"":"checked"}> Przyspieszaj duże modele małym modelem pomocniczym z tej samej rodziny (dekodowanie spekulatywne)</label>
+      <div class="small muted">Model pomocniczy dobiera się sam spośród pobranych modeli (np. Qwen3‑0.6B dla Qwen3‑14B), gdy starczy pamięci. Zmiany działają od następnego pytania.</div>
       <h3 style="margin-top:12px">Dzielenie dużych modeli</h3>
       <label class="check"><input type="checkbox" id="e_share" ${Lm.shareRam?"checked":""}> Udostępniaj RAM innym (rpc-server)</label>
       <label>Ścieżka rpc-server</label><input id="e_rp" value="${esc(Lm.rpcPath)}">
@@ -2160,7 +2181,7 @@ async function editDevice(id){
     const ext=$("#e_ext").value.split("\n").map(l=>l.split("=")).filter(p=>p.length>=2&&p[1].trim()).map(p=>({name:p[0].trim(),url:p.slice(1).join("=").trim()}));
     const nc={ name:$("#e_name").value.trim(), lang:$("#e_lang").value, keepScreenOn:$("#e_keepScreen").checked, ragEnabled:$("#e_rag").checked, ragPrivate:$("#e_ragPrivate").checked, webSearchEnabled:c.webSearchEnabled,webSearchProvider:c.webSearchProvider,searxUrl:c.searxUrl, dirs:{models:$("#e_dm").value,outputs:$("#e_do").value,downloads:$("#e_dd").value,cache:$("#e_dc").value},
       limits:{mode:$("#e_mode").value,maxRamPercent:+$("#e_ram").value,maxThreads:+$("#e_thr").value,noSwap:!$("#e_swap").checked,slots:+$("#e_slots").value,minBattery:+$("#e_bat").value,requireCharging:$("#e_chg").checked,maxTempC:+$("#e_temp").value,role:$("#e_role").value},
-      llama:{serverPath:$("#e_ls").value.trim(),ctxSize:+$("#e_ctx").value,extraArgs:$("#e_xa").value,keepLoaded:$("#e_keep").checked,rpcPath:$("#e_rp").value.trim(),shareRam:$("#e_share").checked,shareRamMb:+$("#e_rmb").value,rpcPort:+$("#e_rport").value,rpcArgs:$("#e_rargs").value},
+      llama:{serverPath:$("#e_ls").value.trim(),ctxSize:+$("#e_ctx").value,extraArgs:$("#e_xa").value,kvCache:$("#e_kv").value,noDraft:!$("#e_draft").checked,keepLoaded:$("#e_keep").checked,rpcPath:$("#e_rp").value.trim(),shareRam:$("#e_share").checked,shareRamMb:+$("#e_rmb").value,rpcPort:+$("#e_rport").value,rpcArgs:$("#e_rargs").value},
       externals:ext, tools, autoJoin:$("#e_aj").value };
     try{ await api(`/api/node/${id}/local/config`,{method:"PUT",json:nc}); toast("Zapisano ustawienia urządzenia"); }catch(e){ toast(e.message); }
   };

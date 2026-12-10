@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -30,6 +31,8 @@ type ModelInfo struct {
 	Source string `json:"source"` // local | nazwa zewnętrznego serwera
 	Loaded bool   `json:"loaded"`
 	Vision bool   `json:"vision,omitempty"` // ma projektor obrazu (mmproj) – model multimodalny
+	MoE    bool   `json:"moe,omitempty"`    // mixture of experts: only a part is read per token
+	Active int64  `json:"active,omitempty"` // MoE: bytes read per generated token (estimate)
 	path   string
 	mmproj string
 	extURL string
@@ -55,6 +58,10 @@ type Backend struct {
 	externals []ModelInfo
 	scannedAt time.Time
 
+	tune       engineTune
+	tuneLvl    int       // tuning level of the running engine
+	draft      string    // draft model running beside it (speculative decoding)
+	engineKey  string    // engine settings the running llama-server was started with
 	ctx        int       // kontekst (tokeny), z jakim działa wczytany model
 	started    time.Time // start llama-server (czas wczytywania)
 	ramBudget  uint64    // pamięć dostępna dla roju (ustawia agent)
@@ -128,6 +135,9 @@ func scanModels(dir string) []ModelInfo {
 		out = append(out, ModelInfo{Name: root, Size: sizes[root], Source: "local", path: p})
 	}
 	for i := range out {
+		if g, err := readGGUFCached(out[i].path); err == nil && g.Experts > 1 && g.ExpertsUsed > 0 {
+			out[i].MoE, out[i].Active = true, moeActiveBytes(out[i].Size, g.Experts, g.ExpertsUsed)
+		}
 		// projektor tylko dla modeli we własnym folderze (pobrane całe repozytorium), nie w głównym folderze
 		if d := filepath.Dir(out[i].path); filepath.Clean(d) != filepath.Clean(dir) {
 			if mp := mmproj[d]; mp != "" {
@@ -216,13 +226,36 @@ func (b *Backend) EnsureMode(ctx context.Context, model string, rpc []string, th
 }
 
 // EnsureFull – emb=true: tryb embeddingów; split: podział modelu na urządzenia puli (--tensor-split).
+// engineExitError – llama-server stopped while loading (bad argument, unsupported setting…).
+type engineExitError struct{ error }
+
+func (e engineExitError) Unwrap() error { return e.error }
+
+// EnsureFull – starts (or reuses) llama-server for the model. When the engine fails to start
+// with the speed-up settings, it is started again with fewer of them (see engine_tune.go).
 func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, split []float64, threads int, emb bool, status func(string)) (string, string, error) {
+	for {
+		url, key, lvl, err := b.ensureFull(ctx, model, rpc, split, threads, emb, status)
+		var exited engineExitError
+		if err == nil || lvl <= tunePlain || ctx.Err() != nil || !errors.As(err, &exited) {
+			return url, key, err
+		}
+		b.tune.lower(model, lvl)
+		logf("%s: llama-server nie uruchomił się z przyspieszeniami (poziom %d) – ponawiam z mniejszą liczbą: %s", model, lvl, shorten(err.Error(), 400))
+		if status != nil {
+			status("silnik nie przyjął przyspieszeń – uruchamiam model jeszcze raz bez części z nich")
+		}
+		b.Stop()
+	}
+}
+
+func (b *Backend) ensureFull(ctx context.Context, model string, rpc []string, split []float64, threads int, emb bool, status func(string)) (string, string, int, error) {
 	m, ok := b.find(model)
 	if !ok {
-		return "", "", fmt.Errorf("model %q nie jest dostępny na tym urządzeniu", model)
+		return "", "", 0, fmt.Errorf("model %q nie jest dostępny na tym urządzeniu", model)
 	}
 	if m.Source != "local" {
-		return m.extURL, m.extKey, nil
+		return m.extURL, m.extKey, 0, nil
 	}
 	cfg := b.cfg.Snapshot()
 	rpcKey := strings.Join(rpc, ",")
@@ -239,18 +272,25 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 	b.mu.Lock()
 	// ten sam model na tych samych urządzeniach – zostaje (inna liczba wątków albo proporcje podziału
 	// nie są powodem, żeby od nowa wczytywać kilkanaście GB, np. z pamięci USB albo przez Wi‑Fi)
-	if b.proc != nil && b.model == model && sameRPC(b.rpcKey, rpcKey) {
-		port, ready, exited := b.port, b.ready, b.exited
+	ek := engineSettingsKey(cfg.Llama)
+	if ek != b.engineKey && b.engineKey != "" {
+		b.tune.reset() // new settings – try the speed-ups again
+	}
+	if b.proc != nil && b.model == model && sameRPC(b.rpcKey, rpcKey) && (b.engineKey == "" || b.engineKey == ek) {
+		port, ready, exited, lvl := b.port, b.ready, b.exited, b.tuneLvl
 		b.lastUse = time.Now()
 		b.mu.Unlock()
 		if ready {
-			return fmt.Sprintf("http://127.0.0.1:%d", port), "", nil
+			return fmt.Sprintf("http://127.0.0.1:%d", port), "", lvl, nil
 		}
-		return b.waitReady(ctx, port, exited, status)
+		url, key, err := b.waitReady(ctx, port, exited, status)
+		return url, key, lvl, err
 	}
 	b.stopLocked()
 	port := freePort()
-	ctxSize, ctxNote := b.pickCtx(m, cfg.Llama.CtxSize, len(rpc))
+	lvl := b.tune.level(model)
+	_, kv := tuneArgs(&cfg, minInt(lvl, tuneCache), emb, nil)
+	ctxSize, ctxNote := b.pickCtx(m, cfg.Llama.CtxSize, len(rpc), kvBytesFactor(kv))
 	if ctxNote != "" {
 		logf("%s: %s", model, ctxNote)
 		if status != nil {
@@ -277,6 +317,19 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 	if ad := loraFor(cfg, model); ad != "" { // a LoRA adapter fits only the model it was trained for
 		args = append(args, "--lora", ad)
 	}
+	var draft *ModelInfo
+	if lvl >= tuneDraft && !emb {
+		draft = b.pickDraft(&cfg, m, len(rpc), ctxSize, kv)
+	}
+	tuned, _ := tuneArgs(&cfg, lvl, emb, draft)
+	args = append(args, tuned...)
+	used := tunePlain // the level that actually changed something – lowered on failure
+	switch {
+	case draft != nil:
+		used = tuneDraft
+	case len(tuned) > 0:
+		used = tuneCache
+	}
 	cmd := exec.Command(b.serverPath(), args...)
 	cmd.Env = withLibDir(os.Environ(), b.serverPath())
 	// dziennik do pliku, nie do potoku: silnik przeżyje ponowne uruchomienie aplikacji (np. po aktualizacji)
@@ -294,11 +347,14 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 	}
 	if err != nil {
 		b.mu.Unlock()
-		return "", "", fmt.Errorf("nie można uruchomić llama-server: %v", err)
+		return "", "", 0, fmt.Errorf("nie można uruchomić llama-server: %v", err)
 	}
 	exited := make(chan struct{})
 	b.proc, b.exited, b.port, b.model, b.rpcKey, b.threads, b.ready, b.lastUse = cmd.Process, exited, port, model, rpcKey, threads, false, time.Now()
-	b.ctx, b.started = ctxSize, time.Now()
+	b.ctx, b.started, b.tuneLvl, b.draft, b.engineKey = ctxSize, time.Now(), used, "", ek
+	if draft != nil {
+		b.draft = draft.Name
+	}
 	b.mu.Unlock()
 	go func() {
 		err := cmd.Wait()
@@ -315,8 +371,15 @@ func (b *Backend) EnsureFull(ctx context.Context, model string, rpc []string, sp
 	}()
 	if status != nil {
 		status(fmt.Sprintf("Ładowanie modelu %s (%s, %d wątków)…", model, humanBytes(uint64(m.Size)), threads))
+		if draft != nil {
+			status(fmt.Sprintf("przyspieszanie: model pomocniczy %s podpowiada kolejne słowa", draft.Name))
+		}
 	}
-	return b.waitReady(ctx, port, exited, status)
+	if draft != nil {
+		logf("%s: model pomocniczy (dekodowanie spekulatywne): %s", model, draft.Name)
+	}
+	url, key, err := b.waitReady(ctx, port, exited, status)
+	return url, key, used, err
 }
 
 func (b *Backend) waitReady(ctx context.Context, port int, exited chan struct{}, status func(string)) (string, string, error) {
@@ -346,7 +409,7 @@ func (b *Backend) waitReady(ctx context.Context, port int, exited chan struct{},
 			if m := reUnknownArch.FindStringSubmatch(tail); m != nil {
 				return "", "", requestError{fmt.Errorf("wbudowany silnik (llama.cpp %s) nie zna architektury modelu „%s” – potrzebna nowsza wersja aplikacji albo silnika (Narzędzia → Programy → llama.cpp)", llamaTag, m[1])}
 			}
-			return "", "", fmt.Errorf("llama-server zakończył działanie:\n%s", tail)
+			return "", "", engineExitError{fmt.Errorf("llama-server zakończył działanie:\n%s", tail)}
 		case <-time.After(500 * time.Millisecond):
 		}
 		resp, err := http.Get(url + "/health")
@@ -444,11 +507,11 @@ func (b *Backend) Current() string {
 
 // pickCtx – kontekst dla modelu: ustawiony w urządzeniu, ale nie większy niż ten, na którym model
 // uczono, i taki, żeby pamięć podręczna kontekstu (KV cache) zmieściła się obok modelu w RAM.
-func (b *Backend) pickCtx(m ModelInfo, want, rpcParts int) (int, string) {
+func (b *Backend) pickCtx(m ModelInfo, want, rpcParts int, kvFactor float64) (int, string) {
 	if want <= 0 {
 		want = defaultCtx()
 	}
-	g, err := readGGUF(m.path)
+	g, err := readGGUFCached(m.path)
 	if err != nil {
 		return want, ""
 	}
@@ -456,7 +519,7 @@ func (b *Backend) pickCtx(m ModelInfo, want, rpcParts int) (int, string) {
 	if g.CtxTrain > 0 && want > g.CtxTrain {
 		want = g.CtxTrain
 	}
-	per := g.kvPerToken()
+	per := int64(float64(g.kvPerToken()) * kvFactor) // an 8-bit cache takes about half
 	if per > 0 && b.ramBudget > 0 {
 		modelHere := m.Size / int64(rpcParts+1) // przy podziale większość modelu leży na innych urządzeniach
 		free := int64(b.ramBudget) - modelHere - 512<<20
@@ -621,16 +684,41 @@ type chatChunk struct {
 		CompletionTokens int `json:"completion_tokens"`
 	} `json:"usage"`
 	Timings *struct {
-		PromptN    int `json:"prompt_n"`
-		CacheN     int `json:"cache_n"`
-		PredictedN int `json:"predicted_n"`
+		PromptN       int     `json:"prompt_n"`
+		CacheN        int     `json:"cache_n"`
+		PredictedN    int     `json:"predicted_n"`
+		PromptPerSec  float64 `json:"prompt_per_second"`
+		PredictedPerS float64 `json:"predicted_per_second"`
+		DraftN        int     `json:"draft_n"`
+		DraftAccepted int     `json:"draft_n_accepted"`
 	} `json:"timings"`
 }
 
 // chatUsage – ile tokenów zajęła rozmowa (zapytanie + odpowiedź) – panel kompresuje rozmowę,
-// zanim przestanie się mieścić w kontekście.
+// zanim przestanie się mieścić w kontekście. Speed – how fast the answer was generated.
 type chatUsage struct {
 	Prompt, Completion int
+	Speed              genSpeed
+}
+
+// genSpeed – generation speed of one answer. llama-server reports it in "timings"; for other
+// engines it is estimated from the token count and the time since the first streamed text.
+type genSpeed struct {
+	TokS       float64 `json:"tokS"`                 // generated tokens per second
+	PromptTokS float64 `json:"promptTokS,omitempty"` // prompt tokens processed per second
+	Tokens     int     `json:"tokens,omitempty"`     // generated tokens
+	Cached     int     `json:"cached,omitempty"`     // prompt tokens reused from the cache
+	Draft      int     `json:"draft,omitempty"`      // speculative decoding: proposed tokens
+	Accepted   int     `json:"accepted,omitempty"`   // speculative decoding: accepted tokens
+	Estimated  bool    `json:"estimated,omitempty"`  // computed here, not reported by the engine
+}
+
+// valid – a measurement worth showing (very short answers give noise).
+func (s genSpeed) valid() bool { return s.TokS > 0 && s.Tokens >= 2 }
+
+func roundTo(v float64, digits int) float64 {
+	p := math.Pow(10, float64(digits))
+	return math.Round(v*p) / p
 }
 
 // streamChat – wysyła zapytanie do silnika i przekazuje kolejne fragmenty tekstu.
@@ -653,6 +741,26 @@ func streamChat(ctx context.Context, baseURL, key string, body map[string]any, o
 		return "", engineError(resp.StatusCode, string(e))
 	}
 	finish := "stop"
+	var firstText time.Time
+	countText := func(s string) {
+		if firstText.IsZero() {
+			firstText = time.Now()
+		}
+		onText(s)
+	}
+	defer func() {
+		if usage == nil {
+			return
+		}
+		sp := &usage.Speed
+		// no timings from the engine – estimate from the reported (or counted) tokens
+		if sp.TokS == 0 && !firstText.IsZero() && usage.Completion > 1 {
+			if el := time.Since(firstText).Seconds(); el > 0.2 {
+				sp.TokS, sp.Tokens, sp.Estimated = float64(usage.Completion-1)/el, usage.Completion, true
+			}
+		}
+		sp.TokS, sp.PromptTokS = roundTo(sp.TokS, 1), roundTo(sp.PromptTokS, 1)
+	}()
 	buf := make([]byte, 0, 64*1024)
 	rd := make([]byte, 16*1024)
 	for {
@@ -675,7 +783,7 @@ func streamChat(ctx context.Context, baseURL, key string, body map[string]any, o
 			var ch chatChunk
 			if json.Unmarshal([]byte(data), &ch) == nil && len(ch.Choices) > 0 {
 				if ch.Choices[0].Delta.Content != "" {
-					onText(ch.Choices[0].Delta.Content)
+					countText(ch.Choices[0].Delta.Content)
 				}
 				if ch.Choices[0].Delta.Reasoning != "" && onThink != nil {
 					onThink(ch.Choices[0].Delta.Reasoning)
@@ -689,6 +797,10 @@ func streamChat(ctx context.Context, baseURL, key string, body map[string]any, o
 					usage.Prompt, usage.Completion = ch.Usage.PromptTokens, ch.Usage.CompletionTokens
 				} else if ch.Timings != nil && ch.Timings.PromptN+ch.Timings.CacheN > 0 {
 					usage.Prompt, usage.Completion = ch.Timings.PromptN+ch.Timings.CacheN, ch.Timings.PredictedN
+				}
+				if t := ch.Timings; t != nil && t.PredictedPerS > 0 {
+					usage.Speed = genSpeed{TokS: t.PredictedPerS, PromptTokS: t.PromptPerSec, Tokens: t.PredictedN,
+						Cached: t.CacheN, Draft: t.DraftN, Accepted: t.DraftAccepted}
 				}
 			}
 		}

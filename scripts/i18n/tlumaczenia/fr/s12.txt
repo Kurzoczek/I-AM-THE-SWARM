@@ -1,0 +1,32 @@
+2522	· le modèle auxiliaire tombe juste à {0} %
+2523	· le modèle auxiliaire tombe juste à
+2524	· lecture de la requête {0} tok/s
+2525	· lecture de la requête
+2526	mixture of experts – pour chaque mot, il ne lit qu’une partie du fichier, il tourne donc comme un modèle bien plus petit
+2527	30B, 3B actifs
+2528	Qwen3 30B A3B Instruct 2507 (Q3, moins de mémoire)
+2529	21B, 3,6B actifs
+2530	8B, ~1,5B actifs
+2531	les connaissances d’un grand modèle à la vitesse d’un petit – pour chaque mot, il ne lit qu’une partie du fichier
+2532	accélère {0} (décodage spéculatif) – il suffit de le télécharger sur le même appareil
+2533	(décodage spéculatif) – il suffit de le télécharger sur le même appareil
+2534	8 bits – plus rapide, moitié moins de mémoire (recommandé)
+2535	16 bits – sans compression
+2536	4 bits – le moins de mémoire, la qualité peut baisser
+2537	Mémoire de contexte (KV cache)
+2538	Accélérer les grands modèles avec un petit modèle auxiliaire de la même famille (décodage spéculatif)
+2539	Le modèle auxiliaire est choisi automatiquement parmi les modèles téléchargés (p. ex. Qwen3‑0.6B pour Qwen3‑14B) quand la mémoire suffit. Les changements s’appliquent dès la question suivante.
+2541	Sous la réponse, on voit
+2542	– combien de tokens (morceaux de mots) par seconde le modèle a générés ; « ~ » indique une estimation (le serveur externe n’a pas donné de valeur exacte). Le même nombre figure dans les détails de la tâche.
+2543	Le moteur intégré accélère le travail de lui-même : il garde la mémoire de contexte en 8 bits (moitié moins de RAM et longues conversations plus rapides) et ne relit pas toute la conversation à chaque question.
+2544	Modèle auxiliaire
+2545	– quand l’appareil possède un petit modèle de la même famille (p. ex. Qwen2.5 0.5B pour Qwen2.5 7B), celui-ci propose quelques mots d’avance et le grand les vérifie d’un coup. Sous la réponse, on voit quelle part des propositions était juste. L’essaim le choisit lui-même quand la mémoire suffit.
+2546	Si le moteur n’accepte pas l’une des accélérations (modèle ou appareil inhabituel), l’essaim relance le modèle sans elle – la réponse arrive, seulement plus lentement.
+2547	Vitesse des réponses
+2548	(mixture of experts, p. ex. Qwen3 30B A3B, gpt-oss 20B) – un gros fichier, mais pour chaque mot le modèle n’en lit qu’une partie (p. ex. 3 sur 30 milliards de paramètres), il répond donc aussi vite qu’un modèle plusieurs fois plus petit. Il faut autant de RAM que la taille du fichier. Avec le modèle « auto », l’essaim écarte les modèles qui donneraient moins de 2 tok/s sur un appareil s’il existe un choix plus rapide.
+2549	– un petit modèle qui accélère un plus grand de la même famille (décodage spéculatif) ; il suffit de le télécharger sur le même appareil.
+2550	– chemin de llama-server (vide = intégré), contexte, arguments supplémentaires, garder le modèle en mémoire, mémoire de contexte (8 bits par défaut, 16 bits ou 4 bits) et accélération par modèle auxiliaire. Les changements s’appliquent dès la question suivante. Sur les téléphones et processeurs à cœurs rapides et économes, l’essaim n’utilise par défaut que les rapides.
+2553	accélération : le modèle auxiliaire {0} propose les mots suivants
+2554	le moteur n’a pas accepté les accélérations – je relance le modèle sans certaines d’entre elles
+2556	{0} : llama-server n’a pas démarré avec les accélérations (niveau {1}) – nouvel essai avec moins : {2}
+2557	{0} : modèle auxiliaire (décodage spéculatif) : {1}

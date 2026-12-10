@@ -39,6 +39,7 @@ type Job struct {
 	Finish   string            `json:"finish,omitempty"`
 	Ctx      int               `json:"ctx,omitempty"`    // kontekst modelu, który odpowiadał (tokeny)
 	Tokens   int               `json:"tokens,omitempty"` // rozmowa razem z odpowiedzią (tokeny)
+	Speed    *genSpeed         `json:"speed,omitempty"`  // generation speed of the answer (tok/s)
 	Error    string            `json:"error,omitempty"`
 	Log      string            `json:"log,omitempty"`
 	Progress float64           `json:"progress"`

@@ -4,6 +4,17 @@
 
 Najnowsze zmiany są na górze. Pierwsza sekcja trafia automatycznie do opisu każdego wydania na GitHubie, więc przed wypchnięciem warto ją uzupełnić (we wszystkich plikach `CHANGELOG*.md`).
 
+## 2026-12-10 – Szybsze generowanie odpowiedzi
+- **Licznik tok/s**: pod każdą odpowiedzią i w szczegółach zadania widać, ile tokenów na sekundę wygenerował model (i jak szybko przeczytał pytanie).
+- **Pamięć kontekstu w 8 bitach** (KV cache q8_0 z flash attention): o połowę mniej RAM na rozmowę, szybsze długie rozmowy i większy kontekst w tej samej pamięci. Do wyboru w ustawieniach urządzenia: 8 bitów (domyślnie), 16 albo 4 bity.
+- **Kolejne pytanie nie czyta od nowa całej rozmowy** – silnik używa ponownie już przetworzonej części (prompt cache).
+- **Dekodowanie spekulatywne**: gdy na urządzeniu jest mały model z tej samej rodziny (np. Qwen2.5 0.5B obok Qwen2.5 7B), podpowiada on kilka słów naprzód, a duży sprawdza je naraz. Rój dobiera go sam (zgodny słownik, wystarczająca pamięć); pod odpowiedzią widać, ile podpowiedzi trafiło. Można wyłączyć w ustawieniach.
+- **Bezpieczny powrót**: jeśli silnik nie przyjmie któregoś przyspieszenia, model uruchamia się jeszcze raz bez niego.
+- **Wątki tylko na szybkich rdzeniach** na telefonach i procesorach z rdzeniami wydajnymi i oszczędnymi.
+- **Modele MoE** w katalogu: Qwen3 30B A3B Instruct 2507, gpt-oss 20B, LFM2.5 8B A1B – wiedza dużego modelu przy szybkości małego. Oznaczenie „MoE” na liście modeli.
+- **Modele pomocnicze** w katalogu: Qwen2.5 0.5B i Llama 3.2 1B.
+- **„auto” omija za wolne modele**: gdy jest szybszy wybór, rój nie wybiera modelu, który na danym urządzeniu dawałby poniżej 2 tok/s (np. wybierze MoE zamiast dużego gęstego modelu).
+
 ## 2026-12-10 – Windows: instalator i panel w przeglądarce
 - **Instalator `setup.exe`** dla Windows (x64, ARM64, x86): bez uprawnień administratora, skrót w menu Start, do wyboru skrót na pulpicie i autostart, odinstalowanie w Ustawieniach → Aplikacje. Dane roju zostają na dysku. Wersja przenośna (ZIP) nadal jest dostępna.
 - **Panel roju otwiera się w domyślnej przeglądarce** zamiast w osobnym oknie. Aplikacja działa w tle jako ikona w zasobniku: dwuklik otwiera panel, prawy przycisk – menu.
