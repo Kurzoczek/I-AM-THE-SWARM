@@ -2,10 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sync"
+	"time"
 )
 
 // Limits – jak bardzo aplikacja może obciążać urządzenie.
@@ -78,35 +81,37 @@ type Tool struct {
 }
 
 type Config struct {
-	NodeID            string       `json:"nodeId"`
-	Name              string       `json:"name"`
-	Lang              string       `json:"lang,omitempty"` // application language ("" = system language)
-	ClusterKey        string       `json:"clusterKey"`
-	ClusterName       string       `json:"clusterName"`
-	HTTPPort          int          `json:"httpPort"`
-	DiscPort          int          `json:"discoveryPort"`
-	Advertise         string       `json:"advertise"` // ręczny adres IP (puste = auto)
-	Seeds             []string     `json:"seeds"`     // znane adresy innych węzłów host:port
-	SetupDone         bool         `json:"setupDone"`
-	AutoJoin          string       `json:"autoJoin"`
-	Paused            bool         `json:"paused"`       // praca wstrzymana zdalnie // ask | auto | off – samoczynne dołączanie po starcie / połączeniu z Wi‑Fi
-	KeepScreenOn      bool         `json:"keepScreenOn"` // keep the system awake while the app runs (the screen may turn off)
-	RAGEnabled        bool         `json:"ragEnabled"`
-	RAGPrivate        bool         `json:"ragPrivate"` // private mode: new conversations are not saved in the swarm memory
-	LoRAEnabled       bool         `json:"loraEnabled"`
-	LoRAModel         string       `json:"loraModel,omitempty"`
-	LoRATrainer       string       `json:"loraTrainer,omitempty"` // no longer used (kept so old configs load)
-	LoRAAdapter       string       `json:"loraAdapter,omitempty"` // LoRA adapter (.gguf) loaded with the model named in LoRAModel
-	WebSearchEnabled  bool         `json:"webSearchEnabled"`
-	WebSearchProvider string       `json:"webSearchProvider,omitempty"`
-	SearXURL          string       `json:"searxUrl,omitempty"` // SearXNG address for web search
-	Dirs              Dirs         `json:"dirs"`
-	Limits            Limits       `json:"limits"`
-	Llama             LlamaConfig  `json:"llama"`
-	Externals         []External   `json:"externals"`
-	Tools             []Tool       `json:"tools"`
-	Bench             *BenchResult `json:"bench,omitempty"`
-	Web               WebConfig    `json:"web"`
+	NodeID            string      `json:"nodeId"`
+	Name              string      `json:"name"`
+	Lang              string      `json:"lang,omitempty"` // application language ("" = system language)
+	ClusterKey        string      `json:"clusterKey"`
+	ClusterName       string      `json:"clusterName"`
+	HTTPPort          int         `json:"httpPort"`
+	DiscPort          int         `json:"discoveryPort"`
+	Advertise         string      `json:"advertise"` // ręczny adres IP (puste = auto)
+	Seeds             []string    `json:"seeds"`     // znane adresy innych węzłów host:port
+	SetupDone         bool        `json:"setupDone"`
+	AutoJoin          string      `json:"autoJoin"`
+	Paused            bool        `json:"paused"`       // praca wstrzymana zdalnie // ask | auto | off – samoczynne dołączanie po starcie / połączeniu z Wi‑Fi
+	KeepScreenOn      bool        `json:"keepScreenOn"` // keep the system awake while the app runs (the screen may turn off)
+	RAGEnabled        bool        `json:"ragEnabled"`
+	RAGPrivate        bool        `json:"ragPrivate"` // private mode: new conversations are not saved in the swarm memory
+	LoRAEnabled       bool        `json:"loraEnabled"`
+	LoRAModel         string      `json:"loraModel,omitempty"`
+	LoRATrainer       string      `json:"loraTrainer,omitempty"` // no longer used (kept so old configs load)
+	LoRAAdapter       string      `json:"loraAdapter,omitempty"` // LoRA adapter (.gguf) loaded with the model named in LoRAModel
+	WebSearchEnabled  bool        `json:"webSearchEnabled"`
+	WebSearchProvider string      `json:"webSearchProvider,omitempty"`
+	SearXURL          string      `json:"searxUrl,omitempty"` // SearXNG address for web search
+	Dirs              Dirs        `json:"dirs"`
+	Limits            Limits      `json:"limits"`
+	Llama             LlamaConfig `json:"llama"`
+	Externals         []External  `json:"externals"`
+	Tools             []Tool      `json:"tools"`
+	// DownloadsKeepHours – finished downloads stay on the list this long: 0 – 24 h, -1 – until removed
+	DownloadsKeepHours int          `json:"downloadsKeepHours,omitempty"`
+	Bench              *BenchResult `json:"bench,omitempty"`
+	Web                WebConfig    `json:"web"`
 
 	path string
 	mu   *sync.Mutex
@@ -183,7 +188,19 @@ func loadConfig(dataDir string) (*Config, error) {
 	b, err := os.ReadFile(p)
 	if err == nil {
 		if err := json.Unmarshal(b, c); err != nil {
-			return nil, err
+			// a damaged file (power cut while saving, full disk) must not stop the app: keep it for
+			// inspection and use the last good copy – without it the device would leave its swarm
+			broken := fmt.Sprintf("%s.uszkodzony-%s", p, time.Now().Format("20060102-150405"))
+			os.Rename(p, broken)
+			restored := false
+			if bb, e2 := os.ReadFile(p + ".bak"); e2 == nil {
+				fresh := *c
+				if json.Unmarshal(bb, &fresh) == nil {
+					*c, restored = fresh, true
+				}
+			}
+			log.Printf("Plik ustawień był uszkodzony (%v) – zachowany jako %s; %s", err,
+				filepath.Base(broken), map[bool]string{true: "przywrócono ostatnią dobrą kopię", false: "start z ustawieniami domyślnymi"}[restored])
 		}
 	}
 	c.path = p
@@ -220,7 +237,14 @@ func (c *Config) Save() error {
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, c.path)
+	if err := os.Rename(tmp, c.path); err != nil {
+		return err
+	}
+	// last good copy – used when config.json gets damaged
+	if os.WriteFile(tmp, b, 0o600) == nil {
+		os.Rename(tmp, c.path+".bak")
+	}
+	return nil
 }
 
 // Snapshot – kopia konfiguracji (bez blokady) do odczytu.
@@ -253,4 +277,17 @@ func (l *Limits) normalize() {
 		}
 	}
 	l.AllowCoordinator = l.Role != "agent"
+	// values from the panel or an API client may be out of range (found in the failure simulation:
+	// RAM 500 %, -5 threads were stored as they came)
+	clamp := func(v, lo, hi int) int { return maxInt(lo, minInt(hi, v)) }
+	l.MaxRAMPercent = clamp(l.MaxRAMPercent, 0, 100)
+	l.MaxThreads = clamp(l.MaxThreads, 0, 1024)
+	l.Slots = clamp(l.Slots, 0, 64)
+	l.MinBattery = clamp(l.MinBattery, 0, 100)
+	l.MaxTempC = clamp(l.MaxTempC, 0, 150)
+	switch l.Mode {
+	case "auto", "manual", "force":
+	default:
+		l.Mode = "auto"
+	}
 }

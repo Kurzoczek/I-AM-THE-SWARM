@@ -1687,15 +1687,50 @@ function updModels(){
     return `<tr><td>${esc(name)}</td><td class="small">${size?fmtB(size):"—"}</td>${cells}</tr>`; }).join("")}</table>`:`<div class="muted">Żadne urządzenie nie zgłosiło modeli. Pobierz model poniżej albo ustaw folder modeli / serwer Ollama w zakładce Urządzenia.</div>`);
   const id=$("#dlNode")&&$("#dlNode").value, r=id&&rep(id);
   if($("#dlRec")) $("#dlRec").textContent = r&&r.bench ? r.bench.recText : "Uruchom test wydajności tego urządzenia (zakładka Urządzenia), aby zobaczyć zalecany rozmiar modelu.";
-  if($("#dlList")) setHTML($("#dlList"), r&&(r.downloads||[]).length ? r.downloads.map(d=>{
+  const keepH=r?(r.dlKeepHours||0):0, keepMs=keepH<0?0:(keepH||24)*3600e3;
+  const fin=r?(r.downloads||[]).filter(d=>d.status!=="pobieranie"):[];
+  if($("#dlList")) setHTML($("#dlList"), r&&(r.downloads||[]).length ? `<div class="row" style="align-items:center;margin-top:4px">
+     <b class="small" style="flex:3">Pobrania na tym urządzeniu</b>
+     <div style="flex:0 0 auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+      <label class="small muted" style="margin:0">Gotowe chowaj po</label>
+      <select class="small" style="width:auto" onchange="dlKeepSet('${id}',+this.value)">${[[1,"1 h"],[0,"24 h"],[168,"7 dniach"],[-1,"nigdy"]].map(([v,t])=>`<option value="${v}" ${keepH===v?"selected":""}>${t}</option>`).join("")}</select>
+      ${fin.length?`<button class="b2" onclick="dlRemoveDialog('${id}','')">🧹 Wyczyść zakończone (${fin.length})</button>`:""}</div></div>`+r.downloads.map(d=>{
     const pct=d.total?Math.max(0,Math.min(100,d.done/d.total*100)):0;
     const eta=d.status==="pobieranie"&&d.speed>0&&d.total>0?` · zostało ${Math.max(0,Math.ceil((d.total-d.done)/d.speed))} s`:"";
-    return `<div class="small" style="margin:8px 0"><b>${esc(d.name)}</b> – ${esc(d.status)}
+    const left=d.status==="gotowe"&&keepMs&&d.finished?Math.max(1,Math.ceil((new Date(d.finished).getTime()+keepMs-Date.now())/3600e3)):0;
+    return `<div class="small" style="margin:8px 0"><div style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1;min-width:0"><b>${esc(d.name)}</b> – ${esc(d.status)}${left?` <span class="muted">(zniknie z listy za ${left} h)</span>`:""}</div>
+    ${d.status!=="pobieranie"?`<button class="b2" style="padding:2px 8px;flex:none" title="Usuń z listy" onclick="dlRemoveDialog('${id}','${esc(d.id)}')">✕</button>`:""}</div>
     ${d.total?`<div class="muted" style="margin-top:3px">${fmtB(d.done)} / ${fmtB(d.total)} (${pct.toFixed(0)}%)${d.speed?` · ${fmtB(d.speed)}/s${eta}`:""}</div>`:(d.done?`<div class="muted">${fmtB(d.done)} pobrano${d.speed?` · ${fmtB(d.speed)}/s`:""}</div>`:"")}
     ${d.total?`<div class="bar"><i style="width:${pct.toFixed(0)}%"></i></div>`:""}${d.error?`<span style="color:var(--warn)">${esc(d.error)}</span>`:""}
     ${d.status==="pobieranie"?`<button class="b2" onclick="api('/api/node/${id}/local/download/${d.id}/cancel',{json:{}})">Anuluj</button>`:""}</div>`;
   }).join("") : "");
 }
+
+// dlRemoveDialog – remove one finished download (did) or all finished ones (did="") from the list,
+// with or without the files.
+function dlRemoveDialog(node,did){
+  const r=rep(node); if(!r) return;
+  const list=(r.downloads||[]).filter(d=>d.status!=="pobieranie"&&(!did||d.id===did));
+  if(!list.length) return;
+  const withFile=list.filter(d=>d.status==="gotowe"), size=withFile.reduce((a,d)=>a+(d.total||d.done||0),0);
+  const what=did?`„${esc(list[0].name)}”`:`${list.length} zakończonych pobrań`;
+  modal(`<h3>Usuń z listy: ${what}</h3>
+   <p class="small muted">Urządzenie: ${esc(nodeName(node))}. Wpis znika tylko z tej listy. Usunięcie z plikami kasuje też pobrane pliki z dysku${withFile.some(d=>d.dir==="models")?" – model zniknie z roju na tym urządzeniu (jeśli rój trzyma jego kopie, może go pobrać ponownie)":""}.</p>
+   ${list.length>1?`<ul class="small" style="padding-left:18px;max-height:160px;overflow:auto">${list.map(d=>`<li>${esc(d.name)} – ${esc(d.status)}</li>`).join("")}</ul>`:""}
+   <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">
+    <button class="b" id="dlrEntry">Usuń ${did?"wpis":"wpisy"} (pliki zostają)</button>
+    ${withFile.length?`<button class="b2 danger" id="dlrFiles">Usuń ${did?"wpis i plik":"wpisy i pliki"} (${fmtB(size)})</button>`:""}
+    <button class="b2" onclick="closeModal()">Anuluj</button></div>`);
+  const go=async file=>{ closeModal(); try{
+      const res=await api(`/api/node/${node}/local/`+(did?`download/${encodeURIComponent(did)}/remove`:"downloads/clear"),{json:{file}});
+      toast(file?`Usunięto ${res.removed} wpis(y), zwolniono ${fmtB(res.freed||0)}`:`Usunięto ${res.removed} wpis(y)`);
+      if(res.errors&&res.errors.length) toast(res.errors[0]);
+      refresh();
+    }catch(e){ toast(e.message); } };
+  $("#dlrEntry").onclick=()=>go(false);
+  if($("#dlrFiles")) $("#dlrFiles").onclick=()=>go(true);
+}
+async function dlKeepSet(node,hours){ try{ await api(`/api/node/${node}/local/downloads/keep`,{json:{hours}}); toast("Zapisano"); refresh(); }catch(e){ toast(e.message); } }
 
 // ---------- Urządzenia ----------
 let DEV_OPEN = null;
@@ -1717,9 +1752,9 @@ function drawUpdates(){
    ${can("operator")&&outd.length&&!run.active?`<button class="b" onclick="updAct('all')">⬆ Aktualizuj wszystkie (${outd.length})</button>`:""}
    ${can("operator")&&run.active?`<button class="b2" onclick="updAct('stop')">Przerwij kolejkę</button>`:""}</div></div>
    <p class="small" style="margin:8px 0 0">${rel?`Najnowsze wydanie (${st.updateChannel==="stable"?"stabilne":"beta"}): <b>${esc(rel.tag)}</b> · ${fmtT(rel.published)}`:"Brak informacji o wydaniach"}${u.checked&&!u.checked.startsWith("0001")?` · sprawdzono ${fmtT(u.checked)}`:""}${u.error?` · <span style="color:var(--err)">${esc(u.error)}</span>`:""}</p>
-   ${run.active?`<p class="small">Aktualizacja po kolei do ${esc(run.tag)}: teraz <b>${esc(run.current?nodeName(run.current):"—")}</b>, w kolejce ${(run.queue||[]).length}, gotowe ${(run.done||[]).length}${(run.failed||[]).length?`, nieudane ${run.failed.length}`:""}</p>`:""}
+
    ${outd.length?`<p class="small muted">Do aktualizacji: ${outd.map(n=>esc(n.name)).join(", ")}. Urządzenia aktualizują się po kolei, koordynator na końcu – rój cały czas działa.</p>`:rel?`<p class="small muted">Wszystkie działające urządzenia mają najnowszą wersję.</p>`:""}
-   ${busy.map(n=>{const x=rep(n.id).update; return `<div class="small">${esc(n.name)}: ${({downloading:"pobieranie "+Math.round((x.progress||0)*100)+"%",draining:"kończy bieżące zadania…",installing:"instalowanie…",confirm:"⚠ czeka na potwierdzenie na urządzeniu: "+esc(x.error||""),error:"<span style=\"color:var(--err)\">błąd: "+esc(x.error||"")+"</span>"})[x.state]||esc(x.state)}</div>`}).join("")}
+   ${updProgressHTML(run,busy)}
    ${can("admin")?`<div class="row" style="margin-top:8px"><div><label>Kanał</label><select id="u_ch" onchange="updSet()"><option value="beta" ${st.updateChannel!=="stable"?"selected":""}>beta – najnowsze wersje do testów</option><option value="stable" ${st.updateChannel==="stable"?"selected":""}>stabilne – tylko zatwierdzone</option></select></div>
      <div><label>Nowa wersja</label><select id="u_auto" onchange="updSet()">${[["ask","zapytaj o instalację na każdym urządzeniu"],["notify","tylko pokaż, zainstaluję sam"],["install","instaluj automatycznie (po kolei)"]].map(([v,t])=>`<option value="${v}" ${(st.updateAuto||"ask")===v?"selected":""}>${t}</option>`).join("")}</select></div></div>
      <div class="row"><div><label>Przed instalacją</label><select id="u_rs" onchange="updSet()"><option value="drain" ${st.updateRestart!=="now"?"selected":""}>dokończ bieżące zadania (nie bierz nowych)</option><option value="now" ${st.updateRestart==="now"?"selected":""}>instaluj od razu (zadania przejmą inne urządzenia)</option></select></div>
@@ -1728,6 +1763,49 @@ function drawUpdates(){
      <div class="row" style="margin-top:6px;align-items:center"><div class="small" style="flex:3">🔓 <b>Bez pytania</b>: ${(()=>{const sl=nodes().filter(n=>(st.updateSilent||{})[n.id]); return sl.length?sl.map(n=>esc(n.name)).join(", "):"żadne urządzenie"})()} – te urządzenia koordynator aktualizuje sam, od razu po wydaniu nowej wersji (także przy „zapytaj”). Ustawisz to przy każdym urządzeniu na liście.</div>
       <div style="flex:0 0 auto;display:flex;gap:6px"><button class="b2" onclick="setSilentAll(true)">Wszystkie</button><button class="b2" onclick="setSilentAll(false)">Żadne</button></div></div>
      <p class="small muted">Aplikacja uruchamia się po aktualizacji ponownie, a załadowany model i udostępniona pamięć (rpc-server) działają dalej. Wyjątek: przy wymianie całej aplikacji na Androidzie i w Windows modele wczytują się od nowa (system wymienia pliki programu).</p>`:""}</div>`);
+}
+// ---------- update progress: the whole queue, every device, steps ----------
+const UPD_STEPS=["pobieranie","zadania","instalacja","ponowne uruchomienie"];
+// updStage – step of one device: -2 waiting in the queue, 0..3 steps above, 4 done, -1 error
+function updStage(id,run){
+  const r=rep(id), x=r&&r.update||{};
+  if((run.done||[]).includes(id)) return {i:4};
+  if((run.failed||[]).includes(id)) return {i:-1,err:x.error||"brak odpowiedzi"};
+  if(x.state==="error") return {i:-1,err:x.error||""};
+  if(x.state==="downloading") return {i:0,p:x.progress||0};
+  if(x.state==="draining") return {i:1};
+  if(x.state==="installing") return {i:2};
+  if(x.state==="confirm") return {i:2,wait:"⚠ czeka na potwierdzenie na urządzeniu"+(x.error?": "+x.error:"")};
+  if(run.current===id) return (!r||!alive(id))?{i:3}:{i:0,p:0}; // after install the device restarts and is away for a moment
+  if((run.queue||[]).includes(id)) return {i:-2};
+  return null;
+}
+// updFrac – how far a device is (0..1) for the bars
+function updFrac(st){ if(!st) return 0; if(st.i===4) return 1; if(st.i<0) return st.i===-1?1:0; return [0.05+0.45*(st.p||0),0.6,0.78,0.92][st.i]; }
+function updStepsHTML(st){
+  return `<div class="small muted" style="margin-top:2px">`+UPD_STEPS.map((t,k)=>{
+    const mark=st.i===4||k<st.i?"✓":k===st.i?"●":"○", col=k===st.i?"var(--acc2)":st.i===4||k<st.i?"var(--ok)":"var(--muted)";
+    return `<span style="color:${col}">${mark} ${t}${k===0&&st.i===0&&st.p?" "+Math.round(st.p*100)+"%":""}</span>`;
+  }).join(" → ")+`</div>`;
+}
+function updProgressHTML(run,busy){
+  const ids=[...new Set([...(run.done||[]),...(run.failed||[]),...(run.current?[run.current]:[]),...(run.queue||[]),...busy.map(n=>n.id)])];
+  if(!ids.length) return "";
+  const rows=ids.map(id=>({id,st:updStage(id,run)})).filter(x=>x.st);
+  if(!rows.length) return "";
+  let head="";
+  if(run.active||(run.done||[]).length||(run.failed||[]).length){
+    const total=ids.length, sum=rows.reduce((a,x)=>a+updFrac(x.st),0), done=(run.done||[]).length, fail=(run.failed||[]).length;
+    const pct=Math.round(100*sum/Math.max(1,total));
+    head=`<div style="margin:10px 0 6px"><div class="small"><b>Aktualizacja${run.tag?" do "+esc(run.tag):""}: ${done} z ${total} urządzeń</b>${fail?` · <span style="color:var(--err)">nieudane: ${fail}</span>`:""}${run.active&&run.current?` · teraz: ${esc(nodeName(run.current))}`:run.active?"":" · zakończona"}</div>
+      <div class="bar" style="height:10px;margin-top:4px"><i style="width:${pct}%"></i></div><div class="small muted">${pct}% · urządzenia aktualizują się po kolei, koordynator na końcu</div></div>`;
+  }
+  return head+rows.map(({id,st})=>{
+    const txt=st.i===-2?"czeka w kolejce":st.i===4?"✓ zaktualizowane":st.i===-1?`<span style="color:var(--err)">błąd: ${esc(st.err)}</span>`:st.wait?esc(st.wait):UPD_STEPS[st.i]+(st.i===0&&st.p?" "+Math.round(st.p*100)+"%":"…");
+    const w=Math.round(updFrac(st)*100);
+    return `<div style="margin:8px 0"><div class="small"><b>${esc(nodeName(id))}</b> – ${txt}</div>
+      ${st.i>=0&&st.i<4?`<div class="bar"><i style="width:${w}%"></i></div>${updStepsHTML(st)}`:""}</div>`;
+  }).join("");
 }
 // confirmation before installing: what, where and what happens to loaded models
 function updConfirm(ids,doIt){

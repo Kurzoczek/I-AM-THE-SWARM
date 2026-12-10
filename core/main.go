@@ -164,6 +164,9 @@ func (a *App) rejoinLoop() {
 	for range time.Tick(5 * time.Second) {
 		known := false
 		a.cl.View(func(s *State) { _, known = s.Nodes[a.self.ID] })
+		if a.ag.notInSwarm.Load() { // removed by the coordinator – our copy of the state is old
+			known = false
+		}
 		if known || a.cl.IsLeader() {
 			continue
 		}

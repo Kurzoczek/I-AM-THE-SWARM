@@ -1,0 +1,7 @@
+2617	Model “{0}” does not exist in the swarm (no device has it and its source is unknown)
+2618	The settings file was damaged ({0}) – kept as {1}; {2}
+2619	model “{0}” does not exist in the swarm – the auto model was used
+2620	the last good copy was restored
+2621	the engine did not return a valid answer
+2622	the engine stopped the answer halfway (connection closed without an end)
+2623	starting with default settings

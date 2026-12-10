@@ -1,0 +1,7 @@
+2617	El modelo «{0}» no existe en el enjambre (ningún dispositivo lo tiene y no se conoce su origen)
+2618	El archivo de ajustes estaba dañado ({0}); se guardó como {1}; {2}
+2619	el modelo «{0}» no existe en el enjambre: se usó el modelo auto
+2620	se restauró la última copia buena
+2621	el motor no devolvió una respuesta válida
+2622	el motor cortó la respuesta a la mitad (conexión cerrada sin final)
+2623	inicio con los ajustes predeterminados

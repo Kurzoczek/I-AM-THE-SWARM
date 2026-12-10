@@ -67,7 +67,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/node/", a.need(lvlOperator, a.handleNodeProxy))
 
 	// konta i logowanie
-	mux.HandleFunc("/api/login", a.leaderOnly(a.handleLogin))
+	mux.HandleFunc("/api/login", a.handleLoginRoute)
 	mux.HandleFunc("/api/logout", a.leaderOnly(a.handleLogout))
 	mux.HandleFunc("/api/me", a.handleMe)
 	mux.HandleFunc("/api/password", a.need(lvlViewer, a.leaderOnly(a.handlePassword)))
@@ -679,6 +679,12 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, a.ag.be.Models())
 	case sub == "download" && r.Method == "POST":
 		a.handleLocalDownload(w, r)
+	case strings.HasPrefix(sub, "download/") && strings.HasSuffix(sub, "/remove"):
+		a.handleDownloadsRemove(w, r, strings.TrimSuffix(strings.TrimPrefix(sub, "download/"), "/remove"))
+	case sub == "downloads/clear":
+		a.handleDownloadsRemove(w, r, "")
+	case sub == "downloads/keep" && r.Method == "POST":
+		a.handleDownloadsKeep(w, r)
 	case strings.HasPrefix(sub, "download/") && strings.HasSuffix(sub, "/cancel"):
 		a.ag.dl.Cancel(strings.TrimSuffix(strings.TrimPrefix(sub, "download/"), "/cancel"))
 		writeJSON(w, 200, map[string]any{"ok": true})
@@ -1322,6 +1328,18 @@ func (a *App) routeChatModel(w http.ResponseWriter, r *http.Request, body map[st
 			w.Header().Set("X-Swarm-Route", note)
 		}
 	}
+	if !a.modelKnown(model) {
+		// no device has it, none had it, it cannot be downloaded and has no fallback – waiting for
+		// "a stronger device" would only keep the caller hanging
+		if strict, _ := requestPolicy(r, body); strict {
+			httpErr(w, 404, "Model „"+model+"” nie istnieje w roju (żadne urządzenie go nie ma i nie znam jego źródła)")
+			return "", nil, false
+		}
+		w.Header().Set("X-Swarm-Route", "model „"+model+"” nie istnieje w roju – użyto modelu auto")
+		model = "auto"
+		body["model"] = model
+		raw, _ = json.Marshal(body)
+	}
 	if !hasImages(body) {
 		return model, raw, true
 	}
@@ -1519,7 +1537,11 @@ func (a *App) handleReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.cl.SubmitReport(&q)
-	writeJSON(w, 200, map[string]any{"ok": true})
+	known := true
+	a.cl.View(func(s *State) { _, known = s.Nodes[q.ID] })
+	// known=false: the device was removed from the swarm while it was running – it stops getting
+	// the swarm state, so it must be told to join again (it has the key, it is a member)
+	writeJSON(w, 200, map[string]any{"ok": true, "known": known})
 }
 
 type joinResp struct {
@@ -1646,4 +1668,44 @@ func chatMsg(content, thinking string) map[string]any {
 		m["reasoning_content"] = thinking
 	}
 	return m
+}
+
+// modelKnown – the swarm has heard of this model: a device reports it (also one that is away now),
+// it has a download source, a fallback list, or it is the emergency/cluster model. Names are
+// compared without ".gguf", case-insensitively, also without an Ollama ":tag".
+func (a *App) modelKnown(model string) bool {
+	m := strings.TrimSpace(model)
+	if m == "" || m == "auto" || m == "default" || strings.HasPrefix(m, "swarm-") {
+		return true
+	}
+	norm := func(s string) string {
+		s = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(s), ".gguf"))
+		if i := strings.LastIndex(s, ":"); i > 0 && !strings.Contains(s[i:], "/") {
+			s = s[:i]
+		}
+		return s
+	}
+	want := norm(m)
+	for _, r := range a.cl.Reports() {
+		if r == nil {
+			continue
+		}
+		for _, x := range r.Models {
+			if norm(x.Name) == want {
+				return true
+			}
+		}
+	}
+	known := false
+	a.cl.View(func(s *State) {
+		st := s.Settings
+		for name := range st.ModelSources {
+			known = known || norm(name) == want
+		}
+		for name := range st.Fallbacks {
+			known = known || norm(name) == want
+		}
+		known = known || norm(st.EmergencyModel.Name) == want || norm(st.ModelCluster.Model) == want
+	})
+	return known
 }

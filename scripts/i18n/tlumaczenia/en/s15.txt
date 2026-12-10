@@ -1,0 +1,44 @@
+2572	7 days
+2573	🧹 Clear finished ({0})
+2575	Downloads on this device
+2576	Hide finished after
+2577	(leaves the list in {0} h)
+2578	(leaves the list in
+2579	Remove from the list
+2581	{0} finished downloads
+2582	finished downloads
+2583	– the model disappears from the swarm on this device (if the swarm keeps copies of it, it may download it again)
+2584	entry and file
+2585	entries and files
+2586	Remove {0} ({1})
+2587	Device: {0}. The entry disappears only from this list. Removing with files also deletes the downloaded files from the disk{1}.
+2588	Remove {0} (files stay)
+2589	Remove from the list:
+2590	Device:
+2591	. The entry disappears only from this list. Removing with files also deletes the downloaded files from the disk
+2592	(files stay)
+2593	Removed {0} entries
+2594	restart
+2595	⚠ waiting for confirmation on the device
+2596	· finished
+2597	Update{0}: {1} of {2} devices
+2598	{0}% · devices update one by one, the coordinator last
+2599	Update
+2600	devices
+2601	% · devices update one by one, the coordinator last
+2602	waiting in the queue
+2603	✓ updated
+2604	Deleted downloaded file {0} ({1})
+2605	no such download
+2606	file “{0}” is outside the folder {1}
+2607	download {0} disappeared from the list
+2608	give the number of hours (-1 – do not remove)
+2609	entry
+2610	entries
+2611	Removed {0} entries, freed {1}
+2612	installation
+2613	never
+2614	Remove from the list: {0}
+2615	1 h
+2616	24 h
+2494	jobs

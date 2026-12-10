@@ -16,6 +16,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"encoding/json"
 	"net"
 	"net/http"
 	"regexp"
@@ -573,4 +574,53 @@ func sanitizeState(st *State, level int) {
 			st.Users = nil
 		}
 	}
+}
+
+// bufferedResponse – a response kept in memory until it may be sent.
+type bufferedResponse struct {
+	header http.Header
+	code   int
+	body   []byte
+}
+
+func (b *bufferedResponse) Header() http.Header  { return b.header }
+func (b *bufferedResponse) WriteHeader(code int) { b.code = code }
+func (b *bufferedResponse) Write(p []byte) (int, error) {
+	b.body = append(b.body, p...)
+	return len(p), nil
+}
+
+// handleLoginRoute – /api/login. Accounts live on the coordinator; when another device passes the
+// login on, the answer waits until the new session reaches this device – otherwise the panel's
+// next request here was refused with "log in" (found in the failure simulation: 7 of 10 logins).
+func (a *App) handleLoginRoute(w http.ResponseWriter, r *http.Request) {
+	if a.cl.IsLeader() {
+		a.handleLogin(w, r)
+		return
+	}
+	// the coordinator counts failed logins per real client address, not per device in between
+	if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && !keyOK(r, a.cfg.Snapshot().ClusterKey) {
+		r.Header.Set("X-Swarm-Client", h)
+		r.Header.Set("Authorization", "Bearer "+a.cfg.Snapshot().ClusterKey)
+	}
+	rec := &bufferedResponse{header: http.Header{}, code: 200}
+	a.cl.proxyToLeader(rec, r)
+	if rec.code == 200 {
+		var resp struct{ Token string }
+		if json.Unmarshal(rec.body, &resp) == nil && resp.Token != "" {
+			h := tokenHash(resp.Token)
+			for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+				seen := false
+				a.cl.View(func(s *State) { seen = s.Sessions[h] != nil })
+				if seen {
+					break
+				}
+			}
+		}
+	}
+	for k, v := range rec.header {
+		w.Header()[k] = v
+	}
+	w.WriteHeader(rec.code)
+	w.Write(rec.body)
 }

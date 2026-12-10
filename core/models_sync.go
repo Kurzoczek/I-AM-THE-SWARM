@@ -302,16 +302,25 @@ func (a *Agent) pullModel(ctx context.Context, wm wantedModel) error {
 			return err
 		}
 		for {
-			time.Sleep(3 * time.Second)
-			for _, d := range a.dl.List() {
-				if d.ID == info.ID {
-					switch d.Status {
-					case "gotowe":
-						return nil
-					case "błąd", "anulowane":
-						return fmt.Errorf("pobieranie: %s", d.Error)
-					}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(3 * time.Second):
+			}
+			// by id, not from List() – that one shows only the newest entries, and a finished entry
+			// can be removed by hand; a missing entry used to keep this loop waiting forever
+			d, ok := a.dl.Get(info.ID)
+			if !ok {
+				if fileExists(filepath.Join(cfg.Dirs.Models, name)) {
+					return nil
 				}
+				return fmt.Errorf("pobieranie %s zniknęło z listy", name)
+			}
+			switch d.Status {
+			case "gotowe":
+				return nil
+			case "błąd", "anulowane":
+				return fmt.Errorf("pobieranie: %s", d.Error)
 			}
 		}
 	}

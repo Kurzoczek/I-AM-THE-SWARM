@@ -745,6 +745,15 @@ func streamChat(ctx context.Context, baseURL, key string, body map[string]any, o
 		return "", engineError(resp.StatusCode, string(e))
 	}
 	finish := "stop"
+	finishSeen, validChunks := false, 0
+	// ended – the stream is over: an answer cut off (engine crashed, connection lost) or one with
+	// no valid data at all is an error, not a finished answer (the job is then retried and resumes)
+	ended := func() (string, error) {
+		if validChunks == 0 {
+			return finish, fmt.Errorf("silnik nie zwrócił poprawnej odpowiedzi")
+		}
+		return finish, nil
+	}
 	var firstText time.Time
 	countText := func(s string) {
 		if firstText.IsZero() {
@@ -785,9 +794,12 @@ func streamChat(ctx context.Context, baseURL, key string, body map[string]any, o
 			}
 			data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 			if data == "[DONE]" {
-				return finish, nil
+				return ended()
 			}
 			var ch chatChunk
+			if json.Unmarshal([]byte(data), &ch) == nil {
+				validChunks++
+			}
 			if json.Unmarshal([]byte(data), &ch) == nil && len(ch.Choices) > 0 {
 				if ch.Choices[0].Delta.Content != "" {
 					countText(ch.Choices[0].Delta.Content)
@@ -796,7 +808,7 @@ func streamChat(ctx context.Context, baseURL, key string, body map[string]any, o
 					onThink(ch.Choices[0].Delta.Reasoning)
 				}
 				if ch.Choices[0].FinishReason != nil && *ch.Choices[0].FinishReason != "" {
-					finish = *ch.Choices[0].FinishReason
+					finish, finishSeen = *ch.Choices[0].FinishReason, true
 				}
 			}
 			if usage != nil && json.Unmarshal([]byte(data), &ch) == nil {
@@ -812,7 +824,10 @@ func streamChat(ctx context.Context, baseURL, key string, body map[string]any, o
 			}
 		}
 		if err == io.EOF {
-			return finish, nil
+			if !finishSeen {
+				return finish, fmt.Errorf("silnik przerwał odpowiedź w połowie (połączenie zamknięte bez zakończenia)")
+			}
+			return ended()
 		}
 		if err != nil {
 			return finish, err

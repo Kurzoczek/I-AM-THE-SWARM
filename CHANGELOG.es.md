@@ -4,11 +4,22 @@
 
 Los cambios más recientes, arriba. La primera sección se añade automáticamente a la descripción de cada versión en GitHub.
 
-## 2026-12-10 – Seguridad (auditoría)
+## 2026-12-10 – Seguridad, lista de descargas, progreso de actualización, resistencia a fallos
 - **Vulnerabilidad crítica corregida:** un sitio web abierto en un navegador de un dispositivo del enjambre podía enviar órdenes al panel (CSRF) y ejecutar cualquier programa, o leer la clave del enjambre (DNS rebinding). Ahora se bloquean las solicitudes de otros sitios y los derechos de «este dispositivo» solo funcionan en 127.0.0.1/localhost.
 - Los archivos HTML/SVG abiertos en la vista previa quedan aislados: no pueden acceder al panel.
 - Cambiar los programas de las herramientas, las carpetas, las rutas del motor y el sitio web requiere el rol de administrador (un operador ya no puede ejecutar cualquier programa).
 - Cabeceras de seguridad del panel, inicio de sesión reforzado, límites de tiempo de los servidores, los archivos ocultos del sitio web ya no se sirven. Informe (en polaco): [docs/AUDYT-BEZPIECZENSTWA.md](docs/AUDYT-BEZPIECZENSTWA.md).
+- **Lista de descargas en la pestaña Modelos:** ✕ junto a cada entrada finalizada y «🧹 Limpiar finalizadas»: quitar solo la entrada o la entrada junto con el archivo descargado. Las entradas terminadas se ocultan solas (ajuste: tras 1 h, 24 h, 7 días o nunca); las fallidas se quedan hasta que las quites.
+- **Progreso de actualización de dispositivos:** barra de toda la cola, barra de cada dispositivo y pasos (descarga → tareas → instalación → reinicio).
+- **50 fallos simulados** (motor que se cae, red cortada, caída del coordinador, archivos dañados, descarga interrumpida…) – errores corregidos:
+  - una respuesta cortada por la caída del motor o sin datos válidos ya no se da por terminada: la tarea se reanuda en otro dispositivo;
+  - un modelo desconocido ya no bloquea la consulta: el enjambre usa enseguida el modelo «auto» (modo estricto: error 404);
+  - un archivo de ajustes dañado no impide el arranque: la aplicación vuelve a la última copia buena;
+  - iniciar sesión a través de un dispositivo que no es el coordinador a veces cerraba la sesión al instante; ahora la sesión funciona de inmediato y el límite de intentos cuenta la dirección real del cliente;
+  - un dispositivo quitado del enjambre mientras funcionaba vuelve solo en lugar de quedarse fuera;
+  - el mismo archivo ya no se descarga varias veces a la vez y traer un modelo ya no espera para siempre;
+  - los ajustes fuera de rango (p. ej. RAM 500 %, número de hilos negativo) se corrigen.
+- Compilado con Go 1.26 (correcciones de seguridad); **macOS 12 o posterior**.
 
 ## 2026-12-10 – Panel: ajuste de las descripciones
 - Las descripciones, distintivos y etiquetas de estado largos (p. ej. «pausa: batería…», «límites forzados · suavizado en…») pasan a la línea siguiente en lugar de salirse de la tarjeta; los botones caben en pantallas estrechas.

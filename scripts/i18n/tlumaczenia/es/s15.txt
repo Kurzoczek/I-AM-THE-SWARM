@@ -1,0 +1,44 @@
+2572	7 días
+2573	🧹 Limpiar finalizadas ({0})
+2575	Descargas en este dispositivo
+2576	Ocultar las finalizadas tras
+2577	(sale de la lista en {0} h)
+2578	(sale de la lista en
+2579	Quitar de la lista
+2581	{0} descargas finalizadas
+2582	descargas finalizadas
+2583	– el modelo desaparece del enjambre en este dispositivo (si el enjambre guarda copias, puede volver a descargarlo)
+2584	entrada y archivo
+2585	entradas y archivos
+2586	Quitar {0} ({1})
+2587	Dispositivo: {0}. La entrada solo desaparece de esta lista. Quitar con archivos también borra del disco los archivos descargados{1}.
+2588	Quitar {0} (los archivos se quedan)
+2589	Quitar de la lista:
+2590	Dispositivo:
+2591	. La entrada solo desaparece de esta lista. Quitar con archivos también borra del disco los archivos descargados
+2592	(los archivos se quedan)
+2593	Se quitaron {0} entradas
+2594	reinicio
+2595	⚠ esperando confirmación en el dispositivo
+2596	· finalizada
+2597	Actualización{0}: {1} de {2} dispositivos
+2598	{0}% · los dispositivos se actualizan uno a uno, el coordinador al final
+2599	Actualización
+2600	dispositivos
+2601	% · los dispositivos se actualizan uno a uno, el coordinador al final
+2602	esperando en la cola
+2603	✓ actualizado
+2604	Se borró el archivo descargado {0} ({1})
+2605	no existe esa descarga
+2606	el archivo «{0}» está fuera de la carpeta {1}
+2607	la descarga {0} desapareció de la lista
+2608	indica el número de horas (-1 – no quitar)
+2609	entrada
+2610	entradas
+2611	Se quitaron {0} entradas, liberados {1}
+2612	instalación
+2613	nunca
+2614	Quitar de la lista: {0}
+2615	1 h
+2616	24 h
+2494	tareas

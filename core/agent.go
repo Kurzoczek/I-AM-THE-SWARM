@@ -65,6 +65,7 @@ type Report struct {
 	Limits       Limits             `json:"limits"`
 	Dirs         Dirs               `json:"dirs"`
 	Downloads    []*DownloadInfo    `json:"downloads,omitempty"`
+	DLKeepHours  int                `json:"dlKeepHours,omitempty"` // finished downloads stay listed (0 – 24 h, -1 – until removed)
 	Suitability  float64            `json:"suitability"`
 	Caps         []string           `json:"caps"`
 	Web          WebStatus          `json:"web"`
@@ -73,14 +74,15 @@ type Report struct {
 }
 
 type Agent struct {
-	cfg  *Config
-	cl   *Cluster
-	mc   *metricsCollector
-	be   *Backend
-	dl   *Downloader
-	caps capsCache
-	web  *WebHost
-	self NodeInfo
+	notInSwarm atomic.Bool // the coordinator answered that it does not know this device (removed while running)
+	cfg        *Config
+	cl         *Cluster
+	mc         *metricsCollector
+	be         *Backend
+	dl         *Downloader
+	caps       capsCache
+	web        *WebHost
+	self       NodeInfo
 
 	draining atomic.Bool // przed aktualizacją: nie przyjmuje nowych zadań
 
@@ -390,6 +392,7 @@ func (a *Agent) buildReport() *Report {
 		}
 	}
 	r.Downloads = a.dl.List()
+	r.DLKeepHours = cfg.DownloadsKeepHours
 	var rel *Release
 	a.cl.View(func(s *State) { rel = s.channelRelease() })
 	r.Update = a.upd.status(rel)
@@ -413,7 +416,13 @@ func (a *Agent) report() {
 	if addr == "" {
 		return
 	}
-	callJSON(context.Background(), "POST", "http://"+addr+"/internal/report", a.cfg.Snapshot().ClusterKey, r, nil, 3*time.Second)
+	var resp struct {
+		Known *bool `json:"known"`
+	}
+	if callJSON(context.Background(), "POST", "http://"+addr+"/internal/report", a.cfg.Snapshot().ClusterKey, r, &resp, 3*time.Second) == nil &&
+		resp.Known != nil {
+		a.notInSwarm.Store(!*resp.Known)
+	}
 }
 
 func (a *Agent) measureRTT() {

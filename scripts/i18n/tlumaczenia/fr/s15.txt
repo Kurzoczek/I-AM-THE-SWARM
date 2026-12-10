@@ -1,0 +1,44 @@
+2572	7 jours
+2573	🧹 Effacer les terminés ({0})
+2575	Téléchargements sur cet appareil
+2576	Masquer les terminés après
+2577	(quitte la liste dans {0} h)
+2578	(quitte la liste dans
+2579	Retirer de la liste
+2581	{0} téléchargements terminés
+2582	téléchargements terminés
+2583	– le modèle disparaît de l’essaim sur cet appareil (si l’essaim en garde des copies, il peut le retélécharger)
+2584	entrée et fichier
+2585	entrées et fichiers
+2586	Retirer {0} ({1})
+2587	Appareil : {0}. L’entrée disparaît seulement de cette liste. Retirer avec les fichiers supprime aussi les fichiers téléchargés du disque{1}.
+2588	Retirer {0} (les fichiers restent)
+2589	Retirer de la liste :
+2590	Appareil :
+2591	. L’entrée disparaît seulement de cette liste. Retirer avec les fichiers supprime aussi les fichiers téléchargés du disque
+2592	(les fichiers restent)
+2593	{0} entrée(s) retirée(s)
+2594	redémarrage
+2595	⚠ attend une confirmation sur l’appareil
+2596	· terminée
+2597	Mise à jour{0} : {1} sur {2} appareils
+2598	{0} % · les appareils se mettent à jour un par un, le coordinateur en dernier
+2599	Mise à jour
+2600	appareils
+2601	% · les appareils se mettent à jour un par un, le coordinateur en dernier
+2602	en file d’attente
+2603	✓ mis à jour
+2604	Fichier téléchargé {0} supprimé ({1})
+2605	ce téléchargement n’existe pas
+2606	le fichier « {0} » est hors du dossier {1}
+2607	le téléchargement {0} a disparu de la liste
+2608	indiquez le nombre d’heures (-1 – ne pas retirer)
+2609	entrée
+2610	entrées
+2611	{0} entrée(s) retirée(s), {1} libérés
+2612	installation
+2613	jamais
+2614	Retirer de la liste : {0}
+2615	1 h
+2616	24 h
+2494	tâches

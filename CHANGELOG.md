@@ -4,11 +4,22 @@
 
 Najnowsze zmiany są na górze. Pierwsza sekcja trafia automatycznie do opisu każdego wydania na GitHubie, więc przed wypchnięciem warto ją uzupełnić (we wszystkich plikach `CHANGELOG*.md`).
 
-## 2026-12-10 – Bezpieczeństwo (audyt)
+## 2026-12-10 – Bezpieczeństwo, lista pobrań, postęp aktualizacji, odporność na awarie
 - **Naprawiona krytyczna luka:** strona internetowa otwarta w przeglądarce na urządzeniu roju mogła wysłać polecenia do panelu (CSRF) i uruchomić dowolny program albo odczytać klucz roju (DNS rebinding). Żądania z innych stron są teraz blokowane, a prawa „tego urządzenia” działają tylko pod adresem 127.0.0.1/localhost.
 - Pliki HTML/SVG otwierane w podglądzie działają w izolacji – nie mają dostępu do panelu.
 - Zmiana programów narzędzi, folderów, ścieżek silnika i strony www wymaga roli administratora (operator nie może już uruchomić dowolnego programu).
 - Nagłówki ochronne panelu, mocniejsze logowanie, limity czasu serwerów, ukryte pliki strony www niedostępne. Raport: [docs/AUDYT-BEZPIECZENSTWA.md](docs/AUDYT-BEZPIECZENSTWA.md).
+- **Lista pobrań w zakładce Modele:** ✕ przy każdym zakończonym wpisie i „🧹 Wyczyść zakończone” – do wyboru usunięcie samego wpisu albo wpisu razem z pobranym plikiem. Gotowe wpisy chowają się same (ustawienie: po 1 h, 24 h, 7 dniach albo nigdy); nieudane zostają, aż je usuniesz.
+- **Postęp aktualizacji urządzeń:** pasek całej kolejki, pasek przy każdym urządzeniu i etapy (pobieranie → zadania → instalacja → ponowne uruchomienie).
+- **50 symulowanych awarii** (padający silnik, odcięta sieć, awaria koordynatora, uszkodzone pliki, przerwane pobieranie…) – naprawione błędy:
+  - odpowiedź przerwana przez padający silnik albo bez poprawnych danych nie jest już podawana jako gotowa – zadanie wznawia się na innym urządzeniu;
+  - nieznany model nie zawiesza zapytania – rój od razu używa modelu „auto” (w trybie ścisłym: błąd 404);
+  - uszkodzony plik ustawień nie blokuje startu – aplikacja wraca do ostatniej dobrej kopii;
+  - logowanie przez urządzenie, które nie jest koordynatorem, czasem od razu wylogowywało – teraz sesja działa od razu, a limit prób liczy się dla prawdziwego adresu klienta;
+  - urządzenie usunięte z roju w trakcie pracy wraca samo zamiast tkwić poza rojem;
+  - ten sam plik nie pobiera się już kilka razy naraz, a dociąganie modelu nie czeka w nieskończoność;
+  - wartości spoza zakresu w ustawieniach (np. RAM 500 %, ujemna liczba wątków) są poprawiane.
+- Kompilacja na Go 1.26 (poprawki bezpieczeństwa); **macOS 12 lub nowszy**.
 
 ## 2026-12-10 – Panel: zawijanie opisów
 - Długie opisy, znaczki i etykiety stanu (np. „pauza: bateria…”, „wymuszone limity · złagodzone o…”) zawijają się do kolejnego wiersza zamiast wychodzić poza kartę; przyciski mieszczą się na wąskim ekranie.

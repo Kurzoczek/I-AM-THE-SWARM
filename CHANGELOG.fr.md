@@ -4,11 +4,22 @@
 
 Les modifications les plus récentes en haut. La première section est ajoutée automatiquement à la description de chaque version sur GitHub.
 
-## 2026-12-10 – Sécurité (audit)
+## 2026-12-10 – Sécurité, liste des téléchargements, progression des mises à jour, résistance aux pannes
 - **Vulnérabilité critique corrigée :** un site web ouvert dans un navigateur sur un appareil de l’essaim pouvait envoyer des commandes au panneau (CSRF) et lancer n’importe quel programme, ou lire la clé de l’essaim (DNS rebinding). Les requêtes venant d’autres sites sont désormais bloquées, et les droits « de cet appareil » ne fonctionnent qu’à l’adresse 127.0.0.1/localhost.
 - Les fichiers HTML/SVG ouverts en aperçu sont isolés : ils n’ont pas accès au panneau.
 - Modifier les programmes des outils, les dossiers, les chemins du moteur et le site web exige le rôle d’administrateur (un opérateur ne peut plus lancer n’importe quel programme).
 - En-têtes de sécurité du panneau, connexion renforcée, délais des serveurs, fichiers cachés du site web plus servis. Rapport (en polonais) : [docs/AUDYT-BEZPIECZENSTWA.md](docs/AUDYT-BEZPIECZENSTWA.md).
+- **Liste des téléchargements dans l’onglet Modèles :** ✕ à côté de chaque entrée terminée et « 🧹 Effacer les terminés » – retirer seulement l’entrée ou l’entrée avec le fichier téléchargé. Les entrées terminées se masquent d’elles-mêmes (réglage : après 1 h, 24 h, 7 jours ou jamais) ; celles en échec restent jusqu’à ce que vous les retiriez.
+- **Progression de la mise à jour des appareils :** une barre pour toute la file, une barre par appareil et les étapes (téléchargement → tâches → installation → redémarrage).
+- **50 pannes simulées** (moteur qui plante, réseau coupé, panne du coordinateur, fichiers endommagés, téléchargement interrompu…) – erreurs corrigées :
+  - une réponse coupée par un plantage du moteur ou sans données valides n’est plus présentée comme terminée – la tâche reprend sur un autre appareil ;
+  - un modèle inconnu ne bloque plus la requête – l’essaim utilise aussitôt le modèle « auto » (mode strict : erreur 404) ;
+  - un fichier de réglages endommagé n’empêche plus le démarrage – l’application revient à la dernière bonne copie ;
+  - la connexion via un appareil qui n’est pas le coordinateur déconnectait parfois aussitôt – la session fonctionne désormais tout de suite et la limite d’essais compte l’adresse réelle du client ;
+  - un appareil retiré de l’essaim en cours de fonctionnement revient de lui-même au lieu de rester à l’écart ;
+  - un même fichier n’est plus téléchargé plusieurs fois en même temps et la récupération d’un modèle n’attend plus indéfiniment ;
+  - les réglages hors limites (p. ex. RAM 500 %, nombre de threads négatif) sont corrigés.
+- Compilé avec Go 1.26 (correctifs de sécurité) ; **macOS 12 ou plus récent**.
 
 ## 2026-12-10 – Panneau : retour à la ligne des descriptions
 - Les descriptions, badges et étiquettes d’état longs (p. ex. « pause : batterie… », « limites forcées · assoupli de… ») passent à la ligne au lieu de dépasser de la carte ; les boutons tiennent sur les écrans étroits.

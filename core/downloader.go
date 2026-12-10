@@ -29,8 +29,14 @@ type DownloadInfo struct {
 	Status  string    `json:"status"` // pobieranie | gotowe | błąd | anulowane
 	Error   string    `json:"error,omitempty"`
 	Started time.Time `json:"started"`
-	cancel  chan struct{}
+	// Finished – when it ended (done, failed, cancelled); finished entries are hidden after the
+	// time set on the device (Config.DownloadsKeepHours).
+	Finished time.Time `json:"finished,omitempty"`
+	cancel   chan struct{}
 }
+
+// active – still downloading (cannot be removed from the list, only cancelled).
+func (x *DownloadInfo) active() bool { return x.Status == "pobieranie" }
 
 type Downloader struct {
 	cfg     *Config
@@ -76,8 +82,13 @@ func (d *Downloader) load() {
 	if json.Unmarshal(b, &m) != nil {
 		return
 	}
+	resuming := map[string]bool{}
 	for id, x := range m {
 		if x.Status == "pobieranie" {
+			if resuming[x.Path] { // older versions could start the same file several times
+				continue
+			}
+			resuming[x.Path] = true
 			x.cancel = make(chan struct{})
 			x.Speed = 0
 			x.Error = "wznowione po ponownym uruchomieniu"
@@ -96,6 +107,7 @@ func (d *Downloader) load() {
 func (d *Downloader) List() []*DownloadInfo {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.pruneLocked()
 	var out []*DownloadInfo
 	for _, x := range d.m {
 		c := *x
@@ -104,6 +116,67 @@ func (d *Downloader) List() []*DownloadInfo {
 	sort.Slice(out, func(a, b int) bool { return out[a].Started.After(out[b].Started) })
 	if len(out) > 10 {
 		out = out[:10]
+	}
+	return out
+}
+
+// keepFinished – how long finished downloads stay on the list (0 – until removed by hand).
+func keepFinished(c Config) time.Duration {
+	switch h := c.DownloadsKeepHours; {
+	case h < 0:
+		return 0
+	case h == 0:
+		return 24 * time.Hour
+	default:
+		return time.Duration(h) * time.Hour
+	}
+}
+
+// pruneLocked – hides completed downloads older than the set time; failed and cancelled ones
+// stay until removed (they may need attention).
+func (d *Downloader) pruneLocked() {
+	keep := keepFinished(d.cfg.Snapshot())
+	if keep <= 0 {
+		return
+	}
+	changed := false
+	for id, x := range d.m {
+		if x.Status == "gotowe" && !x.Finished.IsZero() && time.Since(x.Finished) > keep {
+			delete(d.m, id)
+			changed = true
+		}
+	}
+	if changed {
+		d.saveLocked()
+	}
+}
+
+// Get – a copy of one entry.
+func (d *Downloader) Get(id string) (DownloadInfo, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	x, ok := d.m[id]
+	if !ok {
+		return DownloadInfo{}, false
+	}
+	return *x, true
+}
+
+// Forget – removes entries from the list (files stay); ids empty – every finished entry.
+// Returns the removed entries. Active downloads are never removed (cancel them first).
+func (d *Downloader) Forget(ids ...string) []DownloadInfo {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []DownloadInfo
+	for id, x := range d.m {
+		if x.active() || (len(ids) > 0 && !containsStr(ids, id)) {
+			continue
+		}
+		out = append(out, *x)
+		delete(d.m, id)
+	}
+	if len(out) > 0 {
+		d.saveLocked()
 	}
 	return out
 }
@@ -143,9 +216,16 @@ func (d *Downloader) Start(rawURL, dir, name string) (*DownloadInfo, error) {
 		base = cfg.Dirs.Models
 	}
 	os.MkdirAll(filepath.Dir(filepath.Join(base, name)), 0o755)
+	d.mu.Lock()
+	for _, x := range d.m { // the same file is already downloading – one download, not several racing ones
+		if x.active() && x.Path == filepath.Join(base, name) {
+			c := *x
+			d.mu.Unlock()
+			return &c, nil
+		}
+	}
 	info := &DownloadInfo{ID: newID(), URL: u.String(), Name: name, Dir: dir, Path: filepath.Join(base, name),
 		Status: "pobieranie", Started: time.Now(), cancel: make(chan struct{})}
-	d.mu.Lock()
 	d.m[info.ID] = info
 	d.saveLocked()
 	d.mu.Unlock()
@@ -166,7 +246,7 @@ func (d *Downloader) run(info *DownloadInfo) {
 		err := d.once(info, part)
 		if err == nil {
 			os.Rename(part, info.Path)
-			d.set(info, func(x *DownloadInfo) { x.Status = "gotowe"; x.Speed = 0 })
+			d.set(info, func(x *DownloadInfo) { x.Status, x.Speed, x.Finished = "gotowe", 0, time.Now() })
 			if info.Dir == "models" {
 				d.be.Rescan()
 				if d.onModel != nil {
@@ -184,18 +264,18 @@ func (d *Downloader) run(info *DownloadInfo) {
 		}
 		select {
 		case <-info.cancel:
-			d.set(info, func(x *DownloadInfo) { x.Status = "anulowane" })
+			d.set(info, func(x *DownloadInfo) { x.Status, x.Finished = "anulowane", time.Now() })
 			return
 		default:
 		}
 		d.set(info, func(x *DownloadInfo) { x.Error = err.Error() })
 		if strings.Contains(err.Error(), "HTTP 4") {
-			d.set(info, func(x *DownloadInfo) { x.Status = "błąd" })
+			d.set(info, func(x *DownloadInfo) { x.Status, x.Finished = "błąd", time.Now() })
 			return
 		}
 		time.Sleep(time.Duration(minInt(30, 2+attempt*2)) * time.Second) // Wi‑Fi zerwane – wznawiamy
 	}
-	d.set(info, func(x *DownloadInfo) { x.Status = "błąd" })
+	d.set(info, func(x *DownloadInfo) { x.Status, x.Finished = "błąd", time.Now() })
 }
 
 func (d *Downloader) once(info *DownloadInfo, part string) error {

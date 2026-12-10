@@ -4,11 +4,22 @@
 
 Newest changes first. The first section goes automatically into every GitHub release description.
 
-## 2026-12-10 – Security (audit)
+## 2026-12-10 – Security, download list, update progress, failure resilience
 - **Critical vulnerability fixed:** a website opened in a browser on a swarm device could send commands to the panel (CSRF) and run any program, or read the swarm key (DNS rebinding). Requests from other sites are now blocked, and “this device” rights work only at 127.0.0.1/localhost.
 - HTML/SVG files opened in the preview are isolated – they cannot access the panel.
 - Changing tool programs, folders, engine paths and the website requires the administrator role (an operator can no longer run any program).
 - Panel security headers, stronger login, server timeouts, hidden website files no longer served. Report (Polish): [docs/AUDYT-BEZPIECZENSTWA.md](docs/AUDYT-BEZPIECZENSTWA.md).
+- **Download list in the Models tab:** ✕ next to every finished entry and “🧹 Clear finished” – remove just the entry or the entry together with the downloaded file. Finished entries hide by themselves (setting: after 1 h, 24 h, 7 days or never); failed ones stay until you remove them.
+- **Device update progress:** a bar for the whole queue, a bar for every device and the steps (download → jobs → installation → restart).
+- **50 simulated failures** (crashing engine, cut-off network, coordinator failure, damaged files, interrupted download…) – fixed errors:
+  - an answer cut off by a crashing engine or with no valid data is no longer reported as finished – the job resumes on another device;
+  - an unknown model no longer hangs the request – the swarm uses the “auto” model at once (strict mode: error 404);
+  - a damaged settings file does not block the start – the app goes back to the last good copy;
+  - logging in through a device that is not the coordinator sometimes logged out at once – now the session works immediately, and the attempt limit counts the real client address;
+  - a device removed from the swarm while running comes back by itself instead of staying outside;
+  - the same file is no longer downloaded several times at once, and pulling a model no longer waits forever;
+  - out-of-range settings (e.g. RAM 500 %, negative thread count) are corrected.
+- Built with Go 1.26 (security fixes); **macOS 12 or newer**.
 
 ## 2026-12-10 – Panel: wrapping descriptions
 - Long descriptions, badges and status labels (e.g. “paused: battery…”, “forced limits · eased by…”) wrap to the next line instead of going outside the card; buttons fit on narrow screens.

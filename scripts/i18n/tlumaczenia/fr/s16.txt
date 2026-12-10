@@ -1,0 +1,7 @@
+2617	Le modèle « {0} » n’existe pas dans l’essaim (aucun appareil ne l’a et sa source est inconnue)
+2618	Le fichier de réglages était endommagé ({0}) – conservé sous {1} ; {2}
+2619	le modèle « {0} » n’existe pas dans l’essaim – le modèle auto a été utilisé
+2620	la dernière bonne copie a été restaurée
+2621	le moteur n’a pas renvoyé de réponse valide
+2622	le moteur a interrompu la réponse en cours (connexion fermée sans fin)
+2623	démarrage avec les réglages par défaut
