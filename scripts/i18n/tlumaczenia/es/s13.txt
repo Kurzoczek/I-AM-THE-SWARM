@@ -1,0 +1,3 @@
+2558	⚠ límites forzados
+2559	suavizado en 1 paso tras el cierre forzado de un proceso
+2560	suavizado en {0} pasos tras el cierre forzado de un proceso

@@ -2556,5 +2556,9 @@
 "silnik nie przyjął przyspieszeń – uruchamiam model jeszcze raz bez części z nich",
 "tokenizer.ggml.model",
 "{0}: llama-server nie uruchomił się z przyspieszeniami (poziom {1}) – ponawiam z mniejszą liczbą: {2}",
-"{0}: model pomocniczy (dekodowanie spekulatywne): {1}"
+"{0}: model pomocniczy (dekodowanie spekulatywne): {1}",
+"⚠ wymuszone limity",
+"złagodzone o 1 krok po siłowym zamknięciu procesu",
+"złagodzone o {0} kroków po siłowym zamknięciu procesu",
+"kroków po siłowym zamknięciu procesu"
 ]

@@ -521,7 +521,7 @@ function nodeCard(n,shares){
   if(r && r.reason && r.accepting) badges.push(`<span class="badge warn">${esc(r.reason)}</span>`);
   if(r && r.rpc) badges.push(`<span class="badge">użycza RAM</span>`);
   if(r && r.limits && r.limits.mode==="manual") badges.push(`<span class="badge">tryb ręczny</span>`);
-  if(r && r.limits && r.limits.mode==="force") badges.push(`<span class="badge warn" title="${esc(FORCE_WARN)}">⚠ wymuszone limity${r.forceStep?` · złagodzone o ${r.forceStep} ${r.forceStep===1?"krok":"kroki"} po siłowym zamknięciu procesu`:""}</span>`);
+  if(r && r.limits && r.limits.mode==="force") badges.push(`<span class="badge warn" title="${esc(FORCE_WARN)}"><span>⚠ wymuszone limity</span>${r.forceStep?` · <span>${forceStepText(r.forceStep)}</span>`:""}</span>`);
   const running = jobs().filter(j=>j.status==="running"&&j.node===n.id);
   if(running.length) badges.push(`<span class="badge" style="border-color:var(--acc)">⚙ ${running.length} zad.</span>`);
   const used = m.ramTotal ? (m.ramTotal-m.ramAvail) : 0, pct = m.ramTotal? used/m.ramTotal*100 : 0;
@@ -1247,6 +1247,13 @@ function speedText(sp,bare){
   let t=`${sp.estimated?"~":""}${sp.tokS.toFixed(1)} tok/s`;
   if(sp.draft>0) t+=` · model pomocniczy trafia w ${Math.round(100*(sp.accepted||0)/sp.draft)}%`;
   return bare?t:" · "+t;
+}
+// forceStepText – "Force" mode eased after the system killed a process (each form is its own
+// sentence, so every language gets the right plural).
+function forceStepText(n){
+  if(n===1) return "złagodzone o 1 krok po siłowym zamknięciu procesu";
+  if(n>=2&&n<=4) return `złagodzone o ${n} kroki po siłowym zamknięciu procesu`;
+  return `złagodzone o ${n} kroków po siłowym zamknięciu procesu`;
 }
 function jobDetails(id){
   const j=S.state.jobs[id]; if(!j) return;
@@ -2276,7 +2283,7 @@ function modeBoxHTML(){
    <div class="banner warn small" style="margin:6px 0"><div class="dot"></div><div>${esc(FORCE_WARN)}</div></div>
    <table><tr><th>Urządzenie</th><th>Tryb</th><th>Wątki / RAM dla roju</th></tr>
    ${ns.map(n=>{ const r=rep(n.id), L=r&&r.limits||{}; if(MODE_PENDING[n.id]===L.mode) delete MODE_PENDING[n.id]; const cur=MODE_PENDING[n.id]||L.mode||"auto"; return `<tr><td><b>${esc(n.name)}</b>${alive(n.id)?"":" <span class=\"muted small\">(rozłączone)</span>"}</td>
-     <td>${alive(n.id)&&can("operator")?btns(n.id,cur):esc((MODES.find(x=>x[0]===cur)||MODES[0])[1])}${r&&r.forceStep?`<div class="small" style="color:var(--warn)">złagodzone o ${r.forceStep} kroki po siłowym zamknięciu procesu</div>`:""}</td>
+     <td>${alive(n.id)&&can("operator")?btns(n.id,cur):esc((MODES.find(x=>x[0]===cur)||MODES[0])[1])}${r&&r.forceStep?`<div class="small" style="color:var(--warn)">${forceStepText(r.forceStep)}</div>`:""}</td>
      <td class="small">${r?`${r.threads} wątków · ${fmtB(r.ramBudget)}<br><span class="muted">ustawiono: ${L.maxThreads||"auto"} wątków · ${L.maxRamPercent||"?"}% RAM – zmienisz w ustawieniach urządzenia (Urządzenia → ⚙)</span>`:"—"}</td></tr>`; }).join("")}
    ${can("operator")?`<tr><td><b>Wszystkie urządzenia</b></td><td>${btns(null,"")}</td><td></td></tr>`:""}</table>`;
 }

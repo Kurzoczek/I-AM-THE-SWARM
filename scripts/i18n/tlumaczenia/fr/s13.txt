@@ -1,0 +1,3 @@
+2558	⚠ limites forcées
+2559	assoupli d’une étape après l’arrêt forcé d’un processus
+2560	assoupli de {0} étapes après l’arrêt forcé d’un processus
