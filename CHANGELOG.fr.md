@@ -4,6 +4,10 @@
 
 Les modifications les plus récentes en haut. La première section est ajoutée automatiquement à la description de chaque version sur GitHub.
 
+## 2026-12-10 – Panneau : retour à la ligne des descriptions
+- Les descriptions, badges et étiquettes d’état longs (p. ex. « pause : batterie… », « limites forcées · assoupli de… ») passent à la ligne au lieu de dépasser de la carte ; les boutons tiennent sur les écrans étroits.
+- Le badge « ⚠ limites forcées » et la note sur l’assouplissement sont traduits dans toutes les langues du panneau, avec le bon pluriel pour le nombre d’étapes.
+
 ## 2026-12-10 – Réponses plus rapides
 - **Compteur tok/s** : chaque réponse et les détails de la tâche indiquent combien de tokens par seconde le modèle a générés (et à quelle vitesse il a lu la requête).
 - **Mémoire de contexte en 8 bits** (KV cache q8_0 avec flash attention) : moitié moins de RAM par conversation, longues conversations plus rapides et plus de contexte dans la même mémoire. Au choix dans les réglages de l’appareil : 8 bits (par défaut), 16 ou 4 bits.

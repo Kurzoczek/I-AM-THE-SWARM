@@ -4,6 +4,10 @@
 
 Newest changes first. The first section goes automatically into every GitHub release description.
 
+## 2026-12-10 – Panel: wrapping descriptions
+- Long descriptions, badges and status labels (e.g. “paused: battery…”, “forced limits · eased by…”) wrap to the next line instead of going outside the card; buttons fit on narrow screens.
+- The “⚠ forced limits” badge and the note about easing are translated into all panel languages, with correct plural forms for the number of steps.
+
 ## 2026-12-10 – Faster answers
 - **tok/s meter**: every answer and the job details show how many tokens per second the model generated (and how fast it read the prompt).
 - **8-bit context memory** (q8_0 KV cache with flash attention): half the RAM per conversation, faster long conversations and a bigger context in the same memory. Selectable in the device settings: 8 bits (default), 16 or 4 bits.

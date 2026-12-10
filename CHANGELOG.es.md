@@ -4,6 +4,10 @@
 
 Los cambios más recientes, arriba. La primera sección se añade automáticamente a la descripción de cada versión en GitHub.
 
+## 2026-12-10 – Panel: ajuste de las descripciones
+- Las descripciones, distintivos y etiquetas de estado largos (p. ej. «pausa: batería…», «límites forzados · suavizado en…») pasan a la línea siguiente en lugar de salirse de la tarjeta; los botones caben en pantallas estrechas.
+- El distintivo «⚠ límites forzados» y la nota sobre la suavización están traducidos a todos los idiomas del panel, con el plural correcto para el número de pasos.
+
 ## 2026-12-10 – Respuestas más rápidas
 - **Contador tok/s**: cada respuesta y los detalles de la tarea muestran cuántos tokens por segundo generó el modelo (y lo rápido que leyó la consulta).
 - **Memoria de contexto de 8 bits** (KV cache q8_0 con flash attention): la mitad de RAM por conversación, conversaciones largas más rápidas y más contexto en la misma memoria. Se elige en los ajustes del dispositivo: 8 bits (por defecto), 16 o 4 bits.

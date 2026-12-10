@@ -4,6 +4,10 @@
 
 Najnowsze zmiany są na górze. Pierwsza sekcja trafia automatycznie do opisu każdego wydania na GitHubie, więc przed wypchnięciem warto ją uzupełnić (we wszystkich plikach `CHANGELOG*.md`).
 
+## 2026-12-10 – Panel: zawijanie opisów
+- Długie opisy, znaczki i etykiety stanu (np. „pauza: bateria…”, „wymuszone limity · złagodzone o…”) zawijają się do kolejnego wiersza zamiast wychodzić poza kartę; przyciski mieszczą się na wąskim ekranie.
+- Znaczek „⚠ wymuszone limity” i dopisek o złagodzeniu są przetłumaczone na wszystkie języki panelu, z poprawną odmianą liczby kroków.
+
 ## 2026-12-10 – Szybsze generowanie odpowiedzi
 - **Licznik tok/s**: pod każdą odpowiedzią i w szczegółach zadania widać, ile tokenów na sekundę wygenerował model (i jak szybko przeczytał pytanie).
 - **Pamięć kontekstu w 8 bitach** (KV cache q8_0 z flash attention): o połowę mniej RAM na rozmowę, szybsze długie rozmowy i większy kontekst w tej samej pamięci. Do wyboru w ustawieniach urządzenia: 8 bitów (domyślnie), 16 albo 4 bity.
