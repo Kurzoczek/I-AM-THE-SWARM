@@ -278,6 +278,14 @@ func (a *App) stepUpdateRun() {
 					msg = r.Update.Error
 				}
 				st.addEvent("error", "Aktualizacja "+st.nodeName(cur)+" nieudana: "+msg)
+				// kanarek: nie rozsyłaj tej samej wersji na resztę roju po niepowodzeniu –
+				// jeden zły build nie powinien położyć wszystkich. Resztę pomijamy, użytkownik
+				// sprawdza i w razie czego uruchamia „Aktualizuj wszystkie” jeszcze raz.
+				if skipped := len(st.UpdateRun.Queue); skipped > 0 {
+					st.addEvent("warn", fmt.Sprintf("Aktualizacja wstrzymana po niepowodzeniu – pominięto %d pozostałych urządzeń. Sprawdź, zanim wznowisz.", skipped))
+					st.UpdateRun.Queue = nil
+				}
+				st.UpdateRun.Active = false
 			}
 			st.UpdateRun.Current = ""
 		})
@@ -622,6 +630,11 @@ func (u *updater) install(a *App) {
 		fail(err)
 		return
 	}
+	if err := a.verifyReleaseSignature(rel, asset, dst); err != nil { // autentyczność (gdy włączone podpisywanie)
+		os.Remove(dst)
+		fail(err)
+		return
+	}
 	if drain {
 		u.set(func(s *UpdateStatus) { s.State = "draining" })
 		a.drainForUpdate(drainMin, nil)
@@ -641,6 +654,7 @@ func (u *updater) install(a *App) {
 		exe, err := os.Executable()
 		if err == nil {
 			exe, _ = filepath.EvalSymlinks(exe)
+			markUpdatePending(a.dataDir, exe, rel.Tag) // kopia .prev + znacznik do ewentualnego rollbacku
 			os.Chmod(dst, 0o755)
 			if err = os.Rename(dst, exe); err != nil {
 				err = copyFile(dst, exe+".new")
@@ -979,4 +993,85 @@ func (a *App) watchInstallResult() {
 		}
 		time.Sleep(5 * time.Second)
 	}
+}
+
+// ---------- powrót do poprzedniej wersji (rollback) po nieudanej samo-aktualizacji ----------
+//
+// Dotyczy tylko wymiany samego pliku wykonywalnego (Windows/Android mają własny instalator, .deb –
+// usługę systemową). Przed podmianą zapisujemy poprzedni plik jako "<exe>.prev" i znacznik
+// "update-pending". Jeśli nowa wersja wpada w pętlę restartów (nie wstała zdrowo 3 razy z rzędu),
+// przywracamy poprzedni plik. Działa tam, gdzie usługa/opakowanie restartuje proces po wyjściu
+// (kod exitRestart); gdzie nie restartuje, znacznik i .prev są nieszkodliwe i znikają przy
+// następnym zdrowym starcie.
+
+type updatePending struct {
+	Prev     string `json:"prev"`
+	Tag      string `json:"tag"`
+	Attempts int    `json:"attempts"`
+}
+
+func updatePendingPath(dataDir string) string { return filepath.Join(dataDir, "update-pending.json") }
+
+// markUpdatePending – zapisuje kopię poprzedniej wersji i znacznik (przed podmianą pliku).
+func markUpdatePending(dataDir, exe, tag string) {
+	prev := exe + ".prev"
+	if err := copyFile(exe, prev); err != nil {
+		logf("Rollback: nie udało się zapisać kopii poprzedniej wersji: %v", err)
+		return
+	}
+	os.Chmod(prev, 0o755)
+	b, _ := json.Marshal(updatePending{Prev: prev, Tag: tag})
+	os.WriteFile(updatePendingPath(dataDir), b, 0o644)
+}
+
+// rollbackIfCrashLooping – wołane na starcie, zanim aplikacja zacznie działać. Zwiększa licznik
+// prób; po trzeciej nieudanej przywraca poprzedni plik i wychodzi z kodem restartu.
+func rollbackIfCrashLooping(dataDir string) {
+	p := updatePendingPath(dataDir)
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return
+	}
+	var up updatePending
+	if json.Unmarshal(b, &up) != nil || up.Prev == "" {
+		os.Remove(p)
+		return
+	}
+	up.Attempts++
+	if up.Attempts >= 3 {
+		exe, _ := os.Executable()
+		exe, _ = filepath.EvalSymlinks(exe)
+		if _, e := os.Stat(up.Prev); e == nil && exe != "" {
+			if err := os.Rename(up.Prev, exe); err != nil {
+				_ = copyFile(up.Prev, exe)
+				os.Remove(up.Prev)
+			}
+			os.Chmod(exe, 0o755)
+			os.Remove(p)
+			logf("Aktualizacja %s nie wstała (3 próby) – przywrócono poprzednią wersję i restart", up.Tag)
+			markCleanExit()
+			os.Exit(exitRestart)
+		}
+		os.Remove(p) // brak kopii – nie zapętlaj
+		return
+	}
+	nb, _ := json.Marshal(up)
+	os.WriteFile(p, nb, 0o644)
+}
+
+// confirmUpdateHealthy – po tym czasie zdrowego działania uznajemy nową wersję za dobrą: kasujemy
+// znacznik i kopię poprzedniej wersji.
+func confirmUpdateHealthy(dataDir string) {
+	p := updatePendingPath(dataDir)
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return
+	}
+	time.Sleep(90 * time.Second)
+	var up updatePending
+	if json.Unmarshal(b, &up) == nil && up.Prev != "" {
+		os.Remove(up.Prev)
+	}
+	os.Remove(p)
+	logf("Nowa wersja działa stabilnie – potwierdzono aktualizację")
 }

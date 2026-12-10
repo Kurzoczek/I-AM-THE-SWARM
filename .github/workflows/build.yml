@@ -358,6 +358,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           TAG: ${{ steps.ver.outputs.tag }}
+          SWARM_SIGN_KEY: ${{ secrets.SWARM_SIGN_KEY }}
           NAME: ${{ steps.ver.outputs.name }}
           PRE: ${{ steps.ver.outputs.pre }}
         run: |
@@ -406,6 +407,16 @@ jobs:
           shopt -s nullglob
           FILES=(art/*.apk art/*-setup.exe art/*.zip art/*.deb art/*.rpm art/*.tar.gz art/swarm-*)
           [ ${#FILES[@]} -gt 0 ] || { echo "Brak plików do wydania"; exit 1; }
+          # Podpisanie plików wydania (gdy ustawiono sekret SWARM_SIGN_KEY): każdy plik dostaje
+          # „<plik>.sig”, a urządzenia z wbudowanym kluczem publicznym instalują tylko podpisane.
+          if [ -n "$SWARM_SIGN_KEY" ] && [ -x art/swarm-linux-amd64 ]; then
+            for f in "${FILES[@]}"; do
+              art/swarm-linux-amd64 -sign "$f" > "$f.sig" && echo "podpisano $(basename "$f")"
+            done
+            FILES+=(art/*.sig)
+          else
+            echo "::notice::SWARM_SIGN_KEY nie ustawiony – wydanie bez podpisów (działa, ale bez weryfikacji autentyczności)"
+          fi
           if DRAFT=$(gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name==\"$TAG\") | .draft" 2>/dev/null) && [ -n "$DRAFT" ]; then
             [ "$DRAFT" = "true" ] || { echo "Wydanie $TAG jest już opublikowane – pomijam"; exit 0; }
             gh release upload "$TAG" "${FILES[@]}" --repo "$REPO" --clobber

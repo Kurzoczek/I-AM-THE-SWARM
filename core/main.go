@@ -26,7 +26,17 @@ func main() {
 	wakeTimeout := flag.Duration("wake-timeout", 9*time.Minute, "jak długo czekać na zgodę w trybie -wake")
 	sysUpdate := flag.Bool("system-update", false, "Linux (root): zainstaluj paczkę .deb wydania wskazanego w /var/lib/iamtheswarm/update-request")
 	autostart := flag.Bool("autostart", false, "uruchomienie automatyczne (system, logowanie, Wi‑Fi) – w trybie „zapytaj” czeka na zgodę")
+	genkey := flag.Bool("genkey", false, "wygeneruj parę kluczy do podpisywania aktualizacji i zakończ")
+	signFile := flag.String("sign", "", "podpisz plik kluczem z SWARM_SIGN_KEY (wypisz podpis base64) i zakończ")
 	flag.Parse()
+	if *genkey {
+		genKeyAndPrint()
+		return
+	}
+	if *signFile != "" {
+		signFileAndPrint(*signFile)
+		return
+	}
 	if *showVer {
 		fmt.Println("I am THE SWARM", appVersion, appBuild)
 		return
@@ -51,6 +61,7 @@ func main() {
 	if logLang == "" {
 		logLang = systemLang()
 	}
+	rollbackIfCrashLooping(*dataDir) // przywróć poprzednią wersję, jeśli nowa wpadła w pętlę restartów
 	loadForce(*dataDir)
 	forceMode = func() (bool, string) { L := cfg.Snapshot().Limits; return L.Mode == "force", forceSig(L) }
 	killedBefore := !*wake && startAliveMark(*dataDir)
@@ -99,6 +110,7 @@ func main() {
 	go app.watchBinary()
 	go app.desktopUpdateAsk()
 	go app.watchInstallResult()
+	go confirmUpdateHealthy(*dataDir) // po 90 s zdrowego działania skasuj kopię poprzedniej wersji
 
 	app.applySecurity()
 	go app.securityLoop()
