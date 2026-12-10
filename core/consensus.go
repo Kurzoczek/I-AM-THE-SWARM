@@ -93,10 +93,14 @@ func newCluster(cfg *Config, dataDir string, self NodeInfo) *Cluster {
 	}
 	c.lastLeaderContact = time.Now()
 	if b, err := os.ReadFile(filepath.Join(dataDir, "state.json")); err == nil {
-		var s State
-		if json.Unmarshal(b, &s) == nil {
-			s.fix()
-			c.st = &s
+		if dec, derr := decryptState(b, cfg.Snapshot().ClusterKey); derr == nil {
+			var s State
+			if json.Unmarshal(dec, &s) == nil {
+				s.fix()
+				c.st = &s
+			}
+		} else {
+			logf("Nie odczytano stanu z dysku (%v) – startuję pusto i synchronizuję z rojem", derr)
 		}
 	}
 	if b, err := os.ReadFile(filepath.Join(dataDir, "meta.json")); err == nil {
@@ -128,6 +132,12 @@ func (c *Cluster) saverLoop() {
 		b, _ := json.Marshal(c.st)
 		c.dirty = false
 		c.mu.Unlock()
+		if enc, err := encryptState(b, c.cfg.Snapshot().ClusterKey); err == nil {
+			b = enc
+		} else {
+			logf("Szyfrowanie stanu nie powiodło się (%v) – zapis pominięty", err)
+			continue
+		}
 		p := filepath.Join(c.dataDir, "state.json")
 		os.WriteFile(p+".tmp", b, 0o600)
 		os.Rename(p+".tmp", p)
