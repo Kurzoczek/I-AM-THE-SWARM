@@ -1,14 +1,18 @@
 package main
 
-// Per-user action signing (non-repudiation). Every state-changing action a user takes can be signed
-// in their browser with a private key that NEVER leaves the device (WebCrypto ECDSA P-256, marked
-// non-extractable, kept in IndexedDB). The server stores only the matching PUBLIC key per enrolled
-// device and verifies the signature before trusting the action — so an action provably came from that
-// user on that device, and neither the server nor anyone with the cluster key can forge it.
+// Per-user action signing with EPHEMERAL, session-bound keys (non-repudiation without keys at rest).
+// On each panel load the browser generates an ECDSA P-256 keypair in RAM (WebCrypto, non-extractable,
+// never stored) and binds its PUBLIC half to the current session. Every state-changing action is then
+// signed by that private key, which lives only in the tab's memory and dies when the tab/app closes.
+// The server stores only the public key, on the Session — so:
+//   - the private key is never at rest and never leaves the browser (can't be forged by the server or
+//     a cluster-key holder);
+//   - key lifecycle == session lifecycle: logout or expiry drops it automatically (pruneSessions),
+//     so a lost device needs no manual key revocation;
+//   - public keys ride in replicated state, so any node that becomes coordinator can already verify.
 //
-// Stage 1 (this file): data model, enrollment, verification helper, canonical message. Verification is
-// wired in AUDIT mode first (log valid/invalid/absent, do not reject) so enrolment can roll out before
-// enforcement. The private key is client-side only; the server is given public keys and signatures.
+// Stage 1 (this file): model, bind endpoint, verification helper, canonical message. Verification is
+// wired in AUDIT mode first (callers log, do not reject) so the client can roll out before enforcement.
 
 import (
 	"crypto/ecdsa"
@@ -17,22 +21,12 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"math/big"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 )
-
-// SignKey – one enrolled device key for a user (public half only; private stays in that browser).
-type SignKey struct {
-	ID       string    `json:"id"`
-	Pub      string    `json:"pub"` // base64 SPKI DER of an ECDSA P-256 public key
-	Label    string    `json:"label"`
-	Added    time.Time `json:"added"`
-	LastUsed time.Time `json:"lastUsed,omitempty"`
-}
 
 const sigMaxSkew = 5 * time.Minute // reject signatures whose timestamp is too far off (replay window)
 
@@ -84,22 +78,21 @@ func verifyActionSig(pub *ecdsa.PublicKey, msg, sigRaw []byte) error {
 // actionSigResult – outcome of checking the signature headers on a request.
 type actionSigResult struct {
 	Present bool   // the client sent signature headers
-	Valid   bool   // the signature verified against an enrolled key
-	KeyID   string // which enrolled key verified (or was claimed)
+	Valid   bool   // the signature verified against the session's bound key
+	User    string // whose session signed (when present)
 	Reason  string // why it failed, when it did
 }
 
-// checkActionSig – read X-Swarm-Sig* headers and verify against the user's enrolled keys. Does not
-// reject; callers decide (audit vs enforce). Body has already been buffered by the caller.
-func (a *App) checkActionSig(r *http.Request, user string, body []byte) actionSigResult {
+// checkActionSig – verify the X-Swarm-Sig* headers against the PUBLIC key bound to the caller's
+// session. Does not reject; callers decide (audit vs enforce). Body is buffered by the caller.
+func (a *App) checkActionSig(r *http.Request, body []byte) actionSigResult {
 	sigB64 := r.Header.Get("X-Swarm-Sig")
-	keyID := r.Header.Get("X-Swarm-Sig-Key")
-	ts := r.Header.Get("X-Swarm-Ts")
-	nonce := r.Header.Get("X-Swarm-Nonce")
 	if sigB64 == "" {
 		return actionSigResult{Present: false}
 	}
-	res := actionSigResult{Present: true, KeyID: keyID}
+	ts := r.Header.Get("X-Swarm-Ts")
+	nonce := r.Header.Get("X-Swarm-Nonce")
+	res := actionSigResult{Present: true}
 	sec, err := strconv.ParseInt(ts, 10, 64)
 	if err != nil {
 		res.Reason = "zły znacznik czasu"
@@ -116,16 +109,12 @@ func (a *App) checkActionSig(r *http.Request, user string, body []byte) actionSi
 	}
 	var pubB64 string
 	a.cl.View(func(s *State) {
-		if u := s.Users[userKey(user)]; u != nil {
-			for _, k := range u.SignKeys {
-				if k.ID == keyID {
-					pubB64 = k.Pub
-				}
-			}
+		if ses := s.Sessions[tokenHash(keyFromRequest(r))]; ses != nil {
+			pubB64, res.User = ses.SignPub, ses.User
 		}
 	})
 	if pubB64 == "" {
-		res.Reason = "nieznany klucz podpisu dla tego konta"
+		res.Reason = "sesja nie ma zarejestrowanego klucza podpisu"
 		return res
 	}
 	pub, err := parsePubP256(pubB64)
@@ -133,8 +122,7 @@ func (a *App) checkActionSig(r *http.Request, user string, body []byte) actionSi
 		res.Reason = "zapisany klucz publiczny jest wadliwy"
 		return res
 	}
-	msg := canonicalAction(r.Method, r.URL.Path, body, ts, nonce)
-	if err := verifyActionSig(pub, msg, sig); err != nil {
+	if err := verifyActionSig(pub, canonicalAction(r.Method, r.URL.Path, body, ts, nonce), sig); err != nil {
 		res.Reason = err.Error()
 		return res
 	}
@@ -142,21 +130,19 @@ func (a *App) checkActionSig(r *http.Request, user string, body []byte) actionSi
 	return res
 }
 
-// handleMySignKey – a logged-in user enrols a device public key, lists their keys, or revokes one.
-//   POST   /api/me/signkey        {pub, label}  -> {id}
-//   GET    /api/me/signkey                        -> [{id,label,added,lastUsed}]
-//   DELETE /api/me/signkey/<id>
+// handleMySignKey – bind an ephemeral action-signing public key to the caller's current session.
+//   POST /api/me/signkey  {pub}   -> {ok:true}   (re-binds on every page load)
+//   GET  /api/me/signkey          -> {bound:bool}
 func (a *App) handleMySignKey(w http.ResponseWriter, r *http.Request) {
 	id := a.identity(r)
 	if id.Level == lvlNone || id.Via != "session" {
 		httpErr(w, 401, "Podpis działań dotyczy kont użytkowników – zaloguj się")
 		return
 	}
-	rest := strings.TrimPrefix(r.URL.Path, "/api/me/signkey")
-	rest = strings.Trim(rest, "/")
-	switch {
-	case r.Method == "POST" && rest == "":
-		var q struct{ Pub, Label string }
+	tok := keyFromRequest(r)
+	switch r.Method {
+	case "POST":
+		var q struct{ Pub string }
 		if err := readJSON(r, &q); err != nil {
 			httpErr(w, 400, err.Error())
 			return
@@ -165,57 +151,25 @@ func (a *App) handleMySignKey(w http.ResponseWriter, r *http.Request) {
 			httpErr(w, 400, "Oczekiwano klucza publicznego ECDSA P-256 (SPKI, base64)")
 			return
 		}
-		k := SignKey{ID: newID(), Pub: strings.TrimSpace(q.Pub), Label: strings.TrimSpace(q.Label), Added: time.Now()}
-		if k.Label == "" {
-			k.Label = "urządzenie"
-		}
 		_, err := a.cl.Apply(func(st *State) {
-			u := st.Users[userKey(id.Name)]
-			if u == nil {
-				return
+			if ses := st.Sessions[tokenHash(tok)]; ses != nil {
+				ses.SignPub = strings.TrimSpace(q.Pub)
 			}
-			if len(u.SignKeys) >= 20 { // keep the set bounded
-				u.SignKeys = u.SignKeys[len(u.SignKeys)-19:]
-			}
-			u.SignKeys = append(u.SignKeys, k)
-			st.addEvent("info", fmt.Sprintf("Zarejestrowano klucz podpisu działań „%s” – %s", k.Label, id.Name))
-		})
-		if err != nil {
-			httpErr(w, 503, err.Error())
-			return
-		}
-		writeJSON(w, 200, map[string]any{"id": k.ID})
-	case r.Method == "GET" && rest == "":
-		var out []map[string]any
-		a.cl.View(func(s *State) {
-			if u := s.Users[userKey(id.Name)]; u != nil {
-				for _, k := range u.SignKeys {
-					out = append(out, map[string]any{"id": k.ID, "label": k.Label, "added": k.Added, "lastUsed": k.LastUsed})
-				}
-			}
-		})
-		writeJSON(w, 200, map[string]any{"keys": out})
-	case r.Method == "DELETE" && rest != "":
-		_, err := a.cl.Apply(func(st *State) {
-			u := st.Users[userKey(id.Name)]
-			if u == nil {
-				return
-			}
-			keep := u.SignKeys[:0]
-			for _, k := range u.SignKeys {
-				if k.ID != rest {
-					keep = append(keep, k)
-				}
-			}
-			u.SignKeys = keep
-			st.addEvent("info", "Usunięto klucz podpisu działań – "+id.Name)
 		})
 		if err != nil {
 			httpErr(w, 503, err.Error())
 			return
 		}
 		writeJSON(w, 200, map[string]any{"ok": true})
+	case "GET":
+		bound := false
+		a.cl.View(func(s *State) {
+			if ses := s.Sessions[tokenHash(tok)]; ses != nil {
+				bound = ses.SignPub != ""
+			}
+		})
+		writeJSON(w, 200, map[string]any{"bound": bound})
 	default:
-		httpErr(w, 405, "POST, GET, DELETE")
+		httpErr(w, 405, "POST, GET")
 	}
 }

@@ -44,7 +44,6 @@ type User struct {
 	Disabled  bool      `json:"disabled,omitempty"`
 	Created   time.Time `json:"created"`
 	LastLogin time.Time `json:"lastLogin,omitempty"`
-	SignKeys  []SignKey `json:"signKeys,omitempty"` // per-device public keys for action signing (private stays client-side)
 }
 
 type Session struct {
@@ -53,6 +52,7 @@ type Session struct {
 	Expires time.Time `json:"expires"`
 	Agent   string    `json:"agent,omitempty"`
 	IP      string    `json:"ip,omitempty"`
+	SignPub string    `json:"signPub,omitempty"` // ephemeral action-signing public key (ECDSA P-256 SPKI b64); private stays in the browser's RAM, dies with the session
 }
 
 // ---------- hasła: PBKDF2-HMAC-SHA256 ----------
