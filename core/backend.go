@@ -6,6 +6,7 @@ package main
 //  - rpc-server udostępniający RAM innym urządzeniom (dzielenie dużych modeli).
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -721,6 +722,9 @@ func roundTo(v float64, digits int) float64 {
 	return math.Round(v*p) / p
 }
 
+// maxStreamLine – the longest single line accepted from an engine's event stream.
+const maxStreamLine = 16 << 20
+
 // streamChat – wysyła zapytanie do silnika i przekazuje kolejne fragmenty tekstu.
 // onThink dostaje „myślenie” modelu (reasoning_content z llama-server) – może być nil.
 func streamChat(ctx context.Context, baseURL, key string, body map[string]any, onText, onThink func(string), usage *chatUsage) (string, error) {
@@ -766,8 +770,11 @@ func streamChat(ctx context.Context, baseURL, key string, body map[string]any, o
 	for {
 		n, err := resp.Body.Read(rd)
 		buf = append(buf, rd[:n]...)
+		if len(buf) > maxStreamLine { // a broken or hostile server sending one endless line
+			return finish, fmt.Errorf("silnik przysłał zbyt długi wiersz odpowiedzi (ponad %d MB)", maxStreamLine>>20)
+		}
 		for {
-			i := strings.Index(string(buf), "\n")
+			i := bytes.IndexByte(buf, '\n')
 			if i < 0 {
 				break
 			}

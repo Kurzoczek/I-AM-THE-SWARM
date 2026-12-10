@@ -4,6 +4,12 @@
 
 Najnowsze zmiany są na górze. Pierwsza sekcja trafia automatycznie do opisu każdego wydania na GitHubie, więc przed wypchnięciem warto ją uzupełnić (we wszystkich plikach `CHANGELOG*.md`).
 
+## 2026-12-10 – Bezpieczeństwo (audyt)
+- **Naprawiona krytyczna luka:** strona internetowa otwarta w przeglądarce na urządzeniu roju mogła wysłać polecenia do panelu (CSRF) i uruchomić dowolny program albo odczytać klucz roju (DNS rebinding). Żądania z innych stron są teraz blokowane, a prawa „tego urządzenia” działają tylko pod adresem 127.0.0.1/localhost.
+- Pliki HTML/SVG otwierane w podglądzie działają w izolacji – nie mają dostępu do panelu.
+- Zmiana programów narzędzi, folderów, ścieżek silnika i strony www wymaga roli administratora (operator nie może już uruchomić dowolnego programu).
+- Nagłówki ochronne panelu, mocniejsze logowanie, limity czasu serwerów, ukryte pliki strony www niedostępne. Raport: [docs/AUDYT-BEZPIECZENSTWA.md](docs/AUDYT-BEZPIECZENSTWA.md).
+
 ## 2026-12-10 – Panel: zawijanie opisów
 - Długie opisy, znaczki i etykiety stanu (np. „pauza: bateria…”, „wymuszone limity · złagodzone o…”) zawijają się do kolejnego wiersza zamiast wychodzić poza kartę; przyciski mieszczą się na wąskim ekranie.
 - Znaczek „⚠ wymuszone limity” i dopisek o złagodzeniu są przetłumaczone na wszystkie języki panelu, z poprawną odmianą liczby kroków.

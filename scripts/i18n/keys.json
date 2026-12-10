@@ -2560,5 +2560,15 @@
 "⚠ wymuszone limity",
 "złagodzone o 1 krok po siłowym zamknięciu procesu",
 "złagodzone o {0} kroków po siłowym zamknięciu procesu",
-"kroków po siłowym zamknięciu procesu"
+"kroków po siłowym zamknięciu procesu",
+"Tylko administrator może zmienić: {0}",
+"foldery urządzenia",
+"program narzędzia „{0}”",
+"silnik przysłał zbyt długi wiersz odpowiedzi (ponad {0} MB)",
+"strona internetowa (udostępniany folder)",
+"zewnętrzne serwery modeli",
+"Żądanie z innej strony internetowej zostało zablokowane (ochrona przed CSRF)",
+"programy i argumenty silnika llama.cpp",
+"plik adaptera LoRA",
+"adres wyszukiwarki SearXNG"
 ]

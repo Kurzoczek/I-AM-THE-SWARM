@@ -537,10 +537,13 @@ func pickFolder(title, start string) (string, error) {
 	var cmd *exec.Cmd
 	switch {
 	case runtime.GOOS == "windows":
-		ps := `Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description='` +
-			strings.ReplaceAll(title, "'", "") + `'; $d.ShowNewFolderButton=$true; $d.SelectedPath='` + strings.ReplaceAll(start, "'", "") +
-			`'; $f=New-Object System.Windows.Forms.Form; $f.TopMost=$true; if($d.ShowDialog($f) -eq 'OK'){[Console]::Out.Write($d.SelectedPath)}`
+		// texts go in environment variables, never inside the script (PowerShell also treats the
+		// typographic quotes ‘ ’ as quotes – a folder name could end the string and add commands)
+		ps := `Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.FolderBrowserDialog; ` +
+			`$d.Description=$env:SWARM_PICK_TITLE; $d.ShowNewFolderButton=$true; $d.SelectedPath=$env:SWARM_PICK_START; ` +
+			`$f=New-Object System.Windows.Forms.Form; $f.TopMost=$true; if($d.ShowDialog($f) -eq 'OK'){[Console]::Out.Write($d.SelectedPath)}`
 		cmd = exec.CommandContext(ctx, "powershell", "-NoProfile", "-STA", "-Command", ps)
+		cmd.Env = append(os.Environ(), "SWARM_PICK_TITLE="+title, "SWARM_PICK_START="+start)
 		hideWindow(cmd)
 	case runtime.GOOS == "darwin":
 		cmd = exec.CommandContext(ctx, "osascript", "-e", `POSIX path of (choose folder with prompt "`+strings.ReplaceAll(title, `"`, "'")+`")`)

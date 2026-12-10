@@ -127,7 +127,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/internal/file-adopt", a.auth(a.leaderOnly(a.handleFileAdopt)))
 	mux.HandleFunc("/internal/event", a.auth(a.leaderOnly(a.handleInternalEvent)))
 	mux.HandleFunc("/internal/model-source", a.auth(a.leaderOnly(a.handleModelSource)))
-	return a.logRequests(mux)
+	return browserGuard(a.logRequests(mux))
 }
 
 // handleClearEvents – DELETE /api/events: clears the event history (leaves one entry about it).
@@ -264,7 +264,7 @@ func (a *App) auth(h http.HandlerFunc) http.HandlerFunc {
 
 func (a *App) localOnly(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !isLocalRequest(r) && !keyOK(r, a.cfg.Snapshot().ClusterKey) {
+		if !trustedLocal(r) && !keyOK(r, a.cfg.Snapshot().ClusterKey) {
 			httpErr(w, 403, "Kreator jest dostępny tylko na tym urządzeniu (http://127.0.0.1)")
 			return
 		}
@@ -275,7 +275,7 @@ func (a *App) localOnly(h http.HandlerFunc) http.HandlerFunc {
 func (a *App) localOrKey(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cfg := a.cfg.Snapshot()
-		if !cfg.SetupDone && isLocalRequest(r) {
+		if !cfg.SetupDone && trustedLocal(r) {
 			h(w, r)
 			return
 		}
@@ -372,7 +372,7 @@ func (a *App) handleHello(w http.ResponseWriter, r *http.Request) {
 	}
 	localFree := true
 	a.cl.View(func(s *State) { localFree = s.Settings.LocalAccess != "login" })
-	if isLocalRequest(r) && cfg.SetupDone && localFree {
+	if trustedLocal(r) && cfg.SetupDone && localFree {
 		out["key"] = cfg.ClusterKey // na własnym urządzeniu logujemy automatycznie
 	}
 	out["tlsPort"] = tlsPortFor(cfg.HTTPPort)
@@ -748,6 +748,14 @@ func (a *App) handleLocalConfigPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before := a.cfg.Snapshot()
+	if a.callerLevel(r) < lvlAdmin {
+		cand := before
+		applyConfigUpdate(&cand, &q)
+		if why := adminChangeReason(before, cand); why != "" {
+			httpErr(w, 403, "Tylko administrator może zmienić: "+why)
+			return
+		}
+	}
 	a.cfg.Update(func(c *Config) { applyConfigUpdate(c, &q) })
 	cfg := a.cfg.Snapshot()
 	a.self.Name, a.cl.self.Name, a.ag.self.Name = cfg.Name, cfg.Name, cfg.Name
@@ -1148,6 +1156,7 @@ func (a *App) streamFile(w http.ResponseWriter, r *http.Request, id string, inli
 	if inline {
 		disp = "inline"
 	}
+	isolateFile(w, fe.Name)
 	w.Header().Set("Content-Disposition", fmt.Sprintf("%s; filename*=UTF-8''%s", disp, url.PathEscape(fe.Name)))
 	if addr == "self" {
 		http.ServeFile(w, r, fe.Paths[a.self.ID])

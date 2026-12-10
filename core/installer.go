@@ -993,6 +993,12 @@ func (a *App) handleToolset(w http.ResponseWriter, r *http.Request) {
 			}
 			q.Tools[i] = t
 		}
+		if a.callerLevel(r) < lvlAdmin && a.identity(r).Level < lvlAdmin {
+			if why := toolsChangeReason(a.cfg.Snapshot().Tools, q.Tools); why != "" {
+				httpErr(w, 403, "Tylko administrator może zmienić: "+why)
+				return
+			}
+		}
 		a.cfg.Update(func(c *Config) { c.Tools = q.Tools })
 		writeJSON(w, 200, map[string]any{"ok": true, "count": len(q.Tools)})
 	default:

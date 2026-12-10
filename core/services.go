@@ -159,7 +159,7 @@ func (w *WebHost) Reconcile() {
 		if _, err := os.Stat(filepath.Join(cfg.Root, "index.html")); os.IsNotExist(err) {
 			os.WriteFile(filepath.Join(cfg.Root, "index.html"), []byte("<!doctype html><meta charset=utf-8><title>Rój</title><h1>Strona działa w roju I am THE SWARM</h1><p>Wgraj pliki do folderu www albo podłącz repozytorium GitHub w panelu.</p>"), 0o644)
 		}
-		srv := &http.Server{Addr: fmt.Sprintf(":%d", cfg.Port), Handler: http.FileServer(http.Dir(cfg.Root))}
+		srv := &http.Server{Addr: fmt.Sprintf(":%d", cfg.Port), Handler: noDotFiles(http.FileServer(http.Dir(cfg.Root))), ReadHeaderTimeout: 15 * time.Second}
 		w.srv = srv
 		host := strings.Split(selfHTTP(), ":")[0]
 		w.status.URL, w.status.Running, w.status.Error = fmt.Sprintf("http://%s:%d", host, cfg.Port), true, ""
@@ -539,4 +539,18 @@ func (a *App) handleSpeed(w http.ResponseWriter, r *http.Request) {
 	mb = maxInt(1, minInt(200, mb))
 	w.Header().Set("Content-Type", "application/octet-stream")
 	io.Copy(w, io.LimitReader(zeroReader{}, int64(mb)<<20))
+}
+
+// noDotFiles – the hosted site never shows hidden files and folders (.git with the repository
+// history and settings, .env with passwords…).
+func noDotFiles(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for _, part := range strings.Split(r.URL.Path, "/") {
+			if strings.HasPrefix(part, ".") {
+				http.NotFound(w, r)
+				return
+			}
+		}
+		h.ServeHTTP(w, r)
+	})
 }

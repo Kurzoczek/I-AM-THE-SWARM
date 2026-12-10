@@ -11,6 +11,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -45,7 +46,7 @@ func (a *App) aiAuth(h http.HandlerFunc) http.HandlerFunc {
 		a.cl.View(func(s *State) {
 			open = s.Settings.APIOpenLAN
 			for _, ak := range s.Settings.APIKeys {
-				if k != "" && k == ak.Key {
+				if k != "" && subtle.ConstantTimeCompare([]byte(k), []byte(ak.Key)) == 1 {
 					ok = true
 					if ak.Strict && r.Header.Get("X-Swarm-Strict") == "" {
 						r.Header.Set("X-Swarm-Strict", "1")
@@ -132,7 +133,7 @@ func (a *App) ollamaServerLoop() {
 		mux.HandleFunc("/v1/chat/completions", a.aiAuth(a.handleChatCompletions))
 		mux.HandleFunc("/v1/models", a.aiAuth(a.handleModels))
 		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("Ollama is running")) })
-		s := &http.Server{Addr: fmt.Sprintf(":%d", want), Handler: mux}
+		s := &http.Server{Addr: fmt.Sprintf(":%d", want), Handler: browserGuard(mux), ReadHeaderTimeout: 15 * time.Second}
 		srv = s
 		go func() {
 			if err := s.ListenAndServe(); err != nil && err != http.ErrServerClosed {

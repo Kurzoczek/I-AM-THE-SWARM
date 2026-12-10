@@ -4,6 +4,12 @@
 
 Los cambios más recientes, arriba. La primera sección se añade automáticamente a la descripción de cada versión en GitHub.
 
+## 2026-12-10 – Seguridad (auditoría)
+- **Vulnerabilidad crítica corregida:** un sitio web abierto en un navegador de un dispositivo del enjambre podía enviar órdenes al panel (CSRF) y ejecutar cualquier programa, o leer la clave del enjambre (DNS rebinding). Ahora se bloquean las solicitudes de otros sitios y los derechos de «este dispositivo» solo funcionan en 127.0.0.1/localhost.
+- Los archivos HTML/SVG abiertos en la vista previa quedan aislados: no pueden acceder al panel.
+- Cambiar los programas de las herramientas, las carpetas, las rutas del motor y el sitio web requiere el rol de administrador (un operador ya no puede ejecutar cualquier programa).
+- Cabeceras de seguridad del panel, inicio de sesión reforzado, límites de tiempo de los servidores, los archivos ocultos del sitio web ya no se sirven. Informe (en polaco): [docs/AUDYT-BEZPIECZENSTWA.md](docs/AUDYT-BEZPIECZENSTWA.md).
+
 ## 2026-12-10 – Panel: ajuste de las descripciones
 - Las descripciones, distintivos y etiquetas de estado largos (p. ej. «pausa: batería…», «límites forzados · suavizado en…») pasan a la línea siguiente en lugar de salirse de la tarjeta; los botones caben en pantallas estrechas.
 - El distintivo «⚠ límites forzados» y la nota sobre la suavización están traducidos a todos los idiomas del panel, con el plural correcto para el número de pasos.

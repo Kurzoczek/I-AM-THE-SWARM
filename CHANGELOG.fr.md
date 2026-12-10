@@ -4,6 +4,12 @@
 
 Les modifications les plus récentes en haut. La première section est ajoutée automatiquement à la description de chaque version sur GitHub.
 
+## 2026-12-10 – Sécurité (audit)
+- **Vulnérabilité critique corrigée :** un site web ouvert dans un navigateur sur un appareil de l’essaim pouvait envoyer des commandes au panneau (CSRF) et lancer n’importe quel programme, ou lire la clé de l’essaim (DNS rebinding). Les requêtes venant d’autres sites sont désormais bloquées, et les droits « de cet appareil » ne fonctionnent qu’à l’adresse 127.0.0.1/localhost.
+- Les fichiers HTML/SVG ouverts en aperçu sont isolés : ils n’ont pas accès au panneau.
+- Modifier les programmes des outils, les dossiers, les chemins du moteur et le site web exige le rôle d’administrateur (un opérateur ne peut plus lancer n’importe quel programme).
+- En-têtes de sécurité du panneau, connexion renforcée, délais des serveurs, fichiers cachés du site web plus servis. Rapport (en polonais) : [docs/AUDYT-BEZPIECZENSTWA.md](docs/AUDYT-BEZPIECZENSTWA.md).
+
 ## 2026-12-10 – Panneau : retour à la ligne des descriptions
 - Les descriptions, badges et étiquettes d’état longs (p. ex. « pause : batterie… », « limites forcées · assoupli de… ») passent à la ligne au lieu de dépasser de la carte ; les boutons tiennent sur les écrans étroits.
 - Le badge « ⚠ limites forcées » et la note sur l’assouplissement sont traduits dans toutes les langues du panneau, avec le bon pluriel pour le nombre d’étapes.

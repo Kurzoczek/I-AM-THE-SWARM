@@ -1,0 +1,10 @@
+2562	Seul un administrateur peut modifier : {0}
+2563	les dossiers de l’appareil
+2564	le programme de l’outil « {0} »
+2565	le moteur a envoyé une ligne de réponse trop longue (plus de {0} Mo)
+2566	le site web (dossier partagé)
+2567	les serveurs de modèles externes
+2568	Une requête provenant d’un autre site a été bloquée (protection CSRF)
+2569	les programmes et arguments du moteur llama.cpp
+2570	le fichier d’adaptateur LoRA
+2571	l’adresse du moteur de recherche SearXNG

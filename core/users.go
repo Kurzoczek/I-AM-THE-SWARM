@@ -155,7 +155,7 @@ func (a *App) identity(r *http.Request) Identity {
 	if id.Level > lvlNone {
 		return id
 	}
-	if localFree && isLocalRequest(r) && r.Header.Get("X-Swarm-User") == "" {
+	if localFree && trustedLocal(r) && r.Header.Get("X-Swarm-User") == "" {
 		return Identity{Name: "to urządzenie", Role: "admin", Level: lvlAdmin, Via: "local"}
 	}
 	return Identity{}
@@ -217,8 +217,21 @@ func (l *loginLimiter) blocked(ip string) bool {
 	return len(keep) >= 8
 }
 
+// dummyUser – a password check for names that do not exist.
+var dummyUser = sync.OnceValue(func() *User {
+	s, h, it := hashPassword("x")
+	return &User{Salt: s, Hash: h, Iter: it}
+})
+
 func (l *loginLimiter) fail(ip string) {
 	l.mu.Lock()
+	if len(l.fails) > 10000 { // many addresses (e.g. IPv6) – forget the old ones
+		for k, ts := range l.fails {
+			if len(ts) == 0 || time.Since(ts[len(ts)-1]) > 5*time.Minute {
+				delete(l.fails, k)
+			}
+		}
+	}
 	l.fails[ip] = append(l.fails[ip], time.Now())
 	l.mu.Unlock()
 }
@@ -233,6 +246,7 @@ func (a *App) clientIP(r *http.Request) string {
 
 func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var q struct{ Name, Password string }
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10) // no login needs more; the endpoint is open to anyone
 	if err := readJSON(r, &q); err != nil {
 		httpErr(w, 400, err.Error())
 		return
@@ -249,6 +263,9 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 			u = &cp
 		}
 	})
+	if u == nil {
+		dummyUser().check(q.Password) // the same time as a real check – no way to tell which names exist
+	}
 	if u == nil || u.Disabled || !u.check(q.Password) {
 		limiter.fail(ip)
 		time.Sleep(400 * time.Millisecond)

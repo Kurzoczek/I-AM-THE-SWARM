@@ -1,0 +1,10 @@
+2562	Solo un administrador puede cambiar: {0}
+2563	las carpetas del dispositivo
+2564	el programa de la herramienta «{0}»
+2565	el motor envió una línea de respuesta demasiado larga (más de {0} MB)
+2566	el sitio web (carpeta compartida)
+2567	los servidores de modelos externos
+2568	Se bloqueó una solicitud de otro sitio web (protección CSRF)
+2569	los programas y argumentos del motor llama.cpp
+2570	el archivo del adaptador LoRA
+2571	la dirección del buscador SearXNG

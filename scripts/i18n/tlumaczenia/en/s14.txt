@@ -1,0 +1,10 @@
+2562	Only an administrator can change: {0}
+2563	the device folders
+2564	the program of tool “{0}”
+2565	the engine sent a response line that is too long (over {0} MB)
+2566	the website (shared folder)
+2567	external model servers
+2568	A request from another website was blocked (CSRF protection)
+2569	llama.cpp engine programs and arguments
+2570	the LoRA adapter file
+2571	the SearXNG search address

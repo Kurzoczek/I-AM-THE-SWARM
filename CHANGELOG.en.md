@@ -4,6 +4,12 @@
 
 Newest changes first. The first section goes automatically into every GitHub release description.
 
+## 2026-12-10 – Security (audit)
+- **Critical vulnerability fixed:** a website opened in a browser on a swarm device could send commands to the panel (CSRF) and run any program, or read the swarm key (DNS rebinding). Requests from other sites are now blocked, and “this device” rights work only at 127.0.0.1/localhost.
+- HTML/SVG files opened in the preview are isolated – they cannot access the panel.
+- Changing tool programs, folders, engine paths and the website requires the administrator role (an operator can no longer run any program).
+- Panel security headers, stronger login, server timeouts, hidden website files no longer served. Report (Polish): [docs/AUDYT-BEZPIECZENSTWA.md](docs/AUDYT-BEZPIECZENSTWA.md).
+
 ## 2026-12-10 – Panel: wrapping descriptions
 - Long descriptions, badges and status labels (e.g. “paused: battery…”, “forced limits · eased by…”) wrap to the next line instead of going outside the card; buttons fit on narrow screens.
 - The “⚠ forced limits” badge and the note about easing are translated into all panel languages, with correct plural forms for the number of steps.
