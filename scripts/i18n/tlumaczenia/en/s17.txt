@@ -1,0 +1,17 @@
+2624	simple – changes, errors, important events
+2625	detailed – also decisions and state-changing requests
+2626	everything – every request, size, who and how long (secrets masked)
+2627	Activity log
+2628	“Everything” writes a lot – handy for bug reports, then switch back to simple. View and download the log in Manage → 📜 Log.
+2629	, with a date on every line, 5 files of 5 MB each; the detail level is set in the device settings – “everything” logs every request, handy for bug reports, secrets are masked),
+2630	Update halted after a failure – {0} remaining devices skipped. Check before you resume.
+2631	Update {0} did not come up (3 tries) – restored the previous version and restarted
+2633	The configuration comes from a newer version of the app (format {0} > {1}) – using it unchanged
+2634	The new version runs stably – update confirmed
+2638	The swarm state comes from a newer version of the app (format {0} > {1}) – using it unchanged
+2639	Migrated the configuration from format {0} to {1}
+2640	Migrated the swarm state from format {0} to {1}
+2644	no signature for {0} – update rejected
+2646	internal error
+2648	connection to the device-local address ({0}) refused – download models from the internet or a LAN server
+2650	the update signature does not match – the file is not from a trusted source, installation aborted

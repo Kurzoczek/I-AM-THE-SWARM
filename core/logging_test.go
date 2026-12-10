@@ -4,12 +4,12 @@ import "testing"
 
 func TestRedactSecrets(t *testing.T) {
 	cases := map[string]string{
-		"klucz swarm-abcDEF123456 w logu":            "klucz swarm-*** w logu",
-		"token sess-00aa11bb22cc kończy":             "token sess-*** kończy",
+		"klucz swarm-abcDEF123456 w logu":             "klucz swarm-*** w logu",
+		"token sess-00aa11bb22cc kończy":              "token sess-*** kończy",
 		"Authorization: Bearer eyJhbGciOi.JIUzI1.xyz": "Authorization: Bearer ***",
-		"GET /x?key=swarm-secret9999&a=1":            "GET /x?key=***&a=1",
-		`{"password":"tajne123","role":"admin"}`:     `{"password":"***","role":"admin"}`,
-		"nic do ukrycia tutaj":                       "nic do ukrycia tutaj",
+		"GET /x?key=swarm-secret9999&a=1":             "GET /x?key=***&a=1",
+		`{"password":"tajne123","role":"admin"}`:      `{"password":"***","role":"admin"}`,
+		"nic do ukrycia tutaj":                        "nic do ukrycia tutaj",
 	}
 	for in, want := range cases {
 		if got := redactSecrets(in); got != want {

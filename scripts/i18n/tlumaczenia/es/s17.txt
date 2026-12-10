@@ -1,0 +1,17 @@
+2624	simple: cambios, errores, eventos importantes
+2625	detallado: también decisiones y solicitudes que cambian el estado
+2626	todo: cada solicitud, tamaño, quién y cuánto tiempo (secretos ocultos)
+2627	Registro de actividad
+2628	«Todo» escribe mucho: útil para informes de errores, luego vuelve a simple. Ver y descargar el registro en Gestionar → 📜 Registro.
+2629	, con fecha en cada línea, 5 archivos de 5 MB cada uno; el nivel de detalle se ajusta en los ajustes del dispositivo: «todo» registra cada solicitud, útil para informes de errores, los secretos se ocultan),
+2630	Actualización detenida tras un fallo: se omitieron {0} dispositivos restantes. Comprueba antes de reanudar.
+2631	La actualización {0} no arrancó (3 intentos): se restauró la versión anterior y se reinició
+2633	La configuración proviene de una versión más reciente de la app (formato {0} > {1}): se usa sin cambios
+2634	La nueva versión funciona de forma estable: actualización confirmada
+2638	El estado del enjambre proviene de una versión más reciente de la app (formato {0} > {1}): se usa sin cambios
+2639	Se migró la configuración del formato {0} al {1}
+2640	Se migró el estado del enjambre del formato {0} al {1}
+2644	sin firma para {0}: actualización rechazada
+2646	error interno
+2648	conexión a la dirección local del dispositivo ({0}) rechazada: descarga modelos de internet o de un servidor en la red LAN
+2650	la firma de la actualización no coincide: el archivo no es de una fuente de confianza, instalación cancelada

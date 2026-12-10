@@ -1,0 +1,17 @@
+2624	simple – changements, erreurs, événements importants
+2625	détaillé – aussi les décisions et les requêtes qui changent l’état
+2626	tout – chaque requête, taille, qui et combien de temps (secrets masqués)
+2627	Journal d’activité
+2628	« Tout » écrit beaucoup – utile pour les rapports de bogue, puis revenez à simple. Consultez et téléchargez le journal dans Gérer → 📜 Journal.
+2629	, avec une date sur chaque ligne, 5 fichiers de 5 Mo chacun ; le niveau de détail se règle dans les réglages de l’appareil – « tout » journalise chaque requête, utile pour les rapports de bogue, les secrets sont masqués),
+2630	Mise à jour arrêtée après un échec – {0} appareils restants ignorés. Vérifiez avant de reprendre.
+2631	La mise à jour {0} n’a pas démarré (3 essais) – version précédente restaurée et redémarrage
+2633	La configuration provient d’une version plus récente de l’app (format {0} > {1}) – utilisée telle quelle
+2634	La nouvelle version fonctionne de façon stable – mise à jour confirmée
+2638	L’état de l’essaim provient d’une version plus récente de l’app (format {0} > {1}) – utilisé tel quel
+2639	Configuration migrée du format {0} vers {1}
+2640	État de l’essaim migré du format {0} vers {1}
+2644	pas de signature pour {0} – mise à jour rejetée
+2646	erreur interne
+2648	connexion à l’adresse locale de l’appareil ({0}) refusée – téléchargez les modèles depuis internet ou un serveur du réseau LAN
+2650	la signature de la mise à jour ne correspond pas – le fichier ne provient pas d’une source de confiance, installation interrompue

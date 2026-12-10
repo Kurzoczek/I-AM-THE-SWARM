@@ -4,6 +4,13 @@
 
 Newest changes first. The first section goes automatically into every GitHub release description.
 
+## 2026-12-10 – Quality, updates, logging (senior review)
+- **Tests gate releases:** CI runs `go vet` and tests (with the race detector) before building – a failing test no longer reaches devices. Added a security scan (govulncheck, staticcheck, gosec).
+- **Safer updates:** ed25519 signing independent of GitHub (verified before install; enabled with a key – see docs/AKTUALIZACJE.md), staged rollout with a “canary” (one bad build can’t cascade across the swarm) and a rollback to the previous version when a new one crash-loops.
+- **Precise logging:** the “everything” level logs every request (who, result, size, time) and a full trace on a crash; secrets (keys, passwords) are masked. Set the level in the device settings.
+- **Data format version:** config and swarm state carry a format number and migrations – different versions in the swarm won’t misread each other’s data.
+- **Code tidy-up:** the auth model is written down and tested; the panel script moved out of `index.html` into its own file (2745 → 190 lines), with no behaviour change. Notes: docs/UWIERZYTELNIANIE.md, docs/ZAKRES.md.
+
 ## 2026-12-10 – Security, download list, update progress, failure resilience
 - **Critical vulnerability fixed:** a website opened in a browser on a swarm device could send commands to the panel (CSRF) and run any program, or read the swarm key (DNS rebinding). Requests from other sites are now blocked, and “this device” rights work only at 127.0.0.1/localhost.
 - HTML/SVG files opened in the preview are isolated – they cannot access the panel.

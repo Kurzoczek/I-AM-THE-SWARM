@@ -4,6 +4,13 @@
 
 Les modifications les plus récentes en haut. La première section est ajoutée automatiquement à la description de chaque version sur GitHub.
 
+## 2026-12-10 – Qualité, mises à jour, journal (revue senior)
+- **Les tests verrouillent les publications :** la CI lance `go vet` et les tests (avec détecteur de concurrence) avant de compiler – un test en échec n’atteint plus les appareils. Ajout d’un scan de sécurité (govulncheck, staticcheck, gosec).
+- **Mises à jour plus sûres :** signature ed25519 indépendante de GitHub (vérifiée avant l’installation ; activée avec une clé – voir docs/AKTUALIZACJE.md), déploiement par étapes avec « canari » (un mauvais build ne se propage pas à tout l’essaim) et retour à la version précédente quand une nouvelle boucle au redémarrage.
+- **Journal précis :** le niveau « tout » journalise chaque requête (qui, résultat, taille, durée) et une trace complète après un plantage ; les secrets (clés, mots de passe) sont masqués. Le niveau se règle dans les réglages de l’appareil.
+- **Version du format des données :** la configuration et l’état de l’essaim portent un numéro de format et des migrations – des versions différentes dans l’essaim ne se trompent pas sur les données de l’autre.
+- **Nettoyage du code :** le modèle d’authentification est documenté et testé ; le script du panneau sorti de `index.html` vers son propre fichier (2745 → 190 lignes), sans changement de comportement. Notes : docs/UWIERZYTELNIANIE.md, docs/ZAKRES.md.
+
 ## 2026-12-10 – Sécurité, liste des téléchargements, progression des mises à jour, résistance aux pannes
 - **Vulnérabilité critique corrigée :** un site web ouvert dans un navigateur sur un appareil de l’essaim pouvait envoyer des commandes au panneau (CSRF) et lancer n’importe quel programme, ou lire la clé de l’essaim (DNS rebinding). Les requêtes venant d’autres sites sont désormais bloquées, et les droits « de cet appareil » ne fonctionnent qu’à l’adresse 127.0.0.1/localhost.
 - Les fichiers HTML/SVG ouverts en aperçu sont isolés : ils n’ont pas accès au panneau.

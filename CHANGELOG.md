@@ -4,6 +4,13 @@
 
 Najnowsze zmiany są na górze. Pierwsza sekcja trafia automatycznie do opisu każdego wydania na GitHubie, więc przed wypchnięciem warto ją uzupełnić (we wszystkich plikach `CHANGELOG*.md`).
 
+## 2026-12-10 – Jakość, aktualizacje, dziennik (przegląd seniora)
+- **Testy pilnują wydań:** CI uruchamia `go vet` i testy (z wykrywaniem wyścigów) przed budowaniem – zepsuty test nie trafi już na urządzenia. Doszedł też skan bezpieczeństwa (govulncheck, staticcheck, gosec).
+- **Bezpieczniejsze aktualizacje:** podpis ed25519 niezależny od GitHuba (weryfikowany przed instalacją; włączany kluczem – patrz docs/AKTUALIZACJE.md), etapowe wdrożenie z „kanarkiem” (jeden zły build nie rozejdzie się na cały rój) i powrót do poprzedniej wersji, gdy nowa wpadnie w pętlę restartów.
+- **Precyzyjny dziennik:** poziom „wszystko” zapisuje każde żądanie (kto, wynik, rozmiar, czas) i pełny ślad po awarii; sekrety (klucze, hasła) są maskowane. Poziom ustawiasz w ustawieniach urządzenia.
+- **Wersja formatu danych:** konfiguracja i stan roju mają numer formatu i migracje – różne wersje w roju nie pomieszają sobie danych.
+- **Porządki w kodzie:** model uwierzytelniania spisany i otestowany; skrypt panelu wyniesiony z `index.html` do osobnego pliku (2745 → 190 wierszy), bez zmiany działania. Notatki: docs/UWIERZYTELNIANIE.md, docs/ZAKRES.md.
+
 ## 2026-12-10 – Bezpieczeństwo, lista pobrań, postęp aktualizacji, odporność na awarie
 - **Naprawiona krytyczna luka:** strona internetowa otwarta w przeglądarce na urządzeniu roju mogła wysłać polecenia do panelu (CSRF) i uruchomić dowolny program albo odczytać klucz roju (DNS rebinding). Żądania z innych stron są teraz blokowane, a prawa „tego urządzenia” działają tylko pod adresem 127.0.0.1/localhost.
 - Pliki HTML/SVG otwierane w podglądzie działają w izolacji – nie mają dostępu do panelu.

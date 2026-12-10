@@ -4,6 +4,13 @@
 
 Los cambios más recientes, arriba. La primera sección se añade automáticamente a la descripción de cada versión en GitHub.
 
+## 2026-12-10 – Calidad, actualizaciones, registro (revisión sénior)
+- **Las pruebas controlan las publicaciones:** CI ejecuta `go vet` y las pruebas (con detector de carreras) antes de compilar – una prueba fallida ya no llega a los dispositivos. Se añadió un escaneo de seguridad (govulncheck, staticcheck, gosec).
+- **Actualizaciones más seguras:** firma ed25519 independiente de GitHub (verificada antes de instalar; se activa con una clave – ver docs/AKTUALIZACJE.md), despliegue por fases con «canario» (un build malo no se propaga a todo el enjambre) y vuelta a la versión anterior cuando una nueva entra en bucle de reinicios.
+- **Registro preciso:** el nivel «todo» registra cada solicitud (quién, resultado, tamaño, tiempo) y una traza completa tras un fallo; los secretos (claves, contraseñas) se ocultan. El nivel se ajusta en los ajustes del dispositivo.
+- **Versión del formato de datos:** la configuración y el estado del enjambre llevan un número de formato y migraciones – versiones distintas en el enjambre no malinterpretan sus datos.
+- **Orden en el código:** el modelo de autenticación está documentado y probado; el script del panel se sacó de `index.html` a su propio archivo (2745 → 190 líneas), sin cambios de comportamiento. Notas: docs/UWIERZYTELNIANIE.md, docs/ZAKRES.md.
+
 ## 2026-12-10 – Seguridad, lista de descargas, progreso de actualización, resistencia a fallos
 - **Vulnerabilidad crítica corregida:** un sitio web abierto en un navegador de un dispositivo del enjambre podía enviar órdenes al panel (CSRF) y ejecutar cualquier programa, o leer la clave del enjambre (DNS rebinding). Ahora se bloquean las solicitudes de otros sitios y los derechos de «este dispositivo» solo funcionan en 127.0.0.1/localhost.
 - Los archivos HTML/SVG abiertos en la vista previa quedan aislados: no pueden acceder al panel.
