@@ -27,7 +27,8 @@ type Job struct {
 	Request  json.RawMessage   `json:"request,omitempty"`
 	Tool     string            `json:"tool,omitempty"`
 	Params   map[string]string `json:"params,omitempty"`
-	Status   string            `json:"status"` // queued | running | paused | done | failed | cancelled
+	Status   string            `json:"status"`       // queued | running | paused | done | failed | cancelled
+	By       string            `json:"by,omitempty"` // konto, które utworzyło zadanie (limit i audyt)
 	Node     string            `json:"node"`
 	RPC      []string          `json:"rpc,omitempty"`     // węzły RAM przy dzieleniu modelu
 	Split    []float64         `json:"split,omitempty"`   // proporcje podziału (--tensor-split)

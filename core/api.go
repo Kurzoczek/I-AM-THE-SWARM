@@ -973,6 +973,8 @@ type createJobReq struct {
 	WaitSec int               `json:"waitSec,omitempty"`
 }
 
+const maxUserPendingJobs = 100 // zadań w toku na jedno konto (nie-admin)
+
 func (a *App) handleCreateJob(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "POST" {
 		httpErr(w, 405, "POST")
@@ -991,6 +993,24 @@ func (a *App) handleCreateJob(w http.ResponseWriter, r *http.Request) {
 		Params: q.Params, Origin: q.Origin, SaveTo: q.SaveTo, Strict: q.Strict, WaitSec: q.WaitSec, Status: "queued", Created: time.Now(), Updated: time.Now()}
 	if j.Title == "" {
 		j.Title = q.Tool
+	}
+	who := r.Header.Get("X-Swarm-User")
+	j.By = who
+	// limit nieskończonego kolejkowania przez jedno konto (albo klucz API): przejęte/złośliwe konto
+	// nie zapcha roju tysiącami zadań. Admin bez limitu.
+	if a.identity(r).Level < lvlAdmin && who != "" {
+		pending := 0
+		a.cl.View(func(st *State) {
+			for _, x := range st.Jobs {
+				if x.By == who && (x.Status == "queued" || x.Status == "running" || x.Status == "paused") {
+					pending++
+				}
+			}
+		})
+		if pending >= maxUserPendingJobs {
+			httpErr(w, 429, fmt.Sprintf("Za dużo zadań w toku (%d) – poczekaj, aż się zakończą", pending))
+			return
+		}
 	}
 	v, err := a.cl.Apply(func(st *State) {
 		st.Jobs[j.ID] = j

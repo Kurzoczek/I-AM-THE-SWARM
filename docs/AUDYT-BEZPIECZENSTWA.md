@@ -55,3 +55,13 @@ Przejście zestawem Claude-BugHunter (metodyka bug bounty / red team) pod kątem
 Testy regresji: `TestFilesKeylessOpenLAN` (w zachowaniu serwera), `TestDownloadSSRFGuard`.
 
 **Sprawdzone, bez problemów (druga runda):** przejścia po ścieżkach w `/internal/model-file`, pobieraniu i wgrywaniu (oczyszczanie nazw + kontrola prefiksu folderu); `/internal/file/<id>` używa identyfikatora tylko jako klucza mapy; host Hugging Face i adres wyszukiwarki są stałe albo zarezerwowane dla administratora; dostęp do plików i narzędzi sieciowych w granicach ról ustalonych w pierwszej rundzie.
+
+## Trzecia runda – atak ofensywny na żywy rój (grudzień 2026)
+
+Atak „czym się da” na uruchomiony rój 3 węzłów (harness symulacji): windykacja uprawnień między rolami, wyścigi, wstrzykiwanie do logów, nadużycie zasobów. **Nie znaleziono nowej luki.** Jedno zgłoszenie okazało się fałszywym trafieniem testu, dołożono jedno utwardzenie.
+
+**Fałszywy alarm (zweryfikowany, nie jest luką).** Sonda „zwykły użytkownik → akcje admina” pokazała 200 na `PUT /api/settings`, `DELETE /api/nodes`, `POST /api/wake`. Przyczyną była wada samej sondy: nazwa konta `"u"` (1 znak) jest odrzucana (min. 2 znaki), logowanie się nie udawało, token był pusty, a żądania z `127.0.0.1` bez tokenu to z założenia administrator („panel na tym urządzeniu bez logowania”). Po powtórzeniu z poprawną nazwą i trybem „wymagaj logowania” prawdziwy użytkownik (poziom 2) dostaje **403** na wszystkich akcjach operatora/admina, a żądanie bez tokenu – **401**. Bramki ról działają poprawnie (operator też dostaje 403 na akcje admina).
+
+**Utwardzenie – limit zadań w toku na konto.** Atak pokazał, że jedno konto przyjmowało bez ograniczeń kolejne zadania (300/300). Przejęte lub złośliwe konto mogło zapchać kolejkę roju. Dołożono limit: nie‑admin ma najwyżej `maxUserPendingJobs` (100) zadań w stanie *w kolejce / w toku / wstrzymane*; nadmiar → `429`. Admin bez limitu. Zadania zapisują teraz konto właściciela (pole `by`) – także do audytu. Test regresji: `TestPerUserJobCap`.
+
+**Sprawdzone, bez problemów (trzecia runda):** trasy wewnętrzne (`/internal/*`) bez klucza → 401/403; 80 równoległych zadań – stabilnie; 20 równoczesnych zapisów ustawień – wersja rośnie spójnie, węzły żyją; znaki sterujące / CRLF w ścieżce nie rozbijają linii logu (maskowane); wgranie 50 MB i zła nazwa pliku – obsłużone; windykacja operator→admin i user→admin – zablokowana.
