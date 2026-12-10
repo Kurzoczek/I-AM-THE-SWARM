@@ -881,6 +881,7 @@ func (a *App) handleNodeProxy(w http.ResponseWriter, r *http.Request) {
 		req.Host = addr
 		req.Header.Set("Authorization", "Bearer "+key) // urządzenie → urządzenie
 		req.Header.Set("X-Swarm-Node", "1")            // X-Swarm-User / X-Swarm-Role ustawił need()
+		stripBrowserCSRFHeaders(req)                    // proxied, key-authenticated call – nie browserowy CSRF
 	}
 	p.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		httpErr(w, 502, "Urządzenie nie odpowiada: "+err.Error())

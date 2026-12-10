@@ -55,6 +55,19 @@ func crossSite(r *http.Request) bool {
 	return !safe || r.Header.Get("Sec-Fetch-Mode") != "navigate"
 }
 
+// stripBrowserCSRFHeaders – a node→node proxied call (handleNodeProxy) is authenticated by the
+// cluster key, not a browser form/fetch. The original browser's Origin/Referer/Sec-Fetch-* headers
+// must NOT travel to the target node, or its browserGuard would see them as cross-site (the target's
+// Host differs from the panel's) and reject every state-changing proxied action as CSRF.
+func stripBrowserCSRFHeaders(req *http.Request) {
+	req.Header.Del("Origin")
+	req.Header.Del("Referer")
+	req.Header.Del("Sec-Fetch-Site")
+	req.Header.Del("Sec-Fetch-Mode")
+	req.Header.Del("Sec-Fetch-Dest")
+	req.Header.Del("Sec-Fetch-User")
+}
+
 // localHost – the panel was opened by a loopback name. A DNS-rebinding page reaches 127.0.0.1
 // too, but under its own domain name in the Host header.
 func localHost(r *http.Request) bool {
