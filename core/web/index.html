@@ -12,7 +12,7 @@
   --r:12px; --shadow:0 6px 24px rgba(0,0,0,.45);
 }
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif;overflow-wrap:break-word}
 #bg{position:fixed;inset:0;z-index:-2;background-color:#0b0710;background-size:cover;background-position:center}
 #bg.hive{
   background-image:
@@ -90,7 +90,7 @@ a{color:var(--acc)}
 .node .nm{font-weight:700;font-size:15px}
 .node .pl{color:var(--muted);font-size:12px}
 .badges{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0}
-.badge{font-size:11px;padding:2px 8px;border-radius:20px;background:rgba(255,255,255,.07);border:1px solid var(--line);white-space:nowrap}
+.badge{font-size:11px;padding:2px 8px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid var(--line);display:inline-block;max-width:100%;box-sizing:border-box;white-space:normal;vertical-align:middle;line-height:1.35}
 .badge.lead{background:rgba(179,77,255,.3);border-color:var(--acc)}
 .badge.vote{background:rgba(179,77,255,.12)}
 .badge.ok{background:rgba(92,242,176,.15);border-color:rgba(92,242,176,.5)}
@@ -98,11 +98,11 @@ a{color:var(--acc)}
 .badge.err{background:rgba(255,84,112,.15);border-color:rgba(255,84,112,.5)}
 .bar{height:7px;background:rgba(255,255,255,.08);border-radius:5px;overflow:hidden;margin:3px 0 7px}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2))}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:12.5px}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;font-size:12.5px}
 .kv span:nth-child(odd){color:var(--muted)}
 .muted{color:var(--muted)} .small{font-size:12px}
-button.b,a.b{background:linear-gradient(135deg,#8a2be2,#b34dff);color:#fff;border:0;padding:8px 14px;border-radius:9px;cursor:pointer;font:inherit;font-weight:600;text-decoration:none;display:inline-block}
-button.b2{background:rgba(255,255,255,.06);color:var(--text);border:1px solid var(--line);padding:6px 11px;border-radius:8px;cursor:pointer;font:inherit}
+button.b,a.b{background:linear-gradient(135deg,#8a2be2,#b34dff);color:#fff;border:0;padding:8px 14px;border-radius:9px;cursor:pointer;font:inherit;font-weight:600;text-decoration:none;display:inline-block;max-width:100%}
+button.b2{background:rgba(255,255,255,.06);color:var(--text);border:1px solid var(--line);padding:6px 11px;border-radius:8px;cursor:pointer;font:inherit;max-width:100%}
 button.b2:hover{background:rgba(179,77,255,.15)}
 button.danger{border-color:rgba(255,84,112,.5);color:#ffb3c0}
 button:disabled{opacity:.5;cursor:default}
@@ -116,7 +116,7 @@ label{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{color:var(--muted);font-weight:600;font-size:12px}
-.pill{font-size:11px;padding:2px 8px;border-radius:20px;white-space:nowrap}
+.pill{font-size:11px;padding:2px 8px;border-radius:12px;display:inline-block;max-width:100%;box-sizing:border-box;white-space:normal;line-height:1.35}
 .st-running{background:rgba(179,77,255,.25)} .st-queued{background:rgba(255,255,255,.1)} .st-paused{background:rgba(255,181,71,.2)}
 .st-done{background:rgba(92,242,176,.18)} .st-failed{background:rgba(255,84,112,.22)} .st-cancelled{background:rgba(255,255,255,.06)}
 .hidden{display:none!important}
@@ -1629,7 +1629,7 @@ let PROV={tab:"prov",sel:"google",res:null,busy:false,unofficial:false};
 function drawProviders(){
   const box=$("#provBox"); if(!box) return;
   const list=PROV.tab==="prov"?PROVIDERS:APP_MODELS, cur=list.find(x=>x.id===PROV.sel)||list[0];
-  box.innerHTML=`<div class="row"><h3 style="flex:3;margin:0">Modele producentów i aplikacji</h3><div style="flex:0 0 auto">
+  box.innerHTML=`<div class="row"><h3 style="flex:3;margin:0">Modele producentów i aplikacji</h3><div style="flex:0 1 auto;max-width:100%">
      <button class="${PROV.tab==="prov"?"b":"b2"}" onclick="PROV={tab:'prov',sel:'google'};drawProviders();provLoad()">Producenci</button>
      <button class="${PROV.tab==="app"?"b":"b2"}" onclick="PROV={tab:'app',sel:'acestep'};drawProviders();provLoad()">Aplikacje muzyczne (YuE2 Studio…)</button></div></div>
    <div style="display:flex;flex-wrap:wrap;gap:5px;margin:10px 0">${list.map(x=>`<button class="${x.id===cur.id?"b":"b2"}" style="padding:4px 10px" onclick="PROV.sel='${x.id}';PROV.res=null;PROV.unofficial=false;drawProviders();provLoad()">${esc(x.name)}</button>`).join("")}</div>
