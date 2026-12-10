@@ -72,6 +72,8 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/login", a.handleLoginRoute)
 	mux.HandleFunc("/api/logout", a.leaderOnly(a.handleLogout))
 	mux.HandleFunc("/api/me", a.handleMe)
+	mux.HandleFunc("/api/me/signkey", a.handleMySignKey)
+	mux.HandleFunc("/api/me/signkey/", a.handleMySignKey)
 	mux.HandleFunc("/api/password", a.need(lvlViewer, a.leaderOnly(a.handlePassword)))
 	mux.HandleFunc("/api/users", a.need(lvlAdmin, a.leaderOnly(a.handleUsers)))
 	mux.HandleFunc("/api/users/", a.need(lvlAdmin, a.leaderOnly(a.handleUsers)))

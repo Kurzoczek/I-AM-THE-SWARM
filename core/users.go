@@ -44,6 +44,7 @@ type User struct {
 	Disabled  bool      `json:"disabled,omitempty"`
 	Created   time.Time `json:"created"`
 	LastLogin time.Time `json:"lastLogin,omitempty"`
+	SignKeys  []SignKey `json:"signKeys,omitempty"` // per-device public keys for action signing (private stays client-side)
 }
 
 type Session struct {
