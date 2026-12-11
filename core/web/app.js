@@ -113,16 +113,32 @@ function showGate(g){
   const t=setInterval(async()=>{ try{ const n=await api("/api/local/gate"); if(!n.gated){ clearInterval(t); location.reload(); return; } if(n.message!==g.message){ g=n; draw(g); } }catch(e){} },2000);
 }
 
+// ---------- dostępność nowej wersji aplikacji (Pulpit + kropka na zakładce Ustawienia) ----------
+function updAvail(){
+  if(!S||!S.state||!can("operator")) return {any:false};
+  const u=S.state.update||{}, st=S.state.settings||{};
+  const rel=st.updateChannel==="stable"?u.stable:u.beta;
+  const outd=nodes().filter(n=>{const r=rep(n.id);return r&&alive(n.id)&&r.update&&r.update.available;});
+  return {any:outd.length>0 && !(S.state.updateRun||{}).active, count:outd.length, tag:rel&&rel.tag, ch:st.updateChannel==="stable"?"stabilna":"beta"};
+}
+function updMsg(){ const a=updAvail(); return a.any?`Dostępna nowa wersja aplikacji${a.tag?` (${a.tag}, ${a.ch})`:` (${a.ch})`}`:""; }
+// kropka + dymek przy zakładce „Ustawienia”, aktualizowane na żywo
+function updNavDot(){
+  const a=document.querySelector('#nav a.tab[data-t="ustawienia"]'); if(!a) return;
+  const msg=updMsg(); let dot=a.querySelector(".updot");
+  if(msg){ if(!dot){ dot=document.createElement("span"); dot.className="updot"; a.appendChild(dot); } a.title=msg; dot.title=msg; }
+  else { if(dot) dot.remove(); if(a.title) a.removeAttribute("title"); }
+}
+
 // ---------- prośby o dołączenie (widoczne na każdym panelu) ----------
 function drawWakeBar(){
   const box=$("#wakeBar"); if(!box||!S) return;
-  const nOut = can("operator") ? nodes().filter(n=>{ const r=rep(n.id); return r&&alive(n.id)&&r.update&&r.update.available; }).length : 0;
-  const upBar = nOut && !(S.state.updateRun||{}).active && store.get("updHidden","")!==((S.state.update||{}).beta||{}).tag ? `<div class="banner warn" style="margin:10px 16px 0"><div class="dot"></div><div style="flex:1">⬆ Jest nowa wersja aplikacji dla ${nOut} urządz.</div>${rep(S.self)&&rep(S.self).update&&rep(S.self).update.available&&can("operator")?`<button class="b" onclick="updConfirm([S.self],()=>api('/api/local/update',{json:{action:'install'}}).then(()=>toast('Aktualizacja tego urządzenia ruszyła')).catch(e=>toast(e.message)))">⬆ Zainstaluj tutaj</button> `:""}<button class="b2" onclick="TAB='urzadzenia';buildNav();render(true)">Urządzenia → Aktualizacje</button> <button class="b2" onclick="store.set('updHidden',((S.state.update||{}).beta||{}).tag);api('/api/local/update',{json:{action:'later'}}).catch(()=>{});drawWakeBar()">Później</button></div>` : "";
+  // informacja o aktualizacji nie jest już globalnym banerem – jest na Pulpicie, jako kropka przy „Ustawieniach” i per‑urządzenie w „Urządzeniach”
   const noUsers = can("admin") && S.state.users && !Object.keys(S.state.users).length && !store.get("noUsersHidden",false);
   const reqs=can("operator")?Object.values(S.state.wakeRequests||{}).filter(w=>w.status==="pending"):[];
   setHTML(box, reqs.map(w=>`<div class="banner warn" style="margin:10px 16px 0"><div class="dot"></div><div style="flex:1">📶 <b>${esc(w.name||nodeName(w.id))}</b> (${platIcon(w.platform)}) wróciło do sieci i prosi o zgodę na dołączenie do roju.</div>
     <button class="b" onclick="wakeDo('${w.id}','approve')">Zgoda</button> <button class="b2" onclick="wakeDo('${w.id}','always')">Zawsze zezwalaj</button> <button class="b2" onclick="wakeDo('${w.id}','reject')">Odmowa</button></div>`).join("")
-   +upBar+(noUsers?`<div class="banner warn" style="margin:10px 16px 0"><div class="dot"></div><div style="flex:1">🔐 Załóż konto administratora z hasłem – wtedy do panelu z innych urządzeń logujesz się kontem, a nie kluczem roju.</div><button class="b" onclick="TAB='ustawienia';buildNav();render(true)">Ustawienia → Konta</button> <button class="b2" onclick="store.set('noUsersHidden',true);drawWakeBar()">Później</button></div>`:""));
+   +(noUsers?`<div class="banner warn" style="margin:10px 16px 0"><div class="dot"></div><div style="flex:1">🔐 Załóż konto administratora z hasłem – wtedy do panelu z innych urządzeń logujesz się kontem, a nie kluczem roju.</div><button class="b" onclick="TAB='ustawienia';buildNav();render(true)">Ustawienia → Konta</button> <button class="b2" onclick="store.set('noUsersHidden',true);drawWakeBar()">Później</button></div>`:""));
 }
 async function wakeDo(id,action){ try{ await api("/api/wake",{json:{id,action}}); toast({approve:"Zgoda wysłana",always:"To urządzenie będzie dołączać bez pytania",reject:"Odmówiono",forget:"Usunięto z „zawsze zezwalaj”"}[action]); refresh(); }catch(e){ toast(e.message); } }
 
@@ -184,7 +200,7 @@ async function patchDevCfg(fields){
 }
 async function refresh(){
   if(refreshing) return; refreshing=true;
-  try{ const first=!S; S = await api("/api/state"); loadDevCfg(); if(first) buildNav(); render(false); drawWakeBar(); if(TAB==="urzadzenia"||TAB==="ustawienia") drawUpdates(); if(first) hashAction(); }catch(e){ if(S){ S._stale=true; } renderBannerOnly(e.message); }
+  try{ const first=!S; S = await api("/api/state"); loadDevCfg(); if(first) buildNav(); render(false); drawWakeBar(); updNavDot(); if(TAB==="ustawienia") drawUpdates(); if(first) hashAction(); }catch(e){ if(S){ S._stale=true; } renderBannerOnly(e.message); }
   refreshing=false;
 }
 
@@ -414,7 +430,7 @@ function vPulpit(){
   let ram=0, bud=0, lim=0; for(const n of on){ const r=rep(n.id); if(r){ ram+=r.metrics.ramTotal||0; bud+=r.ramBudget||0; lim+=r.ramLimit||r.ramBudget||0; } }
   const shares=modelShares();
   const js=jobs();
-  setHTML($("#main"), bannerHTML() + `
+  setHTML($("#main"), bannerHTML() + (updMsg()?`<div class="banner ok" style="margin-bottom:14px"><div class="dot"></div><div style="flex:1">⬆ ${esc(updMsg())}</div><a class="b2" href="${tabURL("ustawienia")}" onclick="event.preventDefault();goTab('ustawienia')">Ustawienia → Aktualizacje</a></div>`:"") + `
   <div class="card" style="margin-bottom:14px"><label class="check"><input type="checkbox" id="p_keepScreen" ${(DEVCFG&&DEVCFG.keepScreenOn)?"checked":""}> Pracuj przy wyłączonym ekranie</label></div>
   <div class="stats">
    <div class="card stat"><div class="v">${on.length} / ${ns.length}</div><div class="l">urządzeń dostępnych</div></div>
@@ -1618,9 +1634,8 @@ let DEV_OPEN = null;
 function vUrzadzenia(){
   $("#main").innerHTML = bannerHTML()+`<div class="row" style="margin-bottom:12px"><h3 style="margin:0;flex:3">Urządzenia</h3><div style="flex:0 0 auto"><button class="b" onclick="addDevice()">+ Dodaj urządzenie</button></div></div>
   <div id="devList"></div><div id="devEdit"></div>
-  <div class="card" id="modeBox" style="margin-top:14px">${modeBoxHTML()}</div>
-  <div id="updBox" style="margin-top:14px"></div>`;
-  updDevList(); drawUpdates(); if(DEV_OPEN) editDevice(DEV_OPEN);
+  <div class="card" id="modeBox" style="margin-top:14px">${modeBoxHTML()}</div>`;
+  updDevList(); if(DEV_OPEN) editDevice(DEV_OPEN); // aktualizacje przeniesione do „Ustawień”; tu per‑urządzenie (kolumna Wersja + „Aktualizuj”)
 }
 function drawUpdates(){
   const box=$("#updBox"); if(!box||!S) return;
