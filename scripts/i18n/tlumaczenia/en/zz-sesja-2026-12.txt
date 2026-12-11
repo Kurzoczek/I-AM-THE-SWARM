@@ -1,0 +1,12 @@
+2657	A new app version is available
+2658	Settings → Updates
+2659	Delete model from devices
+2660	⟳ Download again
+2661	No saved address – download from the model list
+2662	Download restarted
+2663	No device has this model
+2664	Delete from “{0}”
+2665	Delete from all ({0})
+2666	Delete model “{0}”
+2667	Deletes the model file from the chosen device. “From all” removes it from every device and turns off the swarm copying and downloading this model. If you leave copies, the swarm may recreate the model elsewhere.
+2668	Add tools

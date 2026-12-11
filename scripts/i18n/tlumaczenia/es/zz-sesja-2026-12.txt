@@ -1,0 +1,12 @@
+2657	Hay una nueva versión de la aplicación
+2658	Ajustes → Actualizaciones
+2659	Eliminar el modelo de los dispositivos
+2660	⟳ Descargar de nuevo
+2661	No hay dirección guardada: descárgalo desde la lista de modelos
+2662	Descarga reiniciada
+2663	Ningún dispositivo tiene este modelo
+2664	Eliminar de «{0}»
+2665	Eliminar de todos ({0})
+2666	Eliminar el modelo «{0}»
+2667	Elimina el archivo del modelo del dispositivo elegido. «De todos» lo quita de cada dispositivo y desactiva en el enjambre la copia y la descarga de este modelo. Si dejas copias, el enjambre puede recrear el modelo en otro lugar.
+2668	Añadir herramientas

@@ -1,0 +1,12 @@
+2657	Une nouvelle version de l'application est disponible
+2658	Paramètres → Mises à jour
+2659	Supprimer le modèle des appareils
+2660	⟳ Télécharger à nouveau
+2661	Aucune adresse enregistrée – téléchargez-le depuis la liste des modèles
+2662	Téléchargement relancé
+2663	Aucun appareil n'a ce modèle
+2664	Supprimer de « {0} »
+2665	Supprimer de tous ({0})
+2666	Supprimer le modèle « {0} »
+2667	Supprime le fichier du modèle de l'appareil choisi. « De tous » le retire de chaque appareil et désactive dans l'essaim la copie et le téléchargement de ce modèle. Si vous laissez des copies, l'essaim peut recréer le modèle ailleurs.
+2668	Ajouter des outils
