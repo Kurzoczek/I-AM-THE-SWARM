@@ -1297,7 +1297,7 @@ function drawModelCategories(){
    <div class="grid" style="grid-template-columns:1fr 1fr">
     <div><h3>Lokalnie dostępne</h3>${local.length?`<table><tr><th>Model</th><th>Rozmiar</th><th>Urządzenia</th></tr>${local.map(f=>{
       const hs=nodes().filter(n=>{const r=rep(n.id);return r&&alive(n.id)&&(r.modelFiles||[]).some(x=>x.name===f.name)});
-      return `<tr><td>${esc(f.name)}</td><td>${fmtB(f.size)}</td><td>${hs.map(n=>`<span class="badge ok">${esc(n.name)}</span>`).join(" ")||"—"}</td></tr>`;
+      return `<tr><td>${esc(f.name)}</td><td>${fmtB(f.size)}</td><td>${hs.map(n=>`<span class="badge ok">${esc(n.name)}</span>`).join(" ")||"—"}${can("operator")&&hs.length?` <button class="b2" style="padding:1px 7px;flex:none" title="Usuń model z urządzeń" onclick="modelDeleteDialog('${esc(f.name).replace(/'/g,"\\'")}')">🗑</button>`:""}</td></tr>`;
     }).join("")}</table>`:`<div class="muted small">Brak modeli lokalnych w tej kategorii.</div>`}</div>
     <div>${modelCategory==="multimodal"?`<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px"><button class="${mmKind?"b2":"b"}" style="padding:3px 9px" onclick="mmKind='';drawModelCategories()">wszystkie</button>${MM_KINDS.map(k=>`<button class="${mmKind===k.id?"b":"b2"}" style="padding:3px 9px" onclick="mmKind='${k.id}';drawModelCategories()">${esc(k.name)}</button>`).join("")}</div>`:""}
      <h3>Proponowane ze źródeł AI</h3>${MODEL_CATALOG.filter(m=>m.category===modelCategory&&(!mmKind||modelCategory!=="multimodal"||m.kind===mmKind)).map(m=>{
@@ -1591,6 +1591,26 @@ async function dlRedownload(node,did){
   const r=rep(node), d=r&&(r.downloads||[]).find(x=>x.id===did);
   if(!d||!d.url){ toast("Brak zapisanego adresu – pobierz z listy modeli"); return; }
   try{ await api(`/api/node/${node}/local/download`,{json:{url:d.url,dir:d.dir,name:d.name}}); toast("Pobieranie ponowione"); refresh(); }catch(e){ toast(e.message); }
+}
+
+// modelDeleteDialog – usuń model z wybranego urządzenia (albo ze wszystkich, co wyłącza też kopie/pobieranie).
+function modelDeleteDialog(name){
+  const hs=nodes().filter(n=>{const r=rep(n.id);return r&&alive(n.id)&&(r.modelFiles||[]).some(x=>x.name===name)});
+  if(!hs.length){ toast("Żadne urządzenie nie ma tego modelu"); return; }
+  modal(`<h3>Usuń model „${esc(name)}"</h3>
+   <p class="small muted">Usuwa plik modelu z wybranego urządzenia. „Ze wszystkich" usuwa go z każdego urządzenia i wyłącza w roju kopiowanie oraz pobieranie tego modelu. Jeśli zostawisz kopie, rój może odtworzyć model gdzie indziej.</p>
+   <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">
+    ${hs.map(n=>`<button class="b2" onclick="modelDelete('${esc(name).replace(/'/g,"\\'")}','${esc(n.id)}')">Usuń z „${esc(n.name)}"</button>`).join("")}
+    ${hs.length>1?`<button class="b2 danger" onclick="modelDelete('${esc(name).replace(/'/g,"\\'")}','')">Usuń ze wszystkich (${hs.length})</button>`:""}
+    <button class="b2" onclick="closeModal()">Anuluj</button></div>`);
+}
+async function modelDelete(name,node){
+  closeModal();
+  try{ const r=await api('/api/models/delete',{json:{name,node}});
+    toast(`Usunięto z ${(r.done||[]).length} urządz., zwolniono ${fmtB(r.freed||0)}`);
+    if(r.failed&&r.failed.length) toast(r.failed[0]);
+    refresh();
+  }catch(e){ toast(e.message); }
 }
 
 // ---------- Urządzenia ----------
