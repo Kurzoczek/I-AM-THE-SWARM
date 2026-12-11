@@ -1325,7 +1325,7 @@ function drawModelCategories(){
       return `<tr><td>${esc(f.name)}</td><td>${fmtB(f.size)}</td><td>${hs.map(n=>`<span class="badge ok">${esc(n.name)}</span>`).join(" ")||"—"}${can("operator")&&hs.length?` <button class="b2" style="padding:1px 7px;flex:none" title="Usuń model z urządzeń" onclick="modelDeleteDialog('${esc(f.name).replace(/'/g,"\\'")}')">🗑</button>`:""}</td></tr>`;
     }).join("")}</table>`:`<div class="muted small">Brak modeli lokalnych w tej kategorii.</div>`}</div>
     <div>${modelCategory==="multimodal"?`<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px"><button class="${mmKind?"b2":"b"}" style="padding:3px 9px" onclick="mmKind='';drawModelCategories()">wszystkie</button>${MM_KINDS.map(k=>`<button class="${mmKind===k.id?"b":"b2"}" style="padding:3px 9px" onclick="mmKind='${k.id}';drawModelCategories()">${esc(k.name)}</button>`).join("")}</div>`:""}
-     <h3>Proponowane ze źródeł AI</h3>${MODEL_CATALOG.filter(m=>m.category===modelCategory&&(!mmKind||modelCategory!=="multimodal"||m.kind===mmKind)).map(m=>{
+     <h3>Proponowane ze źródeł AI</h3><div class="listcap">${MODEL_CATALOG.filter(m=>m.category===modelCategory&&(!mmKind||modelCategory!=="multimodal"||m.kind===mmKind)).map(m=>{
       const rs=recommendationStatus(m,capacity);
       const downloadLabel=rs.ok?"Pobierz":"Pobierz mimo to";
       const downloadName=m.file||m.name+(m.category==="chat"||m.category==="text"?".gguf":".safetensors");
@@ -1340,7 +1340,7 @@ function drawModelCategories(){
        <button class="b2" style="margin-top:8px;margin-left:6px" onclick="hfFiles('${esc(m.url.replace("https://huggingface.co/","").split("/").slice(0,2).join("/"))}')">Opinie, pobrania, zaufanie…</button>
        <a class="small" style="margin-left:8px;color:var(--acc2)" href="${esc(m.url)}" target="_blank" rel="noopener">Strona modelu ↗</a>
       </div>`;
-    }).join("")}</div>
+    }).join("")}</div></div>
    </div>`);
 }
 async function proposeModelDownload(url,name){
@@ -2072,7 +2072,7 @@ async function drawPrograms(){
   const methodPL={pobranie:"pobierz z GitHuba",system:"menedżer pakietów systemu",winget:"winget",brew:"Homebrew"};
   box.innerHTML=`<h3>Programy dla narzędzi i usług – ${esc(nodeName(nid))}</h3>
    <p class="small muted">${d.android?"Android nie pozwala uruchamiać pobranych programów – na telefonie działają tylko silnik czatu wbudowany w aplikację i narzędzia na innych urządzeniach roju.":`Programy pobrane przez rój trafiają do folderu <code>${esc(d.dir)}</code> i nie wymagają uprawnień administratora. ${d.os==="linux"&&!d.rootHelper?"Instalacja z menedżera pakietów działa po zainstalowaniu aplikacji z paczki .deb/.rpm – inaczej użyj polecenia podanego przy programie.":""}`}</p>
-   ${d.packages.map(p=>{ const j=p.job; const busy=j&&j.status==="trwa";
+   <div class="listcap">${d.packages.map(p=>{ const j=p.job; const busy=j&&j.status==="trwa";
      return `<div class="ev" style="display:block"><div><b>${esc(p.name)}</b> ${p.installed?`<span class="pill st-done">zainstalowany</span>`:`<span class="pill st-queued">brak</span>`}</div>
       <div class="small muted">${esc(p.desc)}<br>Do: ${esc(p.for)}${p.size?" · "+esc(p.size):""}</div>
       ${p.installed?`<div class="small muted">${esc(p.installed)}</div>`:""}
@@ -2082,7 +2082,7 @@ async function drawPrograms(){
       <div style="margin-top:5px;display:flex;flex-wrap:wrap;gap:5px">${canInst&&!busy?(p.methods||[]).map(m=>`<button class="b2" onclick="installProg('${nid}','${p.id}','${m}')">${p.installed?"↻ Zainstaluj ponownie":"⬇ Zainstaluj"} (${methodPL[m]||m})</button>`).join(""):""}</div>
       ${!(p.methods||[]).length&&!p.installed&&p.manual?`<div class="small" style="margin-top:4px">Ręcznie: <code>${esc(p.manual)}</code></div>`:""}
       ${(p.extras||[]).length?`<div style="margin-top:6px">${p.extras.map(e=>{ const ej=e.job; const eb=ej&&ej.status==="trwa"; return `<div class="small">• ${esc(e.name)} (${esc(e.size)}) ${e.have?'<span style="color:var(--ok)">✓ pobrany</span>':eb?`– ${(ej.progress||0).toFixed(0)}%`:canInst&&!d.android?`<a href="#" onclick="installProg('${nid}','${e.id}');return false">pobierz</a>`:""}${ej&&ej.status==="błąd"?` <span style="color:var(--err)">${esc(ej.error)}</span>`:""}</div>`; }).join("")}</div>`:""}
-     </div>`; }).join("")}`;
+     </div>`; }).join("")}</div>`;
   const busy=d.packages.some(p=>(p.job&&p.job.status==="trwa")||(p.extras||[]).some(e=>e.job&&e.job.status==="trwa"));
   clearTimeout(PROG_POLL); if(busy&&TAB==="narzedzia") PROG_POLL=setTimeout(drawPrograms,2000);
 }
