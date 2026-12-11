@@ -2685,5 +2685,8 @@
  "Podpisywanie działań",
  "– opcjonalne wymaganie, by akcje z panelu były podpisane kluczem przeglądarki (tryb audyt/wymagaj). Daje niezaprzeczalny ślad, kto co zrobił; klucz prywatny nie opuszcza przeglądarki.",
  "Podpis aktualizacji",
- "Usunięto z {0} urządz., zwolniono {1}"
+ "Usunięto z {0} urządz., zwolniono {1}",
+ "Gdzie są dane aplikacji",
+ "– ustawienia, stan roju, dzienniki i pamięć podręczna leżą w folderze danych aplikacji. Gdy katalog, z którego uruchomiono program, jest zapisywalny, dane trafiają obok programu (tryb przenośny, podfolder",
+ "); gdy katalog instalacji jest tylko do odczytu (paczka systemowa, Android), używany jest katalog systemowy użytkownika. Modele, pobrane i wyniki są osobno i konfigurowalne, więc duży katalog modeli nie trafia obok programu. Dokładną ścieżkę aplikacja wypisuje przy starcie w dzienniku. Przy pierwszym uruchomieniu nowej wersji dane z poprzedniej lokalizacji kopiują się automatycznie, a modele zostają na miejscu."
 ]

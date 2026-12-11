@@ -14,3 +14,6 @@
 2684	– an optional requirement that panel actions be signed with a browser key (audit/enforce mode). It gives a non-repudiable trace of who did what; the private key never leaves the browser.
 2685	Update signing
 2686	Removed from {0} device(s), freed {1}
+2687	Where the app data is
+2688	– settings, swarm state, logs and cache live in the app data folder. If the directory the program was started from is writable, the data goes next to the program (portable mode, subfolder
+2689	); if the install directory is read-only (system package, Android), the user's system directory is used. Models, downloads and results are separate and configurable, so a large models folder does not land next to the program. The app prints the exact path in the log at startup. On the first run of a new version, data from the previous location is copied automatically, and models stay in place.
