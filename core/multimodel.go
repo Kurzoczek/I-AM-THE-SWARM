@@ -60,6 +60,68 @@ func hasImages(body map[string]any) bool {
 	return false
 }
 
+// lastUserHasImage – czy OSTATNIA wiadomość użytkownika zawiera obraz (nie tylko historia rozmowy).
+func lastUserHasImage(body map[string]any) bool {
+	msgs, _ := body["messages"].([]any)
+	for i := len(msgs) - 1; i >= 0; i-- {
+		m, _ := msgs[i].(map[string]any)
+		if m["role"] != "user" {
+			continue
+		}
+		if parts, ok := m["content"].([]any); ok {
+			for _, p := range parts {
+				if pm, ok := p.(map[string]any); ok && (pm["type"] == "image_url" || pm["type"] == "input_image") {
+					return true
+				}
+			}
+		}
+		return false // liczy się tylko najnowsza wiadomość użytkownika
+	}
+	return false
+}
+
+// stripImages – usuwa obrazy ze wszystkich wiadomości, zostawiając tekst. Dla modelu tekstowego,
+// żeby obrazy z wcześniejszych wiadomości nie blokowały czatu tekstowego (model bez mmproj je odrzuca).
+func stripImages(body map[string]any) map[string]any {
+	out := map[string]any{}
+	for k, v := range body {
+		out[k] = v
+	}
+	msgs, _ := body["messages"].([]any)
+	nm := make([]any, 0, len(msgs))
+	for _, x := range msgs {
+		m, ok := x.(map[string]any)
+		if !ok {
+			nm = append(nm, x)
+			continue
+		}
+		parts, ok := m["content"].([]any)
+		if !ok {
+			nm = append(nm, x) // treść tekstowa (string) – bez zmian
+			continue
+		}
+		kept := make([]any, 0, len(parts))
+		for _, p := range parts {
+			if pm, ok := p.(map[string]any); ok && (pm["type"] == "image_url" || pm["type"] == "input_image") {
+				continue // pomiń obraz
+			}
+			kept = append(kept, p)
+		}
+		nmsg := map[string]any{}
+		for k, v := range m {
+			nmsg[k] = v
+		}
+		if len(kept) == 0 {
+			nmsg["content"] = "" // wiadomość była samym obrazem – zostaje pusta tura
+		} else {
+			nmsg["content"] = kept
+		}
+		nm = append(nm, nmsg)
+	}
+	out["messages"] = nm
+	return out
+}
+
 // autoPurpose – do czego potrzebny jest model.
 func autoPurpose(body map[string]any) string {
 	if hasImages(body) {

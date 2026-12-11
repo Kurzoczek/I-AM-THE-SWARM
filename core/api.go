@@ -1426,19 +1426,29 @@ func (a *App) routeChatModel(w http.ResponseWriter, r *http.Request, body map[st
 	if !hasImages(body) {
 		return model, raw, true
 	}
-	// obraz w rozmowie: tylko model z projektorem obrazu (mmproj)
-	if vis, known := a.visionSupport(model); !vis {
-		if !a.anyVisionModel() {
-			httpErr(w, 400, "Żaden model w roju nie rozumie obrazów. Pobierz model multimodalny razem z plikiem mmproj: Modele → Modele multimodalne (np. Gemma 3, Qwen2.5-VL, SmolVLM).")
-			return "", nil, false
-		}
-		if known {
-			w.Header().Set("X-Swarm-Route", "wybrany model nie rozumie obrazów – użyto modelu multimodalnego")
-		}
-		model = "swarm-vision"
-		body["model"] = model
-		raw, _ = json.Marshal(body)
+	vis, known := a.visionSupport(model)
+	if vis {
+		return model, raw, true // wybrany model rozumie obrazy
 	}
+	// Model nie rozumie obrazów. Jeśli obrazy są tylko w HISTORII, a bieżąca wiadomość jest tekstowa,
+	// użytkownik chce pracować tekstowo – usuwamy stare obrazy zamiast blokować czat.
+	if !lastUserHasImage(body) {
+		body = stripImages(body)
+		raw, _ = json.Marshal(body)
+		w.Header().Set("X-Swarm-Route", "tryb tekstowy – pominięto obrazy z wcześniejszych wiadomości")
+		return model, raw, true
+	}
+	// Obraz jest w bieżącej wiadomości: potrzebny model z projektorem obrazu (mmproj).
+	if !a.anyVisionModel() {
+		httpErr(w, 400, "Żaden model w roju nie rozumie obrazów. Pobierz model multimodalny razem z plikiem mmproj: Modele → Modele multimodalne (np. Gemma 3, Qwen2.5-VL, SmolVLM).")
+		return "", nil, false
+	}
+	if known {
+		w.Header().Set("X-Swarm-Route", "wybrany model nie rozumie obrazów – użyto modelu multimodalnego")
+	}
+	model = "swarm-vision"
+	body["model"] = model
+	raw, _ = json.Marshal(body)
 	return model, raw, true
 }
 
