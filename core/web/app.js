@@ -595,6 +595,7 @@ function vCzat(){
   </div>
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatStrict" ${store.get("chatStrict",false)?"checked":""}> Tylko pełny model (nie schodź do mniejszego, czekaj na mocniejsze urządzenia)</label>
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatThink" ${store.get("chatThink",true)?"checked":""}> Pokazuj przebieg pracy i myślenie modelu (wczytywanie, urządzenia, rozumowanie)</label>
+  <label class="check" style="margin-top:0"><input type="checkbox" id="chatShowDesc" ${store.get("chatShowDesc",false)?"checked":""}> Pokazuj opisy i transkrypcje załączników w rozmowie (model tekstowy dostaje je zawsze)</label>
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatMulti" ${store.get("chatMulti",false)?"checked":""}> Zapytaj kilka modeli naraz i połącz odpowiedzi <a href="#" onclick="multiDialog();return false" class="small">(wybierz modele: <span id="multiList">${esc((store.get("multiModels",["swarm-chat","swarm-code"])).join(", "))}</span>)</a></label>
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatWeb" ${store.get("chatWeb",false)?"checked":""}> Wyszukaj w internecie i dołącz źródła do odpowiedzi</label>
   <div class="chatlog-wrap" style="position:relative"><div id="chatlog"></div><button id="chatToBottom" class="chat-tobottom hidden" aria-label="Przewiń do najnowszej wiadomości">⬇ Najnowsze</button></div>
@@ -612,6 +613,7 @@ function vCzat(){
   $("#chatModel").onchange = e=>store.set("chatModel", e.target.value);
   $("#chatStrict").onchange = e=>store.set("chatStrict", e.target.checked);
   $("#chatThink").onchange = e=>{ store.set("chatThink", e.target.checked); drawChat(); };
+  $("#chatShowDesc").onchange = e=>{ store.set("chatShowDesc", e.target.checked); drawChat(); };
   $("#chatMulti").onchange = e=>store.set("chatMulti", e.target.checked);
   $("#chatWeb").onchange = e=>store.set("chatWeb", e.target.checked);
   $("#sendBtn").onclick = sendChat;
@@ -787,7 +789,8 @@ function chatMsgHTML(m){
        ${j.error?`<div class="small" style="color:var(--err)">${esc(j.error)}</div>`:""}
        ${(j.files||[]).map(fileButtons).join("")}</div>`;
     }
-    const files=(m.files||[]).map(f=>`<div class="small" style="margin-top:5px"><a href="/api/files/${encodeURIComponent(f.id)}/view?key=${encodeURIComponent(KEY)}" target="_blank" rel="noopener" title="Otwórz załącznik">📎 ${esc(f.name)} · ${fmtB(f.size)}</a>${f.missing?' <span class="muted">(niedostępny)</span>':''}</div>`).join("");
+    const showDesc=store.get("chatShowDesc",false);
+    const files=(m.files||[]).map(f=>`<div class="small" style="margin-top:5px"><a href="/api/files/${encodeURIComponent(f.id)}/view?key=${encodeURIComponent(KEY)}" target="_blank" rel="noopener" title="Otwórz załącznik">📎 ${esc(f.name)} · ${fmtB(f.size)}</a>${f.missing?' <span class="muted">(niedostępny)</span>':''}${showDesc&&f.desc?`<div class="small muted" data-notr style="margin-top:3px;white-space:pre-wrap;border-left:2px solid var(--line);padding-left:8px">${esc(f.desc)}</div>`:""}</div>`).join("");
     const multi=(m.multi||[]).length?`<details data-k="multi-${CHAT.indexOf(m)}" style="margin-top:8px"><summary class="small">Odpowiedzi poszczególnych modeli (${m.multi.length})</summary>${m.multi.map(x=>`<div style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px"><div class="small"><b>${esc(x.model)}</b>${x.node?" · "+esc(x.node):""} · ${(x.seconds||0).toFixed(1)} s</div><div style="white-space:pre-wrap">${x.error?`<span style="color:var(--err)">${esc(x.error)}</span>`:`<span data-notr>${esc(x.text)}</span>`}</div></div>`).join("")}</details>`:"";
     const [content,th]=m.role==="assistant"?splitThink(m):[m.content,""];
     const web=(m.web&&m.web.results||[]).length?`<details style="margin-top:8px"><summary class="small">Źródła z internetu (${m.web.results.length})</summary>${m.web.results.map(x=>`<div style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title||x.url)}</a>${x.snippet?`<div class="small muted">${esc(x.snippet)}</div>`:""}<div class="small muted">${esc(x.source||m.web.provider||"")}</div></div>`).join("")}</details>`:"";
@@ -821,8 +824,41 @@ function base64Of(buffer){
   for(let i=0;i<bytes.length;i+=0x8000) binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
   return btoa(binary);
 }
-async function chatRequestMessages(signal){
+// chatModelVision – czy wybrany model rozumie obrazy (model multimodalny / swarm-vision).
+function chatModelVision(model){
+  if(model==="swarm-vision") return true;
+  if(["auto","swarm-chat","swarm-code","swarm-embedding","swarm-auto"].includes(model)) return false;
+  const m=allModels().find(x=>x.name===model); return !!(m&&m.vision);
+}
+// ensureFileDesc – leniwie tworzy i zapamiętuje w rozmowie opis/transkrypcję załącznika, którego
+// model tekstowy nie przetworzy (obraz → model wizyjny, audio/wideo → transkrypcja whisper).
+// Dzięki temu rozmowa zachowuje ciągłość po przełączeniu na model tekstowy, a obraz zostaje w historii.
+async function ensureFileDesc(f,signal){
+  if(f.desc) return f.desc;
+  f.descErr="";
+  try{
+    const blob=await chatFileBlob(f.id,signal);
+    if(f.kind==="image"){
+      const url=`data:${f.mime||blob.type||"image/png"};base64,${base64Of(await blob.arrayBuffer())}`;
+      const r=await fetch("/v1/chat/completions",{method:"POST",signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY},body:JSON.stringify({model:"swarm-vision",stream:false,messages:[
+        {role:"system",content:"Describe the image in full detail for someone who cannot see it: what it shows, every piece of visible text (transcribe it exactly), numbers, charts, layout and details that could matter later. Only the description. Write in "+LANG_NAME()+"."},
+        {role:"user",content:[{type:"text",text:"Opisz ten obraz."},{type:"image_url",image_url:{url}}]}
+      ]})});
+      const d=await r.json(); if(!r.ok) throw new Error((d.error&&d.error.message)||("HTTP "+r.status));
+      f.desc=((d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content)||"").trim();
+    }else if(f.kind==="media"){
+      const fd=new FormData(); fd.append("file",blob,f.name||"audio"); if(I18N.lang) fd.append("language",I18N.lang);
+      const r=await fetch("/v1/audio/transcriptions",{method:"POST",signal,headers:{"Authorization":"Bearer "+KEY},body:fd});
+      const d=await r.json(); if(!r.ok) throw new Error((d.error&&d.error.message)||("HTTP "+r.status));
+      f.desc=(d.text||"").trim();
+    }
+    if(f.desc) saveChat();
+    return f.desc;
+  }catch(e){ if(e.name==="AbortError") throw e; f.descErr=e.message; return ""; }
+}
+async function chatRequestMessages(signal,model){
   const out=[];
+  const vis=chatModelVision(model);
   let lastUser=-1; CHAT.forEach((m,i)=>{ if(m.role==="user") lastUser=i; });
   const sum=[...CHAT].reverse().find(m=>m.role==="summary"&&!m.compressed);
   if(sum) out.push({role:"system",content:"Summary of the earlier part of this conversation (older messages were compressed):\n"+sum.content});
@@ -838,7 +874,20 @@ async function chatRequestMessages(signal){
     let text=m.role==="assistant"?splitThink(m)[0]:(m.content||""); const images=[]; // myślenie nie wraca do modelu
     if(failure) text+=`\n\n[Answer interrupted: ${failure}]`;
     for(const f of m.files||[]){
-      if(f.kind==="media"){ text+=`\n\n[Attachment: ${f.name} – audio/video file, ${fmtB(f.size)}]`; continue; }
+      if(f.kind==="media"){
+        // audio/wideo: żaden model czatu nie przetworzy pliku wprost – wstaw transkrypcję (z pamięci rozmowy)
+        const d=await ensureFileDesc(f,signal);
+        text += d ? `\n\n[Transcript of attachment “${f.name}”:\n${d}\n]`
+                  : `\n\n[Attachment “${f.name}” (audio/video, ${fmtB(f.size)}) could not be processed${f.descErr?": "+f.descErr:""}]`;
+        continue;
+      }
+      if(f.kind==="image" && !vis){
+        // model tekstowy: zamiast obrazu wstaw jego opis (zapamiętany w rozmowie); obraz zostaje w historii
+        const d=await ensureFileDesc(f,signal);
+        text += d ? `\n\n[Description of image “${f.name}”:\n${d}\n]`
+                  : `\n\n[Image “${f.name}” could not be described${f.descErr?": "+f.descErr:""}]`;
+        continue;
+      }
       let blob;
       try{ blob=await chatFileBlob(f.id,signal); }
       catch(e){
@@ -944,7 +993,8 @@ async function sendChat(){
       CHAT.push({role:"assistant",toolJob:job.id}); drawChat();
     } else if(store.get("chatMulti",false) && ["chat","text"].includes(mode)){
       // to samo pytanie do kilku modeli (różne urządzenia), potem jedna połączona odpowiedź
-      const msgs=await chatRequestMessages(chatAbort.signal);
+      const models=store.get("multiModels",["swarm-chat","swarm-code"]);
+      const msgs=await chatRequestMessages(chatAbort.signal, models.every(chatModelVision)?"swarm-vision":"swarm-chat");
       let webSearch=null;
       if(store.get("chatWeb",false)){
         webSearch=await api("/api/local/web-search?q="+encodeURIComponent(txt)).catch(()=>null);
@@ -952,7 +1002,6 @@ async function sendChat(){
           msgs.unshift({role:"system",content:"Internet search results:\n"+webSearch.results.map((x,i)=>`${i+1}. ${x.title}\n${x.url}\n${x.snippet||""}`).join("\n\n")+"\nUse only relevant, cited sources."});
         }
       }
-      const models=store.get("multiModels",["swarm-chat","swarm-code"]);
       ans={role:"assistant",content:"",meta:`pytam ${models.length} modele naraz…`}; CHAT.push(ans); drawChat();
       const t0=Date.now();
       const res=await fetch("/v1/swarm/multi",{method:"POST",signal:chatAbort.signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY},body:JSON.stringify({models,messages:msgs,combine:store.get("multiCombine","swarm-chat"),swarm:{lang:I18N.lang}})});
@@ -974,7 +1023,7 @@ async function sendChat(){
       ans.meta="wysyłanie do roju…"; drawChat();
     }
     for(let attempt=0;;attempt++){
-      const msgs=await chatRequestMessages(chatAbort.signal);
+      const msgs=await chatRequestMessages(chatAbort.signal, model);
       if(DEVCFG&&DEVCFG.ragEnabled&&userMessage){
         const rag=await api("/api/local/rag/search?q="+encodeURIComponent(userMessage.content||txt)).catch(()=>null);
         if(rag&&rag.entries&&rag.entries.length){

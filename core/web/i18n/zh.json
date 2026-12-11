@@ -866,6 +866,7 @@
 "Podłączanie aplikacji AI": "连接 AI 应用",
 "Podłączenie innej aplikacji AI przez API": "通过 API 连接其他 AI 应用",
 "Pokazać takie repozytoria?": "显示此类仓库？",
+"Pokazuj opisy i transkrypcje załączników w rozmowie (model tekstowy dostaje je zawsze)": "在对话中显示附件的描述和转写（文本模型始终会收到它们）",
 "Pokazuj przebieg pracy i myślenie modelu (wczytywanie, urządzenia, rozumowanie)": "显示工作过程和模型的思考（载入、设备、推理）",
 "Pokaż": "显示",
 "Pokaż nieoficjalne repozytoria": "显示非官方仓库",

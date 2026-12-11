@@ -17,3 +17,4 @@
 2687	Dónde están los datos de la aplicación
 2688	– los ajustes, el estado del enjambre, los registros y la caché están en la carpeta de datos de la aplicación. Si el directorio desde el que se inició el programa permite escritura, los datos van junto al programa (modo portátil, subcarpeta
 2689	); si el directorio de instalación es de solo lectura (paquete del sistema, Android), se usa el directorio del sistema del usuario. Los modelos, las descargas y los resultados están separados y son configurables, así que una carpeta de modelos grande no acaba junto al programa. La aplicación muestra la ruta exacta en el registro al iniciarse. En la primera ejecución de una versión nueva, los datos de la ubicación anterior se copian automáticamente, y los modelos permanecen en su lugar.
+2690	Mostrar descripciones y transcripciones de los adjuntos en la conversación (el modelo de texto siempre las recibe)

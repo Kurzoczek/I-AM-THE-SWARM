@@ -866,6 +866,7 @@
 "Podłączanie aplikacji AI": "Під'єднання застосунків ШІ",
 "Podłączenie innej aplikacji AI przez API": "Під'єднання іншого застосунку ШІ через API",
 "Pokazać takie repozytoria?": "Показати такі репозиторії?",
+"Pokazuj opisy i transkrypcje załączników w rozmowie (model tekstowy dostaje je zawsze)": "Показувати описи й транскрипції вкладень у розмові (текстова модель завжди їх отримує)",
 "Pokazuj przebieg pracy i myślenie modelu (wczytywanie, urządzenia, rozumowanie)": "Показувати хід роботи й міркування моделі (завантаження, пристрої, міркування)",
 "Pokaż": "Показати",
 "Pokaż nieoficjalne repozytoria": "Показати неофіційні репозиторії",

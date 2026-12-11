@@ -946,6 +946,7 @@
 "Podłączanie aplikacji AI": "Connecting AI apps",
 "Podłączenie innej aplikacji AI przez API": "Connecting another AI app through the API",
 "Pokazać takie repozytoria?": "Show such repositories?",
+"Pokazuj opisy i transkrypcje załączników w rozmowie (model tekstowy dostaje je zawsze)": "Show attachment descriptions and transcripts in the conversation (the text model always gets them)",
 "Pokazuj przebieg pracy i myślenie modelu (wczytywanie, urządzenia, rozumowanie)": "Show the work progress and the model's thinking (loading, devices, reasoning)",
 "Pokaż": "Show",
 "Pokaż nieoficjalne repozytoria": "Show unofficial repositories",

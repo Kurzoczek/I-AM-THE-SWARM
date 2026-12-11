@@ -17,3 +17,4 @@
 2687	Où sont les données de l'application
 2688	– les réglages, l'état de l'essaim, les journaux et le cache se trouvent dans le dossier de données de l'application. Si le dossier d'où le programme a été lancé est accessible en écriture, les données sont placées à côté du programme (mode portable, sous-dossier
 2689	) ; si le dossier d'installation est en lecture seule (paquet système, Android), le dossier système de l'utilisateur est utilisé. Les modèles, les téléchargements et les résultats sont séparés et configurables, de sorte qu'un gros dossier de modèles ne se retrouve pas à côté du programme. L'application affiche le chemin exact dans le journal au démarrage. Au premier lancement d'une nouvelle version, les données de l'emplacement précédent sont copiées automatiquement, et les modèles restent en place.
+2690	Afficher les descriptions et transcriptions des pièces jointes dans la conversation (le modèle texte les reçoit toujours)
