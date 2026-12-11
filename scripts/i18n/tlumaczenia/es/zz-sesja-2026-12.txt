@@ -10,3 +10,5 @@
 2666	Eliminar el modelo «{0}»
 2667	Elimina el archivo del modelo del dispositivo elegido. «De todos» lo quita de cada dispositivo y desactiva en el enjambre la copia y la descarga de este modelo. Si dejas copias, el enjambre puede recrear el modelo en otro lugar.
 2668	Añadir herramientas
+2669	⬇ Recientes
+2670	Desplázate al mensaje más reciente

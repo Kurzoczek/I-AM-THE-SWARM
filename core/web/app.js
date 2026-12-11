@@ -597,7 +597,7 @@ function vCzat(){
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatThink" ${store.get("chatThink",true)?"checked":""}> Pokazuj przebieg pracy i myślenie modelu (wczytywanie, urządzenia, rozumowanie)</label>
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatMulti" ${store.get("chatMulti",false)?"checked":""}> Zapytaj kilka modeli naraz i połącz odpowiedzi <a href="#" onclick="multiDialog();return false" class="small">(wybierz modele: <span id="multiList">${esc((store.get("multiModels",["swarm-chat","swarm-code"])).join(", "))}</span>)</a></label>
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatWeb" ${store.get("chatWeb",false)?"checked":""}> Wyszukaj w internecie i dołącz źródła do odpowiedzi</label>
-  <div id="chatlog"></div>
+  <div class="chatlog-wrap" style="position:relative"><div id="chatlog"></div><button id="chatToBottom" class="chat-tobottom hidden" aria-label="Przewiń do najnowszej wiadomości">⬇ Najnowsze</button></div>
   <div id="chatModes" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"></div>
   <div id="chatModeHint" class="small muted" style="margin-top:4px"></div>
   <div id="chatAttachments" class="small" style="margin:8px 0"></div>
@@ -646,7 +646,11 @@ function vCzat(){
   $("#squeezeBtn").onclick = squeezeNow;
   $("#toolBtn").onclick = ()=>toolDialog(true);
   $("#chatIn").onkeydown = e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); sendChat(); } };
-  drawChat();
+  // przewijanie czatu: przyklejone do dołu + przycisk „⬇ Najnowsze", gdy jesteś wyżej
+  { const log=$("#chatlog"), btn=$("#chatToBottom");
+    if(log) log.addEventListener("scroll",()=>{ if(log.scrollHeight-log.scrollTop-log.clientHeight<80) chatNewBelow(false); });
+    if(btn) btn.onclick=()=>{ const l=$("#chatlog"); if(l) l.scrollTop=l.scrollHeight; chatNewBelow(false); }; }
+  drawChat(true); // pierwszy widok: zjedź na dół
   drawChatAttachments();
   drawChatModes();
   // wklejanie ze schowka: obrazy i pliki trafiają do załączników, tekst wkleja się normalnie
@@ -737,14 +741,19 @@ function fileButtons(fid){
    <a class="b2" style="display:inline-block;text-decoration:none;color:var(--text);padding:5px 10px;border-radius:8px;border:1px solid var(--line)" href="/api/files/${f.id}/download?key=${encodeURIComponent(KEY)}">⬇ Pobierz</a>
    <button class="b2" onclick="saveFileTo('${f.id}')">💾 Zapisz na urządzeniu…</button></div>`;
 }
-function drawChat(){
+// chatNewBelow – pokaż/ukryj pływający przycisk „⬇ Najnowsze"
+function chatNewBelow(show){ const b=$("#chatToBottom"); if(b) b.classList.toggle("hidden", !show); }
+function drawChat(force){
   const log=$("#chatlog"); if(!log) return;
+  // przyklejone do dołu: zjeżdżaj za nowymi tylko, gdy użytkownik jest już blisko dołu (albo wymuszono)
+  const atBottom = force || (log.scrollHeight - log.scrollTop - log.clientHeight < 80);
   let html="", group=[];
   const flush=()=>{ if(group.length){ html+=`<details class="squeezed" data-k="sq-${group[0].at||CHAT.indexOf(group[0])}"><summary>🗜 Skompresowane wiadomości (${group.filter(m=>m.role!=="summary").length}) – kliknij, żeby przeczytać</summary>${group.map(chatMsgHTML).join("")}</details>`; group=[]; } };
   for(const m of CHAT){ if(m.compressed) group.push(m); else { flush(); html+=chatMsgHTML(m); } }
   flush();
   log.innerHTML = html || `<div class="muted" style="padding:20px">Rozmowa trafia do roju: koordynator wybiera urządzenie, które najlepiej da radę. Jeśli urządzenie zniknie w trakcie, odpowiedź będzie dokończona na innym.</div>`;
-  log.scrollTop=log.scrollHeight;
+  if(atBottom){ log.scrollTop=log.scrollHeight; chatNewBelow(false); }
+  else chatNewBelow(true); // nowa treść poniżej widoku – pokaż przycisk zamiast wyrywać użytkownika
 }
 // kroki pracy nad odpowiedzią (wczytywanie modelu, urządzenia, przeniesienia) – kolejne stany procentowe
 // tego samego wczytywania zastępują poprzedni wpis zamiast mnożyć listę

@@ -10,3 +10,5 @@
 2666	Supprimer le modèle « {0} »
 2667	Supprime le fichier du modèle de l'appareil choisi. « De tous » le retire de chaque appareil et désactive dans l'essaim la copie et le téléchargement de ce modèle. Si vous laissez des copies, l'essaim peut recréer le modèle ailleurs.
 2668	Ajouter des outils
+2669	⬇ Récents
+2670	Aller au message le plus récent

@@ -2667,5 +2667,7 @@
  "Usuń ze wszystkich ({0})",
  "Usuń model „{0}\"",
  "Usuwa plik modelu z wybranego urządzenia. „Ze wszystkich\" usuwa go z każdego urządzenia i wyłącza w roju kopiowanie oraz pobieranie tego modelu. Jeśli zostawisz kopie, rój może odtworzyć model gdzie indziej.",
- "Dodaj narzędzia"
+ "Dodaj narzędzia",
+ "⬇ Najnowsze",
+ "Przewiń do najnowszej wiadomości"
 ]

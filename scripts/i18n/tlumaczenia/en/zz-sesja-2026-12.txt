@@ -10,3 +10,5 @@
 2666	Delete model “{0}”
 2667	Deletes the model file from the chosen device. “From all” removes it from every device and turns off the swarm copying and downloading this model. If you leave copies, the swarm may recreate the model elsewhere.
 2668	Add tools
+2669	⬇ Latest
+2670	Scroll to the latest message
