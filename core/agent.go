@@ -856,7 +856,14 @@ func (a *Agent) runTool(ctx context.Context, j *Job) {
 			forceKilled("narzędzie „" + tool.Title + "”")
 		}
 		retry := tctx.Err() == nil // przekroczenie czasu = bez ponawiania
-		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: "program zakończył się błędem: " + err.Error(), Log: lg, Retry: retry})
+		msg := "program zakończył się błędem: " + err.Error()
+		if reason := strings.TrimSpace(redactSecrets(out.lastLines(4))); reason != "" {
+			msg += " — " + shorten(reason, 400) // powód z wyjścia programu, nie samo „exit status N”
+		}
+		if lg != "" {
+			logf("Zadanie %s – narzędzie „%s” zakończyło się błędem (%s). Wyjście programu:\n%s", j.ID, tool.Title, err.Error(), lg)
+		}
+		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: msg, Log: lg, Retry: retry})
 		return
 	}
 	files := toolOutputFiles(outDir, tool.OutputGlob)
@@ -977,6 +984,17 @@ func (o *toolOutput) snapshot() (string, float64) {
 func (o *toolOutput) log() string {
 	lg, _ := o.snapshot()
 	return tail(lg, toolLogChars)
+}
+
+// lastLines – ostatnie n niepustych linii wyjścia programu, do zwięzłego powodu błędu.
+func (o *toolOutput) lastLines(n int) string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	ls := o.lines
+	if len(ls) > n {
+		ls = ls[len(ls)-n:]
+	}
+	return strings.Join(ls, " · ")
 }
 
 // lastPercent – the last percentage (0–100, comma or dot) in an output line.
