@@ -52,7 +52,11 @@ func main() {
 	setupResolver() // Android: DNS z sieci telefonu (bez /etc/resolv.conf)
 	useBundledLlama()
 
+	migrated := migrateAppDataIfNeeded(*dataDir)
 	openFileLog(*dataDir)
+	if migrated {
+		logf("Przeniesiono dane aplikacji do %s (modele, pobrane i wyniki zostają na miejscu).", *dataDir)
+	}
 	cfg, err := loadConfig(*dataDir)
 	if err != nil {
 		log.Fatalf("Błąd konfiguracji: %v", err)

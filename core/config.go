@@ -119,10 +119,8 @@ type Config struct {
 	mu   *sync.Mutex
 }
 
-func defaultDataDir() string {
-	if d := os.Getenv("SWARM_DATA"); d != "" {
-		return d
-	}
+// osDataDir – katalog danych w systemie (gdy tryb przenośny jest niedostępny).
+func osDataDir() string {
 	home, _ := os.UserHomeDir()
 	switch {
 	case runtime.GOOS == "windows":
@@ -135,6 +133,60 @@ func defaultDataDir() string {
 		return filepath.Join(home, "Library", "Application Support", "IamTheSwarm")
 	}
 	return filepath.Join(home, ".local", "share", "iamtheswarm")
+}
+
+// exeDir – katalog, w którym leży plik wykonywalny (po rozwiązaniu dowiązań).
+func exeDir() string {
+	e, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if r, err := filepath.EvalSymlinks(e); err == nil {
+		e = r
+	}
+	return filepath.Dir(e)
+}
+
+// dirWritable – czy w katalogu można utworzyć pliki (test zapisu).
+func dirWritable(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return false
+	}
+	f := filepath.Join(dir, ".swarm-write-test")
+	if err := os.WriteFile(f, []byte("ok"), 0o644); err != nil {
+		return false
+	}
+	os.Remove(f)
+	return true
+}
+
+// portableDataDir – katalog danych obok programu (tryb przenośny), jeśli katalog
+// instalacji jest zapisywalny; inaczej "" i wracamy do katalogu systemowego.
+func portableDataDir() string {
+	d := exeDir()
+	if d == "" {
+		return ""
+	}
+	base := filepath.Join(d, "dane")
+	if !dirWritable(base) {
+		return ""
+	}
+	return base
+}
+
+// defaultDataDir – SWARM_DATA, potem tryb przenośny (obok programu),
+// a gdy katalog instalacji jest tylko do odczytu – katalog systemowy.
+func defaultDataDir() string {
+	if d := os.Getenv("SWARM_DATA"); d != "" {
+		return d
+	}
+	if p := portableDataDir(); p != "" {
+		return p
+	}
+	return osDataDir()
 }
 
 func defaultDirs() Dirs {
@@ -187,6 +239,11 @@ func loadConfig(dataDir string) (*Config, error) {
 	if hn, err := os.Hostname(); err == nil {
 		c.Name = hn
 	}
+	pdd := portableDataDir()
+	portable := pdd != "" && dataDir == pdd && os.Getenv("SWARM_DATA") == ""
+	if portable {
+		c.Dirs.Cache = filepath.Join(dataDir, "cache") // cache idzie z danymi aplikacji (obok programu)
+	}
 	b, err := os.ReadFile(p)
 	if err == nil {
 		if err := json.Unmarshal(b, c); err == nil {
@@ -206,6 +263,9 @@ func loadConfig(dataDir string) (*Config, error) {
 			log.Printf("Plik ustawień był uszkodzony (%v) – zachowany jako %s; %s", err,
 				filepath.Base(broken), map[bool]string{true: "przywrócono ostatnią dobrą kopię", false: "start z ustawieniami domyślnymi"}[restored])
 		}
+	}
+	if portable && c.Dirs.Cache == defaultDirs().Cache {
+		c.Dirs.Cache = filepath.Join(dataDir, "cache") // stary domyślny cache → obok danych aplikacji
 	}
 	c.path = p
 	if c.mu == nil {
