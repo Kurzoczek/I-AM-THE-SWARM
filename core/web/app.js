@@ -1964,7 +1964,7 @@ function vNarzedzia(){
    <p class="muted small">Narzędzia to programy uruchamiane przez rój: obrazy, muzyka, wideo, mowa, transkrypcja, konwersje. Każde urządzenie ma własną listę – rój zleca zadanie temu, które ma narzędzie o potrzebnym przeznaczeniu i dość pamięci. Tryby czatu 🖼 Obraz, 🎬 Wideo i 🎵 Muzyka korzystają właśnie z nich.</p>
    <div style="overflow:auto"><table id="toolT"><tr><td class="muted">Wczytywanie narzędzi z urządzeń…</td></tr></table></div></div>
   <div class="grid" style="margin-top:14px;grid-template-columns:repeat(auto-fill,minmax(360px,1fr))">
-   <div class="card"><h3>Dodaj narzędzie</h3>
+   <div class="card"><h3>Dodaj narzędzia</h3>
     <label>Urządzenie</label><select id="tnNode">${nodes().map(n=>`<option value="${n.id}" ${n.id===sel?"selected":""}>${esc(n.name)} – ${platIcon(n.platform)}</option>`).join("")}</select>
     <label>Szablon</label><select id="tnPre">${Object.keys(TOOL_PRESETS).map(k=>`<option>${esc(k)}</option>`).join("")}</select>
     <div id="tnNote" class="small muted" style="margin-top:6px"></div>
