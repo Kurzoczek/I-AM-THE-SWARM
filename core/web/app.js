@@ -58,7 +58,8 @@ async function api(path, opt={}){
   if(KEY) o.headers["Authorization"] = "Bearer "+KEY;
   if(o.json !== undefined){ o.body = JSON.stringify(o.json); o.headers["Content-Type"]="application/json"; if(!o.method) o.method="POST"; }
   const _m = (o.method||"GET").toUpperCase();
-  if(!o._nosign && KEY && KEY.indexOf("sess-")===0 && _m!=="GET" && _m!=="HEAD"){
+  // sign small JSON actions only (uploads/raw bodies are exempt – server verifies JSON actions)
+  if(!o._nosign && o.json!==undefined && KEY && KEY.indexOf("sess-")===0 && _m!=="GET" && _m!=="HEAD"){
     Object.assign(o.headers, await SIG.headers(_m, path.split("?")[0], o.body||""));
   }
   const r = await fetch(path, o);

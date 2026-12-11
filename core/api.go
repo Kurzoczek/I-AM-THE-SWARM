@@ -1077,6 +1077,12 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, "Zły klucz publiczny aktualizacji – oczekiwano ed25519 w base64 (32 bajty) albo pusty")
 		return
 	}
+	switch q.SignActions {
+	case "", "off", "audit", "enforce":
+	default:
+		httpErr(w, 400, "signActions: off | audit | enforce")
+		return
+	}
 	_, err := a.cl.Apply(func(st *State) {
 		if q.Fallbacks == nil {
 			q.Fallbacks = map[string][]string{}
@@ -1113,6 +1119,9 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 				act = "ZMIENIONO"
 			}
 			st.addEvent("warn", fmt.Sprintf("Zaufany klucz podpisu aktualizacji: %s (%s)", act, who))
+		}
+		if q.SignActions != st.Settings.SignActions {
+			st.addEvent("warn", fmt.Sprintf("Podpisywanie działań: %s (%s)", map[string]string{"": "wyłączone", "off": "wyłączone", "audit": "audyt", "enforce": "WYMAGANE"}[q.SignActions], who))
 		}
 		for id := range st.Nodes {
 			if q.UpdateSilent[id] != st.Settings.UpdateSilent[id] {

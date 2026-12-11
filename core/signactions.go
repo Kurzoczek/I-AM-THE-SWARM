@@ -15,12 +15,15 @@ package main
 // wired in AUDIT mode first (callers log, do not reject) so the client can roll out before enforcement.
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"io"
 	"math/big"
 	"net/http"
 	"strconv"
@@ -128,6 +131,56 @@ func (a *App) checkActionSig(r *http.Request, body []byte) actionSigResult {
 	}
 	res.Valid = true
 	return res
+}
+
+// enforceActionSig – for a state-changing action by a logged-in user, verify the signature bound to
+// their session. Returns true if it has already answered the request (rejected). Modes (Settings.
+// SignActions): ""/off = skip; audit = verify and log a bad/missing signature, don't reject; enforce =
+// reject anything not validly signed. Only small JSON actions are checked — uploads/raw bodies and
+// "this device"/cluster-key traffic are exempt (the body would be too large to buffer and re-serve).
+func (a *App) enforceActionSig(w http.ResponseWriter, r *http.Request, id Identity) bool {
+	switch r.Method {
+	case "GET", "HEAD", "OPTIONS":
+		return false
+	}
+	if id.Via != "session" { // cluster key / local "this device" are not user-signed actions
+		return false
+	}
+	if !strings.Contains(r.Header.Get("Content-Type"), "json") {
+		return false // only sign small JSON actions
+	}
+	mode := ""
+	a.cl.View(func(s *State) { mode = s.Settings.SignActions })
+	if mode == "" || mode == "off" {
+		return false
+	}
+	var body []byte
+	if r.Body != nil {
+		body, _ = io.ReadAll(io.LimitReader(r.Body, 1<<20)) // JSON actions are small
+		r.Body = io.NopCloser(bytes.NewReader(body))        // re-serve to the handler
+	}
+	res := a.checkActionSig(r, body)
+	if res.Valid {
+		return false
+	}
+	reason := res.Reason
+	if !res.Present {
+		reason = "brak podpisu działania"
+	}
+	if mode == "enforce" {
+		a.cl.Apply(func(st *State) {
+			st.addEvent("warn", fmt.Sprintf("Odrzucono niepodpisane działanie %s %s (%s) – %s", r.Method, r.URL.Path, id.Name, reason))
+		})
+		httpErr(w, 403, "To działanie wymaga podpisu – odśwież panel i zaloguj się ponownie")
+		return true
+	}
+	// audit: log a present-but-invalid signature (tamper/replay signal); a plain missing one is quiet
+	if res.Present {
+		a.cl.Apply(func(st *State) {
+			st.addEvent("warn", fmt.Sprintf("Niepoprawny podpis działania %s %s (%s) – %s", r.Method, r.URL.Path, id.Name, res.Reason))
+		})
+	}
+	return false
 }
 
 // handleMySignKey – bind an ephemeral action-signing public key to the caller's current session.

@@ -179,6 +179,9 @@ func (a *App) need(level int, h http.HandlerFunc) http.HandlerFunc {
 			httpErr(w, 403, "Brak uprawnień (potrzebna rola: "+levelRole(level)+", masz: "+id.Role+")")
 			return
 		}
+		if a.enforceActionSig(w, r, id) { // podpis działań (gdy włączone) – może odrzucić
+			return
+		}
 		// dalej (np. do koordynatora) żądanie idzie już w imieniu tego użytkownika
 		r.Header.Set("X-Swarm-User", id.Name)
 		r.Header.Set("X-Swarm-Role", id.Role)

@@ -108,6 +108,7 @@ type Settings struct {
 	APIOpenLAN        bool                `json:"apiOpenLan"`      // API AI bez klucza z sieci domowej
 	OllamaPort        int                 `json:"ollamaPort"`      // 0 = wyłączone; np. 11434
 	UpdateKey         string              `json:"updateKey"`       // zaufany klucz publiczny aktualizacji (ed25519 base64); pusty = stała wbudowana
+	SignActions       string              `json:"signActions"`     // "" / off | audit | enforce – podpisywanie działań użytkowników (JSON)
 	Routines          []Routine           `json:"routines"`
 }
 
