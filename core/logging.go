@@ -11,7 +11,6 @@ package main
 
 import (
 	"regexp"
-	"runtime/debug"
 	"strings"
 	"sync/atomic"
 )
@@ -68,7 +67,6 @@ func logAt(level int32, format string, a ...any) {
 }
 
 func logDbg(format string, a ...any) { logAt(logDebug, format, a...) }
-func logVrb(format string, a ...any) { logAt(logVerbose, format, a...) }
 
 // --- secret masking ---
 
@@ -97,14 +95,6 @@ func redactPath(p, rawQuery string) string {
 		return p
 	}
 	return redactSecrets(p + "?" + rawQuery)
-}
-
-// recoverPanic – logs a handler panic with its stack (always, regardless of level) so a crash in
-// the field leaves a trace. Returns true if it recovered one.
-func recoverPanic(where string) {
-	if e := recover(); e != nil {
-		logf("PANIKA w %s: %v\n%s", where, e, redactSecrets(string(debug.Stack())))
-	}
 }
 
 // ring buffer resize support
