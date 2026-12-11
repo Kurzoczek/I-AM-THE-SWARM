@@ -826,6 +826,7 @@ func (c *Cluster) proxyToLeader(w http.ResponseWriter, r *http.Request) {
 	if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && r.Header.Get("X-Swarm-Client") == "" {
 		r.Header.Set("X-Swarm-Client", h)
 	}
+	stripBrowserCSRFHeaders(r) // proxied to the leader, key-authenticated – not a browser CSRF
 	p.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		httpErr(w, 502, "Koordynator nie odpowiada: "+err.Error())
 	}

@@ -148,3 +148,20 @@ func TestDownloadSSRFGuard(t *testing.T) {
 		t.Error("public IP wrongly refused as local")
 	}
 }
+
+// A node->node proxied panel action must not carry the browser's Origin/Sec-Fetch headers to the
+// target, or its browserGuard rejects every state-changing proxied call as CSRF (the cross-device
+// download/model-delete bug). Re-pinned after re-enabling cross-device actions (now signed).
+func TestProxyStripsBrowserCSRFHeaders(t *testing.T) {
+	r := httptest.NewRequest("DELETE", "http://panel.local:8080/api/local/download/x/remove", nil)
+	r.Header.Set("Origin", "http://panel.local:8080")
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	r.Host = "device-b.local:8080" // forwarded to the target node: its Host differs
+	if !crossSite(r) {
+		t.Fatal("warunek wstępny: z przekazanym Origin to wygląda na cross-site")
+	}
+	stripBrowserCSRFHeaders(r)
+	if crossSite(r) {
+		t.Fatal("po zdjęciu nagłówków przeglądarki proxied call nie może być cross-site")
+	}
+}
