@@ -1,0 +1,16 @@
+2671	En cada dispositivo se ve su
+2672	versión
+2673	, y cuando hay una nueva versión – el botón
+2674	, el modelo permanece en memoria).
+2675	La vista completa y los ajustes de actualización (canal beta/estable, modo de instalación, actualización de todo el enjambre uno por uno, firma de versiones) están en
+2676	. Cuando hay una nueva versión, junto a la pestaña
+2677	se muestra un punto verde, y en
+2678	se muestra información sobre la versión disponible.
+2679	Actualizaciones (por dispositivo)
+2680	– resumen de las versiones de los dispositivos y de la versión disponible,
+2681	(uno por uno, sin detener el enjambre), canal y modo de instalación, y tiempo para terminar las tareas.
+2682	: puedes establecer tu propia clave pública; entonces los dispositivos instalan solo versiones firmadas con tu clave sin conexión (ni siquiera un GitHub comprometido podrá colar código). Detalles: docs/PODPISYWANIE-AKTUALIZACJI.md.
+2683	Firma de acciones
+2684	– un requisito opcional de que las acciones del panel estén firmadas con una clave del navegador (modo auditoría/exigir). Deja un rastro innegable de quién hizo qué; la clave privada nunca sale del navegador.
+2685	Firma de actualizaciones
+2686	Eliminado de {0} dispositivo(s), liberado {1}

@@ -1,0 +1,16 @@
+2671	Pour chaque appareil s'affiche sa
+2672	version
+2673	, et lorsqu'une nouvelle version existe – le bouton
+2674	, le modèle reste en mémoire).
+2675	La vue complète et les réglages des mises à jour (canal bêta/stable, mode d'installation, mise à jour de tout l'essaim un par un, signature des versions) sont dans
+2676	. Lorsqu'une nouvelle version est disponible, à côté de l'onglet
+2677	affiche un point vert, et sur
+2678	s'affiche une information sur la version disponible.
+2679	Mises à jour (par appareil)
+2680	– aperçu des versions des appareils et de la version disponible,
+2681	(un par un, sans arrêter l'essaim), canal et mode d'installation, et délai pour terminer les tâches.
+2682	 : vous pouvez définir votre propre clé publique ; les appareils n'installent alors que les versions signées avec votre clé hors ligne (même un GitHub compromis ne pourra pas injecter de code). Détails : docs/PODPISYWANIE-AKTUALIZACJI.md.
+2683	Signature des actions
+2684	– une exigence facultative : les actions du panneau doivent être signées avec une clé du navigateur (mode audit/exiger). Cela fournit une trace non répudiable de qui a fait quoi ; la clé privée ne quitte jamais le navigateur.
+2685	Signature des mises à jour
+2686	Supprimé de {0} appareil(s), {1} libéré

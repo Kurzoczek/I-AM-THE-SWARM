@@ -2669,5 +2669,21 @@
  "Usuwa plik modelu z wybranego urządzenia. „Ze wszystkich\" usuwa go z każdego urządzenia i wyłącza w roju kopiowanie oraz pobieranie tego modelu. Jeśli zostawisz kopie, rój może odtworzyć model gdzie indziej.",
  "Dodaj narzędzia",
  "⬇ Najnowsze",
- "Przewiń do najnowszej wiadomości"
+ "Przewiń do najnowszej wiadomości",
+ "Przy każdym urządzeniu widać jego",
+ "wersję",
+ ", a gdy jest nowe wydanie – przycisk",
+ ", model zostaje w pamięci).",
+ "Pełny przegląd i ustawienia aktualizacji (kanał beta/stabilny, tryb instalacji, aktualizacja całego roju po kolei, podpis wydań) są w",
+ ". Gdy jest nowa wersja, przy zakładce",
+ "świeci zielona kropka, a na",
+ "widać informację o dostępnym wydaniu.",
+ "Aktualizacje (per urządzenie)",
+ "– przegląd wersji urządzeń i dostępnego wydania,",
+ "(po kolei, bez zatrzymywania roju), kanał i tryb instalacji oraz czas na dokończenie zadań.",
+ ": możesz ustawić własny klucz publiczny – wtedy urządzenia instalują tylko wydania podpisane Twoim kluczem offline (nawet przejęty GitHub nie podstawi kodu). Szczegóły: docs/PODPISYWANIE-AKTUALIZACJI.md.",
+ "Podpisywanie działań",
+ "– opcjonalne wymaganie, by akcje z panelu były podpisane kluczem przeglądarki (tryb audyt/wymagaj). Daje niezaprzeczalny ślad, kto co zrobił; klucz prywatny nie opuszcza przeglądarki.",
+ "Podpis aktualizacji",
+ "Usunięto z {0} urządz., zwolniono {1}"
 ]
