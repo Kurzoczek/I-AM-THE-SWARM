@@ -304,7 +304,11 @@ func (b *Backend) ensureFull(ctx context.Context, model string, rpc []string, sp
 		args = append(args, "--mmproj", m.mmproj) // obrazy w czacie (model multimodalny)
 	}
 	if len(rpc) > 0 {
-		args = append(args, "--rpc", strings.Join(mapRPC(rpc), ","), "-ngl", "999") // przez szyfrowane tunele, gdy włączone
+		mappedRPC, err := mapRPC(rpc)
+		if err != nil {
+			return "", "", 0, err
+		}
+		args = append(args, "--rpc", strings.Join(mappedRPC, ","), "-ngl", "999") // przez szyfrowane tunele, gdy włączone
 	}
 	if emb {
 		args = append(args, "--embeddings")
@@ -657,7 +661,7 @@ func (b *Backend) RPCShares() []float64 {
 func (b *Backend) RPCRunning() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.rpcProc != nil
+	return b.rpcProc != nil && (!encRPC.Load() || rpcTunnelReady())
 }
 
 func (b *Backend) EnsureRPC(enabled bool) {
@@ -677,7 +681,18 @@ func (b *Backend) EnsureRPC(enabled bool) {
 		p.Kill()
 		logf("rpc-server zatrzymany (%s)", map[bool]string{true: "zmiana szyfrowania", false: "urządzenie nie udostępnia teraz pamięci"}[want])
 	}
-	ensureRPCTunnelServer(want && bind == "127.0.0.1", cfg.Llama.RPCPort)
+	if err := ensureRPCTunnelServer(want && bind == "127.0.0.1", cfg.Llama.RPCPort); err != nil {
+		if b.rpcProc != nil {
+			p := b.rpcProc
+			b.rpcProc = nil
+			p.Kill()
+		}
+		if time.Since(b.rpcFailAt) >= 30*time.Second {
+			logf("RPC TLS unavailable: %v", err)
+			b.rpcFailAt = time.Now()
+		}
+		return
+	}
 	if !want || b.rpcProc != nil || time.Since(b.rpcFailAt) < 30*time.Second {
 		return
 	}
