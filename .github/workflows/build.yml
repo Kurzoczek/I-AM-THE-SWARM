@@ -2,7 +2,7 @@ name: Zbuduj wszystko
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, 'build/**' ]
     tags: [ 'v*' ]
   workflow_dispatch:
 
@@ -146,7 +146,7 @@ jobs:
           MSG=$(git log -1 --format=%B)
           # beta: 0.7.0~beta.12 (menedżer pakietów widzi każdą kolejną betę jako nowszą; 0.7.0 > każda beta)
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then VER="${GITHUB_REF_NAME#v}"
-          elif [[ "$MSG" != *"[wydanie]"* ]]; then VER="${VER}~beta.${{ github.run_number }}"; fi
+          elif [[ "$GITHUB_REF" == refs/heads/build/* || "$MSG" != *"[wydanie]"* ]]; then VER="${VER}~beta.${{ github.run_number }}"; fi
           chmod +x scripts/*.sh core-bin/*
           B=core-bin
           scripts/build-deb.sh $B/swarm-linux-amd64   amd64   "$VER" llama-amd64
@@ -234,7 +234,7 @@ jobs:
           export SWARM_VERSION_NAME=$(grep -oP 'appVersion = "\K[^"]+' ../core/util.go)
           MSG=$(git -C .. log -1 --format=%B)
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export SWARM_VERSION_NAME="${GITHUB_REF_NAME#v}"
-          elif [[ "$MSG" != *"[wydanie]"* ]]; then export SWARM_VERSION_NAME="$SWARM_VERSION_NAME-beta.${{ github.run_number }}"; fi
+          elif [[ "$GITHUB_REF" == refs/heads/build/* || "$MSG" != *"[wydanie]"* ]]; then export SWARM_VERSION_NAME="$SWARM_VERSION_NAME-beta.${{ github.run_number }}"; fi
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
           mkdir -p ../dist
@@ -310,7 +310,7 @@ jobs:
           $v = (Select-String -Path core/util.go -Pattern 'appVersion = "([^"]+)"').Matches[0].Groups[1].Value
           $msg = (git log -1 --format=%B) -join "`n"
           if ("$env:GITHUB_REF" -like "refs/tags/v*") { $disp = "$env:GITHUB_REF_NAME".TrimStart('v') }
-          elseif ($msg.Contains("[wydanie]")) { $disp = $v }
+          elseif ($env:GITHUB_REF -cnotlike "refs/heads/build/*" -and $msg.Contains("[wydanie]")) { $disp = $v }
           else { $disp = "$v-beta.${{ github.run_number }}" }
           $num = ($v -replace '[^0-9.]', '') + ".${{ github.run_number }}"
           & $iscc /Q "/DAppVersion=$disp" "/DNumVersion=$num" "/DArch=${{ matrix.arch }}" "/DSrcDir=$PWD\publish" "/O$PWD\dist" windows/installer/IamTheSwarm.iss
@@ -322,10 +322,10 @@ jobs:
           path: dist/
 
   # ---------- wydanie ----------
-  # • każde wypchnięcie na main → wersja BETA (oznaczona jako przedpremierowa)
-  # • tag v* albo „[wydanie]” w opisie zmiany → wersja stabilna
+  # • build/** → zawsze beta, także przy ręcznym uruchomieniu i z dopiskiem „[wydanie]”
+  # • main i master → domyślnie beta
+  # • tag v* albo „[wydanie]” poza build/** → wersja stabilna
   # Betę po przetestowaniu zamienisz w stabilną: Actions → „Zatwierdź betę” → Run workflow.
-  # Ręczne „Run workflow” też publikuje betę.
   # Repozytorium ma niezmienne wydania (immutable releases): pliki można dodać tylko do szkicu,
   # więc najpierw powstaje szkic z kompletem plików, a dopiero potem jest publikowany.
   release:
@@ -342,7 +342,7 @@ jobs:
           MSG=$(git -C src log -1 --format=%B)
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"; echo "pre=false" >> "$GITHUB_OUTPUT"; echo "name=I am THE SWARM $GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
-          elif [[ "$MSG" == *"[wydanie]"* ]]; then
+          elif [[ "$GITHUB_REF" != refs/heads/build/* && "$MSG" == *"[wydanie]"* ]]; then
             echo "tag=v$V" >> "$GITHUB_OUTPUT"; echo "pre=false" >> "$GITHUB_OUTPUT"; echo "name=I am THE SWARM v$V" >> "$GITHUB_OUTPUT"
           else
             echo "tag=v$V-beta.${{ github.run_number }}" >> "$GITHUB_OUTPUT"; echo "pre=true" >> "$GITHUB_OUTPUT"; echo "name=I am THE SWARM v$V beta ${{ github.run_number }}" >> "$GITHUB_OUTPUT"
