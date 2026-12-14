@@ -10,7 +10,7 @@ const store = {
 let KEY = store.get("swarmKey", "");
 let HELLO = null, S = null, TAB = tabFromPath() || store.get("tab", "pulpit");
 // każda zakładka ma własny adres (/czat, /modele…) – można ją otworzyć w osobnej karcie albo oknie przeglądarki
-function tabFromPath(){ const p=location.pathname.replace(/^\/+|\/+$/g,""); return ["pulpit","czat","zadania","pliki","modele","pamiec","narzedzia","uslugi","urzadzenia","siec","api","zdarzenia","ustawienia","pomoc","samouczki","informacje"].includes(p)?p:""; }
+function tabFromPath(){ const p=location.pathname.replace(/^\/+|\/+$/g,""); return ["pulpit","czat","obrazy","dokumenty","muzyka","zadania","pliki","modele","pamiec","narzedzia","uslugi","urzadzenia","siec","api","zdarzenia","ustawienia","pomoc","samouczki","informacje"].includes(p)?p:""; }
 function tabURL(t){ return "/"+t; }
 window.addEventListener("popstate",()=>{ const t=tabFromPath()||"pulpit"; if(t!==TAB){ TAB=t; buildNav(); render(true); } });
 const fmtB = b => { if(!b && b!==0) return "—"; const u=["B","KB","MB","GB","TB"]; let i=0; b=Number(b); while(b>=1024&&i<4){b/=1024;i++} return b.toFixed(i?1:0)+" "+u[i]; };
@@ -162,10 +162,10 @@ const ROLE_PL={admin:"administrator",operator:"operator",user:"użytkownik",view
 const LVL={viewer:1,user:2,operator:3,admin:4};
 const can = l => S && S.me && (LVL[S.me.role]||0) >= LVL[l];
 
-const TABS = [["pulpit","Pulpit"],["czat","Czat"],["zadania","Zadania"],["pliki","Pliki"],["modele","Modele"],["pamiec","Pamięć i uczenie"],["narzedzia","Narzędzia"],["uslugi","Usługi"],["urzadzenia","Urządzenia"],["siec","Sieć"],["api","API"],["zdarzenia","Zdarzenia"],["ustawienia","Ustawienia"],["pomoc","Pomoc"],["samouczki","Samouczki"],["informacje","Informacje"]];
+const TABS = [["pulpit","Pulpit"],["czat","Czat"],["obrazy","Obrazy"],["dokumenty","Dokumenty"],["muzyka","Muzyka"],["zadania","Zadania"],["pliki","Pliki"],["modele","Modele"],["pamiec","Pamięć i uczenie"],["narzedzia","Narzędzia"],["uslugi","Usługi"],["urzadzenia","Urządzenia"],["siec","Sieć"],["api","API"],["zdarzenia","Zdarzenia"],["ustawienia","Ustawienia"],["pomoc","Pomoc"],["samouczki","Samouczki"],["informacje","Informacje"]];
 const FORCE_WARN="⚠ Tryb „Wymuś”: rój bierze dokładnie ustawioną liczbę wątków (także więcej niż rdzeni; 0 – wszystkie rdzenie) i pełny limit RAM – również pamięć, której używają inne programy – i nie zmniejsza pracy przy obciążeniu, oszczędzaniu baterii ani chłodzeniu. Urządzenie może zwalniać, a w skrajnych przypadkach system operacyjny może siłowo zamknąć procesy (aplikację roju, silnik modeli albo inne programy). Gdy system siłowo zamknie proces roju, urządzenie samo przechodzi na lżejsze ustawienia (wątki −1, RAM −1 GB na krok) – aż do wartości trybu automatycznego. Ustawione progi baterii i temperatury nadal działają.";
-const TAB_LVL={czat:"user",narzedzia:"operator",uslugi:"operator",api:"admin"};
-function goTab(t,anchor){ TAB=t; store.set("tab",TAB); if(location.pathname!==tabURL(t)) history.pushState(null,"",tabURL(t)); buildNav(); render(true); if(anchor) setTimeout(()=>{ sectionize(); const el=document.getElementById(anchor); if(el){ if(el.classList.contains("closed")) sxGo(anchor); el.scrollIntoView({behavior:"smooth",block:"start"}); if(el.tagName==="DETAILS") el.open=true; } },120); }
+const TAB_LVL={czat:"user",obrazy:"user",dokumenty:"user",muzyka:"user",narzedzia:"operator",uslugi:"operator",api:"admin"};
+function goTab(t,anchor){ Rail.closeMobile(); TAB=t; store.set("tab",TAB); if(location.pathname!==tabURL(t)) history.pushState(null,"",tabURL(t)); buildNav(); render(true); if(anchor) setTimeout(()=>{ sectionize(); const el=document.getElementById(anchor); if(el){ if(el.classList.contains("closed")) sxGo(anchor); el.scrollIntoView({behavior:"smooth",block:"start"}); if(el.tagName==="DETAILS") el.open=true; } },120); }
 // wybór języka panelu (w tej przeglądarce); „automatycznie” = język systemu / urządzenia
 function langPicker(){
   const cur=I18N.saved();
@@ -177,12 +177,14 @@ function buildNav(){
   const tabs=TABS.filter(([k])=>!TAB_LVL[k]||!S||can(TAB_LVL[k]));
   if(S && !tabs.some(([k])=>k===TAB)) TAB="pulpit";
   const me=S&&S.me&&S.me.name?`<span class="small muted" style="margin-left:auto;align-self:center;padding:0 8px">👤 ${esc(S.me.name)} · ${ROLE_PL[S.me.role]||""}${KEY&&KEY.startsWith("sess-")?` · <a href="#" onclick="logout();return false">wyloguj</a>`:""}</span>`:"";
-  $("#nav").innerHTML = tabs.map(([k,l])=>`<a class="tab ${k===TAB?"on":""}" data-t="${k}" href="${tabURL(k)}">${l}</a>`).join("")+me+langPicker();
+  if(!S)return;
+  Desk.select(TAB);
+  Desk.nav(tabs,me);
   // zwykłe kliknięcie – bez przeładowania; Ctrl/środkowy przycisk/Shift – nowa karta lub okno przeglądarki
   $("#nav").querySelectorAll("a.tab").forEach(b=>b.onclick=e=>{ if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0) return; e.preventDefault(); goTab(b.dataset.t); });
   if(S && location.pathname!==tabURL(TAB)) history.replaceState(null,"",tabURL(TAB)+location.hash);
   document.title="I am THE SWARM – "+((TABS.find(([k])=>k===TAB)||[])[1]||"");
-  const on=$("#nav a.tab.on"); if(on&&$("#nav").scrollWidth>$("#nav").clientWidth) on.scrollIntoView({block:"nearest",inline:"center"});
+
 }
 
 let refreshing=false;
@@ -200,7 +202,18 @@ async function patchDevCfg(fields){
 }
 async function refresh(){
   if(refreshing) return; refreshing=true;
-  try{ const first=!S; S = await api("/api/state"); loadDevCfg(); if(first) buildNav(); render(false); drawWakeBar(); updNavDot(); if(TAB==="ustawienia") drawUpdates(); if(first) hashAction(); }catch(e){ if(S){ S._stale=true; } renderBannerOnly(e.message); }
+  try{
+    const first=!S;
+    S=await api("/api/state");
+    loadDevCfg();
+    if(first){ await Desk.load(); buildNav(); }
+    else if(Desk.expanded.has("urzadzenia")) Desk.branch("urzadzenia");
+    Desk.recover();
+    render(false);
+    drawWakeBar(); updNavDot();
+    if(TAB==="ustawienia") drawUpdates();
+    if(first) hashAction();
+  }catch(e){ if(S)S._stale=true; renderBannerOnly(e.message); }
   refreshing=false;
 }
 
@@ -211,7 +224,7 @@ function memoS(fn){ let at=null, v=null; return ()=>{ if(!S) return fn(); if(at!
 // setHTML – writes markup only when it differs from what this function last wrote into the element
 // (unchanged parts of the page are not rebuilt every 1.5 s: no re-layout, re-translation or lost focus).
 const HTML_SRC=new WeakMap();
-function setHTML(el,html){ if(!el) return false; if(HTML_SRC.get(el)===html) return false; HTML_SRC.set(el,html); el.innerHTML=html; return true; }
+function setHTML(el,html){return patchRegion(el,html);}
 const nodes = memoS(() => S ? Object.values(S.state.nodes||{}).sort((a,b)=>a.name.localeCompare(b.name)) : []);
 const rep = id => (S && S.reports && S.reports[id]) || null;
 const alive = id => { const r=rep(id); if(!r) return false; return (new Date(S.now)-new Date(r.receivedAt)) < 9000 || id===S.self; };
@@ -302,7 +315,7 @@ function sxMobile(){ return window.matchMedia("(max-width:900px)").matches; }
 // gest: przesunięcie palcem od lewej krawędzi otwiera spis, w lewo na spisie – zamyka
 (()=>{ let x0=null,y0=0,fromEdge=false;
   document.addEventListener("touchstart",e=>{ const t=e.touches[0]; x0=t.clientX; y0=t.clientY; fromEdge=t.clientX<24; },{passive:true});
-  document.addEventListener("touchend",e=>{ if(x0===null||!sxMobile()) return; const t=e.changedTouches[0], dx=t.clientX-x0, dy=Math.abs(t.clientY-y0);
+  document.addEventListener("touchend",e=>{ if(x0===null||!sxMobile()||document.body.classList.contains("has-rail")) return; const t=e.changedTouches[0], dx=t.clientX-x0, dy=Math.abs(t.clientY-y0);
     const w=document.querySelector("#main > .sx"); if(w&&dx>60&&dy<50&&fromEdge) sxDrawer(true); else if(w&&w.classList.contains("open")&&dx<-60&&dy<50) sxDrawer(false); x0=null; },{passive:true});
 })();
 function sxGo(id){ if(sxMobile()) sxDrawer(false); const c=document.getElementById(id); if(!c) return; if(c.classList.contains("closed")){ c.classList.remove("closed"); sxSetClosed(sxTitle(c),false); sectionize(); } c.scrollIntoView({behavior:"smooth",block:"start"}); }
@@ -317,8 +330,8 @@ new MutationObserver(muts=>{
 }).observe(document.getElementById("main"),{childList:true,subtree:true});
 // Rozwinięte elementy <details> (np. skompresowane wiadomości, odpowiedzi kilku modeli) zostają rozwinięte po przerysowaniu
 const OPEN_DETAILS=new Set();
-document.addEventListener("toggle",e=>{ const d=e.target; if(d.tagName==="DETAILS"&&d.dataset.k){ d.open?OPEN_DETAILS.add(d.dataset.k):OPEN_DETAILS.delete(d.dataset.k); } },true);
-new MutationObserver(()=>{ if(!OPEN_DETAILS.size) return; document.querySelectorAll("details[data-k]:not([open])").forEach(d=>{ if(OPEN_DETAILS.has(d.dataset.k)) d.open=true; }); })
+document.addEventListener("toggle",e=>{ const d=e.target; if(d.tagName==="DETAILS"&&d.dataset.k&&!d.closest("#chatlog")){ d.open?OPEN_DETAILS.add(d.dataset.k):OPEN_DETAILS.delete(d.dataset.k); } },true);
+new MutationObserver(()=>{ if(!OPEN_DETAILS.size) return; document.querySelectorAll("details[data-k]:not([open])").forEach(d=>{ if(!d.closest("#chatlog")&&OPEN_DETAILS.has(d.dataset.k)) d.open=true; }); })
   .observe(document.body,{childList:true,subtree:true});
 
 // ================= render =================
@@ -327,13 +340,13 @@ function render(force){
   if(!S) return;
   const sub=`${S.state.settings.clusterName||"Rój"} · to urządzenie: ${nodeName(S.self)}${S.info.role==="leader"?" (koordynator)":""}`;
   if(HTML_SRC.get($("#hdrSub"))!==sub){ HTML_SRC.set($("#hdrSub"),sub); $("#hdrSub").textContent=sub; }
-  const keep = ["czat","urzadzenia","ustawienia","modele","pamiec","zadania","pliki","uslugi","api","siec","narzedzia","pomoc","samouczki","informacje","zdarzenia"];
+  const keep = [...Object.keys(Desk.kinds),"urzadzenia","ustawienia","modele","pamiec","zadania","pliki","uslugi","api","siec","narzedzia","pomoc","samouczki","informacje","zdarzenia"];
   if(!force && lastTab===TAB && keep.includes(TAB)){ partialUpdate(); return; }
   // a new tab (or a forced redraw) always rebuilds #main; on refresh a view that uses setHTML on
   // #main (Pulpit) skips the rebuild when nothing changed
   if(force || lastTab!==TAB) HTML_SRC.delete($("#main"));
   lastTab=TAB;
-  const f = {pulpit:vPulpit,czat:vCzat,zadania:vZadania,pliki:vPliki,modele:vModele,pamiec:vPamiec,narzedzia:vNarzedzia,uslugi:vUslugi,urzadzenia:vUrzadzenia,siec:vSiec,api:vApi,zdarzenia:vZdarzenia,ustawienia:vUstawienia,
+  const f = {pulpit:vPulpit,czat:vCzat,obrazy:vCzat,dokumenty:vCzat,muzyka:vCzat,zadania:vZadania,pliki:vPliki,modele:vModele,pamiec:vPamiec,narzedzia:vNarzedzia,uslugi:vUslugi,urzadzenia:vUrzadzenia,siec:vSiec,api:vApi,zdarzenia:vZdarzenia,ustawienia:vUstawienia,
     pomoc:()=>vHelp("pomoc"),samouczki:()=>vHelp("samouczki"),informacje:()=>vHelp("informacje")}[TAB]||vPulpit;
   f();
   sectionize();
@@ -352,7 +365,7 @@ function partialUpdate(){
   if(TAB==="pliki") updFilesTable();
   if(TAB==="modele") updModels();
   if(TAB==="urzadzenia") updDevList();
-  if(TAB==="czat") updChatModels();
+  if(Desk.kinds[TAB]) updChatModels();
   if(TAB==="zdarzenia") updEvents();
   const mb=$("#modeBox"); if(mb && !mb.contains(document.activeElement)) setHTML(mb,modeBoxHTML());
 }
@@ -473,7 +486,6 @@ async function eventsClear(){
 // ---------- Sieć ----------
 function vSiec(){
   setTimeout(drawNetTools,0);
-  setTimeout(bindWebSearchNetwork,0);
   const ns=nodes();
   const cell = (a,b)=>{ if(a===b) return `<td class="muted">—</td>`; const r=rep(a); const v=r&&r.rtt?r.rtt[b]:undefined; if(v===undefined) return `<td class="muted">brak</td>`;
     const c = v<15?"var(--ok)":v<60?"var(--warn)":"var(--err)"; return `<td style="color:${c}">${v.toFixed(0)} ms</td>`; };
@@ -483,28 +495,7 @@ function vSiec(){
   ${ns.map(a=>`<tr><td><b>${esc(a.name)}</b></td>${ns.map(b=>cell(a.id,b.id)).join("")}</tr>`).join("")}</table></div></div>
   <div class="card" style="margin-top:14px"><h3>Sygnał Wi‑Fi</h3><table><tr><th>Urządzenie</th><th>Sygnał</th><th>Łącze</th><th>Adres</th></tr>
   ${ns.map(n=>{const r=rep(n.id),m=r?r.metrics:{}; return `<tr><td>${esc(n.name)}</td><td>${m.wifiSignal>=0?m.wifiSignal+"%":"—"}</td><td>${m.wifiLinkMbps?m.wifiLinkMbps+" Mb/s":"—"}</td><td class="muted">${esc(n.http)}</td></tr>`}).join("")}</table></div>
-  <div class="card" style="margin-top:14px"><h3>Wyszukiwanie w internecie</h3>
-   <div class="row"><input id="webQueryNetwork" placeholder="Szukaj w internecie…" style="flex:4"><button class="b" id="webGoNetwork" style="flex:0 0 auto">Szukaj</button></div>
-   <div id="webResultsNetwork" class="small" style="margin-top:10px"></div></div>
   <div class="card" style="margin-top:14px" id="netTools"></div>`;
-}
-
-function bindWebSearchNetwork(){
-  const go=$("#webGoNetwork"), input=$("#webQueryNetwork");
-  if(!go||go.dataset.bound)return;
-  go.dataset.bound="1";
-  go.onclick=()=>runWebSearchUI("Network",input.value);
-  input.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();runWebSearchUI("Network",input.value);}};
-}
-async function runWebSearchUI(prefix,query){
-  const box=$("#webResults"+prefix); if(!box)return;
-  query=(query||"").trim(); if(!query){toast("Podaj frazę wyszukiwania");return;}
-  box.textContent="Wyszukiwanie…";
-  try{
-    const d=await api("/api/local/web-search?q="+encodeURIComponent(query));
-    store.set("webSearchHistory",((store.get("webSearchHistory",[])).concat([{q:query,t:Date.now(),provider:d.provider}])).slice(-30));
-    box.innerHTML=d.results&&d.results.length?d.results.map(x=>`<div style="border-top:1px solid var(--line);padding:8px 0"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(x.title||x.url)}</b></a><div class="small muted">${esc(x.snippet||"")}</div><div class="small muted">${esc(x.source||d.provider)}</div></div>`).join(""):`<span class="muted">Brak wyników</span>`;
-  }catch(e){box.innerHTML=`<span style="color:var(--err)">${esc(e.message)}</span>`;}
 }
 
 // ---------- Pamięć i uczenie ----------
@@ -553,7 +544,7 @@ async function vPamiec(){
 }
 
 // ---------- Czat ----------
-let CHAT = store.get("chat", []);
+let CHAT = [];
 let CHAT_FILES = [];
 let chatBusy = false, chatAbort = null;
 let chatDragDepth = 0;
@@ -566,18 +557,7 @@ const chatDB={
   async get(k){ const db=await this.open(); return new Promise((res,rej)=>{ const q=db.transaction("kv").objectStore("kv").get(k); q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error); }); },
   async set(k,v){ const db=await this.open(); return new Promise((res,rej)=>{ const t=db.transaction("kv","readwrite"); t.objectStore("kv").put(v,k); t.oncomplete=()=>res(); t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error); }); }
 };
-let chatSaveWarned=false;
-function saveChat(){
-  const copy=JSON.parse(JSON.stringify(CHAT));
-  chatDB.set("chat",copy).then(()=>{ try{ localStorage.removeItem("chat"); }catch(e){} }).catch(e=>{
-    try{ localStorage.setItem("chat",JSON.stringify(copy)); }
-    catch(e2){ if(!chatSaveWarned){ chatSaveWarned=true; toast("Nie udało się zapisać rozmowy w przeglądarce: "+((e&&e.message)||e2.message),8000); } }
-  });
-}
-chatDB.get("chat").then(v=>{
-  if(Array.isArray(v)&&!chatBusy&&v.length>=CHAT.length){ CHAT=v; if(TAB==="czat") drawChat(); }
-  else if(CHAT.length) saveChat(); // przeniesienie rozmowy zapisanej dawniej w localStorage
-}).catch(()=>{});
+function saveChat(){ Desk.save(); }
 function chatFileKind(file){
   const ext=file.name.split(".").pop().toLowerCase();
   if(["image/png","image/jpeg","image/webp","image/gif"].includes(file.type)) return "image";
@@ -587,7 +567,9 @@ function chatFileKind(file){
 }
 function vCzat(){
   $("#main").innerHTML = bannerHTML()+`<div class="card" id="chatCard" style="position:relative">
+  ${Desk.toolbar()}
   <div id="chatDropOverlay" class="chat-drop-overlay hidden" aria-live="polite"><div><strong>Upuść pliki, aby dodać je do wiadomości</strong><span>Obrazy, pliki tekstowe i kodu, audio i wideo · możesz też wkleić ze schowka (Ctrl+V)</span></div></div>
+  <details class="chatSettings"><summary>Model · ${esc(t(CHAT_MODES.find(m=>m.id===Desk.current.mode)?.name||"Czat"))} · ${esc(t("Ustawienia"))}</summary>
   <div class="row" style="margin-bottom:8px">
     <div style="flex:2"><label>Model</label><select id="chatModel"></select></div>
     <div style="flex:2"><label>Pliki z narzędzi zapisuj na</label><select id="chatSave"></select></div>
@@ -598,15 +580,18 @@ function vCzat(){
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatShowDesc" ${store.get("chatShowDesc",false)?"checked":""}> Pokazuj opisy i transkrypcje załączników w rozmowie (model tekstowy dostaje je zawsze)</label>
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatMulti" ${store.get("chatMulti",false)?"checked":""}> Zapytaj kilka modeli naraz i połącz odpowiedzi <a href="#" onclick="multiDialog();return false" class="small">(wybierz modele: <span id="multiList">${esc((store.get("multiModels",["swarm-chat","swarm-code"])).join(", "))}</span>)</a></label>
   <label class="check" style="margin-top:0"><input type="checkbox" id="chatWeb" ${store.get("chatWeb",false)?"checked":""}> Wyszukaj w internecie i dołącz źródła do odpowiedzi</label>
-  <div class="chatlog-wrap" style="position:relative"><div id="chatlog"></div><button id="chatToBottom" class="chat-tobottom hidden" aria-label="Przewiń do najnowszej wiadomości">⬇ Najnowsze</button></div>
+
   <div id="chatModes" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"></div>
   <div id="chatModeHint" class="small muted" style="margin-top:4px"></div>
+  </details>
+  <div class="chatlog-wrap" style="position:relative"><div id="chatlog" tabindex="0" aria-label="Czat"></div><button id="chatToBottom" class="chat-tobottom hidden" aria-label="Przewiń do najnowszej wiadomości">⬇ Najnowsze</button></div>
   <div id="chatAttachments" class="small" style="margin:8px 0"></div>
   <input type="file" id="chatFileInput" class="hidden" multiple accept="image/png,image/jpeg,image/webp,image/gif,audio/*,video/*,text/*,.txt,.md,.csv,.json,.xml,.yaml,.yml,.log,.py,.js,.ts,.tsx,.jsx,.html,.css,.go,.java,.kt,.rs,.c,.h,.cpp,.sh,.sql,.toml,.ini,.cfg,.conf,.diff,.patch">
   <div class="row" style="margin-top:8px;align-items:flex-end">
     <textarea id="chatIn" style="flex:6;min-height:56px" placeholder="Napisz wiadomość… (Enter – wyślij, Shift+Enter – nowa linia)"></textarea>
     <div style="flex:1;display:flex;flex-direction:column;gap:6px"><button class="b2" id="chatAttachBtn" aria-label="Załącz pliki">📎 Załącz</button><button class="b" id="sendBtn">Wyślij</button><button class="b2 hidden" id="stopBtn">Zatrzymaj</button></div>
   </div></div>`;
+  initLog(); Desk.bind();
   updChatModels(true);
   $("#chatSave").innerHTML = saveOptions(store.get("chatSave",""));
   $("#chatSave").onchange = e=>store.set("chatSave", e.target.value);
@@ -643,16 +628,12 @@ function vCzat(){
     if(chatBusy){toast("Poczekaj na zakończenie wysyłania bieżącej wiadomości");return;}
     addChatFiles(e.dataTransfer.files);
   });
-  $("#stopBtn").onclick = ()=>{ if(chatAbort) chatAbort.abort(); };
-  $("#clearBtn").onclick = ()=>{ CHAT=[]; CHAT_FILES=[]; saveChat(); drawChat(); drawChatAttachments(); };
+  $("#stopBtn").onclick = ()=>Desk.stop();
+  $("#clearBtn").onclick = ()=>{ if(!confirm("Wyczyścić tę rozmowę?"))return; CHAT.length=0; CHAT_FILES=[]; saveChat(); drawChat(); drawChatAttachments(); };
   $("#squeezeBtn").onclick = squeezeNow;
   $("#toolBtn").onclick = ()=>toolDialog(true);
-  $("#chatIn").onkeydown = e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); sendChat(); } };
-  // przewijanie czatu: przyklejone do dołu + przycisk „⬇ Najnowsze", gdy jesteś wyżej
-  { const log=$("#chatlog"), btn=$("#chatToBottom");
-    if(log) log.addEventListener("scroll",()=>{ if(log.scrollHeight-log.scrollTop-log.clientHeight<80) chatNewBelow(false); });
-    if(btn) btn.onclick=()=>{ const l=$("#chatlog"); if(l) l.scrollTop=l.scrollHeight; chatNewBelow(false); }; }
-  drawChat(true); // pierwszy widok: zjedź na dół
+  $("#chatIn").onkeydown = e=>{ if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){ e.preventDefault(); sendChat(); } };
+  drawChat();
   drawChatAttachments();
   drawChatModes();
   // wklejanie ze schowka: obrazy i pliki trafiają do załączników, tekst wkleja się normalnie
@@ -684,10 +665,11 @@ function multiDialog(){
 }
 function drawChatModes(){
   const box=$("#chatModes"); if(!box) return;
-  const cur=store.get("chatMode","chat");
+  const cur=Desk.current.mode;
   const tools=allTools();
+  $("#chatCard summary").textContent=t("Model")+" · "+t(CHAT_MODES.find(m=>m.id===cur)?.name||"Czat")+" · "+t("Ustawienia");
   box.innerHTML=CHAT_MODES.map(m=>{ const needTool=["image","video","music"].includes(m.id); const ok=!needTool||tools.some(t=>t.purpose===m.id&&t.ready.length);
-    return `<button class="${m.id===cur?"b":"b2"}" style="padding:5px 11px" title="${esc(m.hint)}${ok?"":" – brak narzędzia w roju"}" onclick="store.set('chatMode','${m.id}');drawChatModes()">${m.icon} ${esc(m.name)}${ok?"":" ⚠"}</button>`; }).join("");
+    return `<button class="${m.id===cur?"b":"b2"}" style="padding:5px 11px" title="${esc(m.hint)}${ok?"":" – brak narzędzia w roju"}" onclick="Desk.current.mode='${m.id}';Desk.put(Desk.current);drawChatModes()">${m.icon} ${esc(m.name)}${ok?"":" ⚠"}</button>`; }).join("");
   const m=CHAT_MODES.find(x=>x.id===cur)||CHAT_MODES[0];
   const needTool=["image","video","music"].includes(m.id), ok=!needTool||tools.some(t=>t.purpose===m.id);
   const miss=ok&&needTool&&!tools.some(t=>t.purpose===m.id&&t.ready.length)?tools.find(t=>t.purpose===m.id&&t.missing):null;
@@ -745,18 +727,6 @@ function fileButtons(fid){
 }
 // chatNewBelow – pokaż/ukryj pływający przycisk „⬇ Najnowsze"
 function chatNewBelow(show){ const b=$("#chatToBottom"); if(b) b.classList.toggle("hidden", !show); }
-function drawChat(force){
-  const log=$("#chatlog"); if(!log) return;
-  // przyklejone do dołu: zjeżdżaj za nowymi tylko, gdy użytkownik jest już blisko dołu (albo wymuszono)
-  const atBottom = force || (log.scrollHeight - log.scrollTop - log.clientHeight < 80);
-  let html="", group=[];
-  const flush=()=>{ if(group.length){ html+=`<details class="squeezed" data-k="sq-${group[0].at||CHAT.indexOf(group[0])}"><summary>🗜 Skompresowane wiadomości (${group.filter(m=>m.role!=="summary").length}) – kliknij, żeby przeczytać</summary>${group.map(chatMsgHTML).join("")}</details>`; group=[]; } };
-  for(const m of CHAT){ if(m.compressed) group.push(m); else { flush(); html+=chatMsgHTML(m); } }
-  flush();
-  log.innerHTML = html || `<div class="muted" style="padding:20px">Rozmowa trafia do roju: koordynator wybiera urządzenie, które najlepiej da radę. Jeśli urządzenie zniknie w trakcie, odpowiedź będzie dokończona na innym.</div>`;
-  if(atBottom){ log.scrollTop=log.scrollHeight; chatNewBelow(false); }
-  else chatNewBelow(true); // nowa treść poniżej widoku – pokaż przycisk zamiast wyrywać użytkownika
-}
 // kroki pracy nad odpowiedzią (wczytywanie modelu, urządzenia, przeniesienia) – kolejne stany procentowe
 // tego samego wczytywania zastępują poprzedni wpis zamiast mnożyć listę
 function chatStep(m,s){
@@ -856,8 +826,10 @@ async function ensureFileDesc(f,signal){
     return f.desc;
   }catch(e){ if(e.name==="AbortError") throw e; f.descErr=e.message; return ""; }
 }
-async function chatRequestMessages(signal,model){
-  const out=[];
+async function chatRequestMessages(signal,model,thread){
+  const CHAT=thread.messages, out=[];
+  const project=Desk.context(thread);
+  if(project)out.push({role:"system",content:project});
   const vis=chatModelVision(model);
   let lastUser=-1; CHAT.forEach((m,i)=>{ if(m.role==="user") lastUser=i; });
   const sum=[...CHAT].reverse().find(m=>m.role==="summary"&&!m.compressed);
@@ -912,9 +884,9 @@ const SQUEEZE_KEEP=4; // tyle ostatnich wiadomości zostaje zawsze w całości
 // prompts for models are in English (every model understands it best); the answer language is the user's
 const LANG_NAME=()=>({pl:"Polish",en:"English",zh:"Chinese (Simplified)",hi:"Hindi",es:"Spanish",fr:"French",uk:"Ukrainian"})[I18N.lang]||"English";
 const SQUEEZE_PROMPT=()=>`You are compressing the earlier part of a conversation between a user and an AI assistant so the assistant can continue it with limited memory. Write a concise bullet-point summary in the language of the conversation (if unclear: ${LANG_NAME()}). Keep: facts about the user (name, preferences, hardware, plans), agreements and decisions, requests and their status (done / open), important numbers, names, file paths and key code fragments, errors of the model and tools and their causes. Skip greetings and repetitions. Do not add anything of your own. If you are given an existing summary, merge it with the new part into one summary.`;
-function chatCtx(){ const a=[...CHAT].reverse().find(m=>m.ctx); return a?{ctx:a.ctx,tokens:a.tokens||0}:null; }
-function chatNeedsSqueeze(){
-  const c=chatCtx(); if(!c) return false;
+function chatCtx(CHAT){ const a=[...CHAT].reverse().find(m=>m.ctx); return a?{ctx:a.ctx,tokens:a.tokens||0}:null; }
+function chatNeedsSqueeze(CHAT){
+  const c=chatCtx(CHAT); if(!c) return false;
   const after=CHAT.slice(CHAT.lastIndexOf([...CHAT].reverse().find(m=>m.ctx))+1).filter(m=>!m.compressed);
   const extra=after.reduce((n,m)=>n+(m.content||"").length,0)/3; // tokeny dopisane od ostatniego pomiaru (szacunek)
   return c.tokens+extra > c.ctx*0.7;
@@ -926,13 +898,14 @@ function squeezeLine(m){
   const files=(m.files||[]).map(f=>` [attachment: ${f.name}]`).join("");
   return (m.role==="user"?"User: ":"Assistant: ")+(m.content||"")+files+(failure?` [answer interrupted: ${failure}]`:"");
 }
-async function squeezeChat(model,signal,upto,force){
+async function squeezeChat(model,signal,upto,force,thread=Desk.current){
+  const CHAT=thread.messages;
   const end=upto?CHAT.indexOf(upto):CHAT.length;
   const live=CHAT.slice(0,end<0?CHAT.length:end).filter(m=>!m.compressed&&!m.pending&&["user","assistant"].includes(m.role));
   const keep=force?Math.min(2,SQUEEZE_KEEP):SQUEEZE_KEEP;
   let cand=live.slice(0,Math.max(0,live.length-keep));
   if(!cand.length) return false;
-  const known=(upto&&upto._ctx)||(chatCtx()||{}).ctx||4096;
+  const known=(upto&&upto._ctx)||(chatCtx(CHAT)||{}).ctx||4096;
   let limit=Math.max(1200,known*1.6); // znaki na jedną porcję do streszczenia (≈ połowa kontekstu)
   let prev=[...CHAT].reverse().find(m=>m.role==="summary"&&!m.compressed);
   while(cand.length){
@@ -954,47 +927,56 @@ async function squeezeChat(model,signal,upto,force){
     if(prev) prev.compressed=true;
     const entry={role:"summary",content:sum,count,at:Date.now(),model:d.model||model};
     CHAT.splice(CHAT.indexOf(batch[batch.length-1])+1,0,entry);
-    prev=entry; saveChat(); drawChat();
+    prev=entry; Desk.save(thread); if(thread===Desk.current)drawChat();
   }
   return true;
 }
 async function squeezeNow(){
   if(chatBusy) return;
+  Desk.sending=Desk.current;
   chatBusy=true; chatAbort=new AbortController(); $("#sendBtn").disabled=true; $("#stopBtn").classList.remove("hidden");
   try{
     if(!(await squeezeChat($("#chatModel").value||"auto",chatAbort.signal,null,false))) toast(`Za mało wiadomości – ${SQUEEZE_KEEP} ostatnie zostają zawsze w całości`);
     else toast("Starsza część rozmowy skompresowana – oryginał jest pod „🗜 Skompresowane wiadomości”");
   }catch(e){ toast(e.name==="AbortError"?"Kompresję przerwano":"Kompresja nie powiodła się: "+e.message,7000); }
-  chatBusy=false; chatAbort=null; $("#sendBtn").disabled=false; $("#stopBtn").classList.add("hidden");
+  chatBusy=false; chatAbort=null; Desk.sending=null; Desk.controls();
 }
 async function sendChat(){
-  if(chatBusy) return;
-  const input=$("#chatIn"), txt=input.value.trim();
-  if(!txt&&!CHAT_FILES.length) return;
-  chatBusy=true; $("#sendBtn").disabled=true; $("#stopBtn").classList.remove("hidden");
+  const thread=Desk.current, CHAT=thread.messages;
+  if(chatBusy||CHAT.at(-1)?.pending)return;
+  const input=$("#chatIn"),txt=input.value.trim(),files=CHAT_FILES;
+  if(!txt&&!files.length)return;
+  const mode=thread.mode, target=$("#chatSave").value, strict=$("#chatStrict").checked;
+  const selectedModel=$("#chatModel").value||"auto";
+  const isolated=Desk.project(thread)?.isolated;
+  const paint=force=>{if(Desk.current===thread)drawChat(force);};
+  Desk.sending=thread;
+  chatBusy=true; Desk.controls(); $("#sendBtn").disabled=true; $("#stopBtn").classList.remove("hidden");
   chatAbort = new AbortController();
   $("#chatAttachBtn").disabled=true;
   let ans=null, userMessage=null;
   try{
     const attachments=[];
-    for(const item of CHAT_FILES) attachments.push(await uploadChatFile(item,chatAbort.signal));
+    for(const item of files) attachments.push(await uploadChatFile(item,chatAbort.signal));
     userMessage={role:"user",content:txt||"Przeanalizuj załączone pliki.",files:attachments};
-    CHAT_FILES=[]; input.value=""; drawChatAttachments();
-    CHAT.push(userMessage);
-    const mode=store.get("chatMode","chat");
+    files.length=0;
+    if(thread.draft.trim()===txt){thread.draft="";if(thread===Desk.current&&$("#chatIn"))$("#chatIn").value="";}
+    if(thread===Desk.current)drawChatAttachments();
+    userMessage.at=Date.now();
+    CHAT.push(userMessage); Desk.save(thread); paint(true);
     if(!["image","video","music"].includes(mode) && attachments.some(a=>a.kind==="image") && /przer[oó]b|edytuj|zmie[nń]|popraw|retusz|usu[nń] z|dorysuj|przemaluj|w stylu/i.test(txt))
       toast("Model językowy opisze i przeanalizuje obraz, ale go nie przerobi. Do zmiany obrazu wybierz tryb „🖼 Obraz” (potrzebne narzędzie: zakładka Narzędzia).",9000);
     if(["image","video","music"].includes(mode)){
       // tryby twórcze: zadanie dla narzędzia roju o tym przeznaczeniu
-      const params={prompt:txt};
+      const params={prompt:[Desk.context(thread),txt].filter(Boolean).join("\n\n")};
       const img=attachments.find(a=>a.kind==="image")||attachments[0];
       if(img){ params.file=img.id; params.image=img.id; }
-      const job=await api("/v1/swarm/tasks",{json:{purpose:mode,params,save_to:$("#chatSave").value||"",swarm:{strict:!!($("#chatStrict")&&$("#chatStrict").checked)}}});
-      CHAT.push({role:"assistant",toolJob:job.id}); drawChat();
+      const job=await api("/v1/swarm/tasks",{json:{purpose:mode,params,save_to:target,swarm:{strict}}});
+      CHAT.push({role:"assistant",toolJob:job.id}); paint();
     } else if(store.get("chatMulti",false) && ["chat","text"].includes(mode)){
       // to samo pytanie do kilku modeli (różne urządzenia), potem jedna połączona odpowiedź
       const models=store.get("multiModels",["swarm-chat","swarm-code"]);
-      const msgs=await chatRequestMessages(chatAbort.signal, models.every(chatModelVision)?"swarm-vision":"swarm-chat");
+      const msgs=await chatRequestMessages(chatAbort.signal, models.every(chatModelVision)?"swarm-vision":"swarm-chat",thread);
       let webSearch=null;
       if(store.get("chatWeb",false)){
         webSearch=await api("/api/local/web-search?q="+encodeURIComponent(txt)).catch(()=>null);
@@ -1002,7 +984,7 @@ async function sendChat(){
           msgs.unshift({role:"system",content:"Internet search results:\n"+webSearch.results.map((x,i)=>`${i+1}. ${x.title}\n${x.url}\n${x.snippet||""}`).join("\n\n")+"\nUse only relevant, cited sources."});
         }
       }
-      ans={role:"assistant",content:"",meta:`pytam ${models.length} modele naraz…`}; CHAT.push(ans); drawChat();
+      ans={role:"assistant",content:"",meta:`pytam ${models.length} modele naraz…`}; CHAT.push(ans); paint();
       const t0=Date.now();
       const res=await fetch("/v1/swarm/multi",{method:"POST",signal:chatAbort.signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY},body:JSON.stringify({models,messages:msgs,combine:store.get("multiCombine","swarm-chat"),swarm:{lang:I18N.lang}})});
       const d=await res.json(); if(!res.ok) throw new Error(d.error&&d.error.message||("HTTP "+res.status));
@@ -1011,20 +993,20 @@ async function sendChat(){
       ans.multi=d.answers; ans.meta=`${d.combined?"połączone przez "+d.combined.model+" · ":""}${d.answers.length} modele · ${((Date.now()-t0)/1000).toFixed(1)} s`;
     } else {
     const hasImage=CHAT.some(m=>m.role==="user"&&!m.compressed&&(m.files||[]).some(f=>f.kind==="image"));
-    let model=$("#chatModel").value||"auto";
+    let model=selectedModel;
     if(model==="auto"&&(hasImage||mode==="multimodal")) model="swarm-vision";
     const t0=Date.now();
     let nodesSeen=new Set(), runModel="";
-    ans={role:"assistant",content:"",meta:"wysyłanie do roju…",pending:true}; CHAT.push(ans); drawChat();
-    if(chatNeedsSqueeze()){ // rozmowa zbliża się do granicy kontekstu – starsza część zastąpiona streszczeniem
-      ans.meta="kompresuję starszą część rozmowy…"; drawChat();
-      try{ await squeezeChat(model,chatAbort.signal,userMessage,false); }
+    ans={role:"assistant",content:"",meta:"wysyłanie do roju…",pending:true}; CHAT.push(ans); paint();
+    if(chatNeedsSqueeze(CHAT)){ // rozmowa zbliża się do granicy kontekstu – starsza część zastąpiona streszczeniem
+      ans.meta="kompresuję starszą część rozmowy…"; paint();
+      try{ await squeezeChat(model,chatAbort.signal,userMessage,false,thread); }
       catch(e){ if(e.name==="AbortError") throw e; toast("Nie udało się skompresować rozmowy: "+e.message,6000); }
-      ans.meta="wysyłanie do roju…"; drawChat();
+      ans.meta="wysyłanie do roju…"; paint();
     }
     for(let attempt=0;;attempt++){
-      const msgs=await chatRequestMessages(chatAbort.signal, model);
-      if(DEVCFG&&DEVCFG.ragEnabled&&userMessage){
+      const msgs=await chatRequestMessages(chatAbort.signal, model,thread);
+      if(!isolated&&DEVCFG&&DEVCFG.ragEnabled&&userMessage){
         const rag=await api("/api/local/rag/search?q="+encodeURIComponent(userMessage.content||txt)).catch(()=>null);
         if(rag&&rag.entries&&rag.entries.length){
           const sp="Relevant information from the user's local swarm memory:\n"+rag.entries.map(x=>x.text).join("\n\n");
@@ -1040,20 +1022,23 @@ async function sendChat(){
       }
       if(mode==="text"){ const sp=`You are an editor and writer. You write, correct, shorten, translate and summarise texts. Keep the user's language (if unclear: ${LANG_NAME()}), take care of correctness and style. Return the finished text without unnecessary comments.`;
         if(msgs[0]&&msgs[0].role==="system") msgs[0].content=sp+"\n\n"+msgs[0].content; else msgs.unshift({role:"system",content:sp}); }
-      const payload={model,messages:msgs,stream:true,swarm:{strict:!!($("#chatStrict")&&$("#chatStrict").checked),lang:I18N.lang}};
+      const payload={model,messages:msgs,stream:true,swarm:{strict,lang:I18N.lang}};
       const body=JSON.stringify(payload);
       if(new TextEncoder().encode(body).length>30*1024*1024) throw new Error("Załączniki w tej rozmowie przekraczają limit 30 MB. Wyczyść rozmowę i spróbuj ponownie.");
       try{
-        const r = await fetch("/v1/chat/completions",{method:"POST",signal:chatAbort.signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY},body});
+        const r = await fetch("/v1/chat/completions",{method:"POST",signal:chatAbort.signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY,"X-Swarm-Continue":"1"},body});
         if(!r.ok){ const e=await r.json().catch(()=>({})); throw new Error((e.error&&e.error.message)||("HTTP "+r.status)); }
-        const rd=r.body.getReader(), dec=new TextDecoder(); let buf="";
+        ans.jobId=r.headers.get("X-Swarm-Job");
+        Desk.activeJob=ans;
+        Desk.put(thread);
+        const rd=r.body.getReader(), dec=new TextDecoder(); let buf="", finished=false;
         while(true){
           const {done,value}=await rd.read(); if(done) break;
           buf+=dec.decode(value,{stream:true});
           let i; while((i=buf.indexOf("\n\n"))>=0){
             const ev=buf.slice(0,i); buf=buf.slice(i+2);
             const line=ev.split("\n").find(l=>l.startsWith("data:")); if(!line) continue;
-            const d=line.slice(5).trim(); if(d==="[DONE]") continue;
+            const d=line.slice(5).trim(); if(d==="[DONE]"){finished=true; continue;}
             let o; try{o=JSON.parse(d)}catch(e){continue}
             if(o.error) throw new Error(o.error.message);
             const c=o.choices&&o.choices[0]; if(c&&c.delta&&c.delta.content) ans.content+=c.delta.content;
@@ -1065,22 +1050,28 @@ async function sendChat(){
             if(o.swarm&&o.swarm.speed) ans.speed=o.swarm.speed;
             if(o.model) runModel=o.model;
             ans.meta=`${!ans.content&&ans.status?"⏳ "+ans.status+" · ":""}liczy: ${[...nodesSeen].join(" → ")||"…"}${runModel?" · "+runModel:""}`;
-            drawChat();
+            if(thread===Desk.current)streamPaint(ans);
           }
         }
+        if(!finished && ans.jobId)throw new TypeError("Stream interrupted");
         break;
       }catch(e){
+        // A dropped stream can be followed via the existing job snapshot.
+        if(e instanceof TypeError && ans.jobId && !chatAbort.signal.aborted){
+          Desk.activeJob=null;Desk.sending=null;chatBusy=false;chatAbort=null;
+          Desk.save(thread);Desk.controls();refresh();return;
+        }
         // rozmowa nie mieści się w kontekście modelu – kompresujemy i próbujemy jeszcze raz
         if(e.name!=="AbortError" && attempt<2 && !ans.content && /za długa/.test(e.message)){
           const k=/kontekst: (\d+)/.exec(e.message); if(k) userMessage._ctx=+k[1];
-          ans.meta="rozmowa nie mieści się w kontekście – kompresuję starszą część…"; drawChat();
-          if(await squeezeChat(model,chatAbort.signal,userMessage,true)){ ans.meta="wysyłanie do roju…"; drawChat(); continue; }
+          ans.meta="rozmowa nie mieści się w kontekście – kompresuję starszą część…"; paint();
+          if(await squeezeChat(model,chatAbort.signal,userMessage,true,thread)){ ans.meta="wysyłanie do roju…"; paint(); continue; }
         }
         throw e;
       }
     }
     // pamięć roju: pytanie i odpowiedź (rdzeń wycina dane wrażliwe przed zapisem)
-    if(DEVCFG&&DEVCFG.ragEnabled&&!DEVCFG.ragPrivate&&userMessage&&ans.content&&!ans.err){
+    if(!isolated&&DEVCFG&&DEVCFG.ragEnabled&&!DEVCFG.ragPrivate&&userMessage&&ans.content&&!ans.err){
       const q=(userMessage.content||txt||"").trim(), a=splitThink(ans)[0].trim();
       if(q&&a) api("/api/local/rag",{json:{text:"Pytanie: "+q.slice(0,4000)+"\nOdpowiedź: "+a.slice(0,8000),source:"czat · "+(runModel||model)}}).catch(()=>{});
     }
@@ -1092,10 +1083,10 @@ async function sendChat(){
     else if(userMessage){ CHAT.push({role:"assistant",content:"",meta:"⚠ "+e.message,err:true}); }
     else toast(e.name==="AbortError"?"Wysyłanie zatrzymano":e.message);
   }
-  if(ans) delete ans.pending;
-  chatBusy=false; chatAbort=null; const sb=$("#sendBtn"); if(sb){ sb.disabled=false; $("#stopBtn").classList.add("hidden"); }
-  const ab=$("#chatAttachBtn"); if(ab) ab.disabled=false;
-  saveChat(); drawChat();
+  if(ans)delete ans.pending;
+  Desk.activeJob=null;Desk.sending=null;
+  chatBusy=false;chatAbort=null;
+  Desk.save(thread);paint();Desk.controls();
 }
 
 // ---------- okno narzędzia (ACE-Step itp.) ----------
@@ -1130,7 +1121,7 @@ function toolDialog(fromChat){
       const first = Object.values(params).find(v=>v&&v.length>3)||"";
       const job=await api("/api/jobs",{json:{kind:"tool",tool:t.name,title:(t.title||t.name)+(first?": "+first.slice(0,40):""),params,origin:S.self,saveTo:$("#tdSave").value}});
       closeModal(); toast("Zlecono: "+job.title);
-      if(fromChat && TAB==="czat"){ CHAT.push({role:"assistant",toolJob:job.id}); saveChat(); drawChat(); }
+      if(fromChat && Desk.kinds[TAB]){ CHAT.push({role:"assistant",toolJob:job.id}); saveChat(); drawChat(); }
     }catch(e){ toast("Błąd: "+e.message); $("#tdGo").disabled=false; }
   };
 }
@@ -1146,24 +1137,24 @@ async function saveFileTo(fid){
 
 // ---------- Zadania ----------
 function vZadania(){
-  $("#main").innerHTML = bannerHTML()+`<div class="card" style="margin-bottom:14px"><h3>Wyszukiwanie w internecie</h3><div class="row"><input id="webQueryTasks" placeholder="Szukaj w internecie…" style="flex:4"><button class="b" id="webGoTasks" style="flex:0 0 auto">Szukaj</button></div><div id="webResultsTasks" class="small" style="margin-top:10px"></div></div>
+  $("#main").innerHTML = bannerHTML()+`
   <div class="card"><div class="row"><h3 style="flex:3;margin:0">Zadania w roju</h3>
    <div style="flex:0 0 auto"><button class="b" onclick="toolDialog(false)">+ Nowe zadanie narzędzia</button></div></div>
    <div style="overflow:auto;margin-top:10px"><table id="jobsT"></table></div></div>`;
   updJobsTable();
-  setTimeout(()=>{const go=$("#webGoTasks"),input=$("#webQueryTasks");if(go){go.onclick=()=>runWebSearchUI("Tasks",input.value);input.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();runWebSearchUI("Tasks",input.value);}};}},0);
+
 }
 function updJobsTable(){
-  const t=$("#jobsT"); if(!t) return;
+  const table=$("#jobsT"); if(!table) return;
   const js=jobs();
-  setHTML(t, `<tr><th>Zadanie</th><th>Stan</th><th>Urządzenie</th><th>Model / narzędzie</th><th>Postęp</th><th>Utworzono</th><th></th></tr>`+
-  (js.map(j=>`<tr>
+  setHTML(table, `<tr><th>Zadanie</th><th>Stan</th><th>Urządzenie</th><th>Model / narzędzie</th><th>Postęp</th><th>Utworzono</th><th></th></tr>`+
+  (js.map(j=>`<tr data-row="${esc(j.id)}">
     <td><b>${esc(j.title)}</b><div class="small muted">${j.kind==="chat"?"czat":"narzędzie"} · ${esc(j.id.slice(0,6))}${j.note?" · "+esc(j.note):""}</div></td>
-    <td><span class="pill st-${j.status}">${statusPL[j.status]||j.status}</span>${j.attempts?`<div class="small muted">prób: ${j.attempts}</div>`:""}</td>
-    <td>${esc(nodeName(j.node))}${(j.history||[]).length>1?`<div class="small muted">wcześniej: ${j.history.slice(0,-1).map(nodeName).map(esc).join(" → ")}</div>`:""}${(j.rpc||[]).length?`<div class="small muted">+ RAM z ${j.rpc.length} urządz.</div>`:""}</td>
-    <td>${esc(j.kind==="chat"?(j.runModel||j.model):j.tool)}</td>
-    <td style="min-width:110px">${j.status==="running"?(j.kind==="tool"?`<div class="bar"><i style="width:${(j.progress||0).toFixed(0)}%"></i></div><span class="small">${(j.progress||0).toFixed(0)}%</span>`:(!(j.partial||"")&&j.progress>0&&j.progress<100?`<div class="bar"><i style="width:${j.progress.toFixed(0)}%"></i></div><span class="small">⏳ wczytywanie modelu ${j.progress.toFixed(0)}%</span>`:`<span class="small">${(j.partial||"").length} znaków</span>`)):(j.files&&j.files.length?`<span class="small">${j.files.length} plik(ów)</span>`:"")}</td>
-    <td class="small">${fmtT(j.created)}</td>
+    <td data-caption="${esc(t('Stan'))}"><span class="pill st-${j.status}">${statusPL[j.status]||j.status}</span>${j.attempts?`<div class="small muted">prób: ${j.attempts}</div>`:""}</td>
+    <td data-caption="${esc(t('Urządzenie'))}">${esc(nodeName(j.node))}${(j.history||[]).length>1?`<div class="small muted">wcześniej: ${j.history.slice(0,-1).map(nodeName).map(esc).join(" → ")}</div>`:""}${(j.rpc||[]).length?`<div class="small muted">+ RAM z ${j.rpc.length} urządz.</div>`:""}</td>
+    <td data-caption="${esc(t('Model / narzędzie'))}">${esc(j.kind==="chat"?(j.runModel||j.model):j.tool)}</td>
+    <td data-caption="${esc(t('Postęp'))}" style="min-width:110px">${j.status==="running"?(j.kind==="tool"?`<div class="bar"><i style="width:${(j.progress||0).toFixed(0)}%"></i></div><span class="small">${(j.progress||0).toFixed(0)}%</span>`:(!(j.partial||"")&&j.progress>0&&j.progress<100?`<div class="bar"><i style="width:${j.progress.toFixed(0)}%"></i></div><span class="small">⏳ wczytywanie modelu ${j.progress.toFixed(0)}%</span>`:`<span class="small">${(j.partial||"").length} znaków</span>`)):(j.files&&j.files.length?`<span class="small">${j.files.length} plik(ów)</span>`:"")}</td>
+    <td data-caption="${esc(t('Utworzono'))}" class="small">${fmtT(j.created)}</td>
     <td style="white-space:nowrap"><button class="b2" onclick="jobDetails('${j.id}')">Szczegóły</button>
       ${["running","queued","paused"].includes(j.status)?`<button class="b2" onclick="jobAct('${j.id}','cancel')">Anuluj</button>`:""}
       ${["failed","cancelled","paused"].includes(j.status)?`<button class="b2" onclick="jobAct('${j.id}','retry')">Ponów</button>`:""}
@@ -1527,7 +1518,7 @@ async function hfFiles(repo){
   const devs=nodes().filter(n=>alive(n.id));
   modal(`<h3>${esc(repo)}</h3>${infoHTML}<p class="small muted">${files.length} plików · razem ${fmtB(d.total||0)}${gg.length?" · dla roju wybierz jeden wariant GGUF (np. Q4_K_M)":""}${mm.length?" · model multimodalny: zaznacz też plik mmproj":""}</p>
    <div style="max-height:45vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px">${files.map((f,i)=>`<label class="check small" style="margin:2px 0"><input type="checkbox" class="hfsel" value="${esc(f.path)}" ${gg.length&&(/q4_k_m/i.test(f.path)||/mmproj.*f16/i.test(f.path))&&!/0000[2-9]-of/.test(f.path)?"checked":""}> ${esc(f.path)} <span class="muted">· ${fmtB(f.size)}</span></label>`).join("")}</div>
-   <div class="row" style="margin-top:10px"><div><label>Pobierz na urządzenie</label><select id="hfNode">${devs.map(n=>`<option value="${n.id}" ${n.id===S.self?"selected":""}>${esc(n.name)} (wolne RAM: ${fmtB((rep(n.id)||{}).ramBudget||0)})</option>`).join("")}</select></div></div>
+   <div class="row" style="margin-top:10px"><div><label>Pobierz na urządzenie</label><select id="hfNode">${devs.map(n=>`<option value="${n.id}" ${n.id===($("#providerTarget")?.value||S.self)?"selected":""}>${esc(n.name)} (wolne RAM: ${fmtB((rep(n.id)||{}).ramBudget||0)})</option>`).join("")}</select></div></div>
    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button class="b" onclick="hfDownload('${esc(repo)}',false)">Pobierz zaznaczone</button><button class="b2" onclick="hfDownload('${esc(repo)}',true)">Pobierz całe repozytorium (${fmtB(d.total||0)})</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
 }
 async function hfDownload(repo,all){
@@ -1572,6 +1563,7 @@ function drawProviders(){
    <div class="small" style="padding:8px 10px;border:1px solid ${cur.experimental?"var(--warn)":"var(--line)"};border-radius:10px">${esc(cur.note)}${cur.link?` · <a target="_blank" rel="noopener" style="color:var(--acc2)" href="${esc(cur.link)}">strona projektu ↗</a>`:""}
     ${PROV.tab==="app"?`<div class="muted" style="margin-top:4px">Pobrane repozytorium trafia do folderu Modele/&lt;autor&gt;__&lt;nazwa&gt; wybranego urządzenia – wskaż ten folder w aplikacji (np. YuE2 Studio, HOT-Step) albo zrób z niego narzędzie w zakładce Narzędzia.</div>`:""}
     ${cur.closed&&cur.unofficial?`<div style="margin-top:6px"><button class="b2" onclick="provUnofficial()">${cur.experimental?"⚠ Pokaż nieoficjalne (eksperymentalne)":"Pokaż nieoficjalne repozytoria"}</button></div>`:""}</div>
+   ${can("operator")?`<label>Pobierz na urządzenie<select id="providerTarget" onchange="store.set('providerTarget',this.value)">${nodes().filter(n=>alive(n.id)).map(n=>`<option value="${esc(n.id)}" ${n.id===store.get("providerTarget",S.self)?"selected":""}>${esc(n.name)}</option>`).join("")}</select></label>`:""}
    <div id="provRes" style="margin-top:10px">${PROV.busy?'<div class="muted small">Wczytywanie z Hugging Face…</div>':PROV.res?(PROV.res.length?(PROV.unofficial?`<div class="small" style="color:var(--warn);margin-bottom:6px">${esc(cur.unofficialNote)}</div>`:"")+hfTable(PROV.res,{gguf:true,unofficial:PROV.unofficial,tid:"hft-prov"}):'<div class="muted small">Brak modeli.</div>'):(cur.closed?'':'<div class="muted small">Kliknij producenta albo aplikację, aby wczytać modele.</div>')}</div>`;
 }
 async function provLoad(){
@@ -1807,7 +1799,7 @@ function updDevList(){
    return `<tr><td><b>${esc(n.name)}</b><div class="small muted">${platIcon(n.platform)} · ${esc(n.http)}</div></td>
     <td>${n.id===S.info.leaderId?"👑 koordynator":(S.state.voters||[]).includes(n.id)?"rada":"agent"}</td>
     <td>${alive(n.id)?(r.accepting?"dostępne":"pauza: "+esc(r.reason)):"rozłączone"}</td>
-    <td class="small">${r?`${fmtB(r.ramBudget)} RAM · ${r.threads} wątków · ${r.slots} zad. naraz · tryb ${({auto:"auto",manual:"ręczny",force:"⚠ wymuś"})[r.limits.mode]||"auto"}`:"—"}</td>
+    <td class="small">${r?`${fmtB(r.ramBudget)} RAM · ${r.threads} wątków · ${r.slots} zad. naraz · tryb ${({auto:"auto",manual:"ręczny",force:"⚠ wymuś"})[r.limits?.mode]||"auto"}`:"—"}</td>
     <td class="small">${r&&r.bench?`${r.bench.gflops.toFixed(1)} GFLOPS · ${r.bench.memGBs.toFixed(1)} GB/s`:"—"}</td>
     <td class="small">${verOf(r)}${r&&r.update&&r.update.available&&alive(n.id)&&can("operator")?` <button class="b2" style="padding:2px 8px" onclick="updAct('node','${n.id}')">Aktualizuj</button>`:""}${silentHTML(n,r)}</td>
     <td style="white-space:nowrap">${can("operator")?`<button class="b2" onclick="editDevice('${n.id}')">Zarządzaj</button>`:""}${!alive(n.id)&&n.mac&&can("operator")?` <button class="b2" onclick="nodeAct('${n.id}','wol')" title="Wake-on-LAN">⏻ Obudź</button>`:""}</td></tr>`}).join("")}</table></div></div>`);
@@ -2339,7 +2331,7 @@ async function setDevMode(id,mode){
 function vUstawienia(){
   const st=S.state.settings;
   if(!can("admin")){ $("#main").innerHTML=bannerHTML()+`<div class="grid">${accountCard()}</div>`; return; }
-  $("#main").innerHTML = bannerHTML()+`<div class="grid"><div class="card" style="grid-column:1/-1" id="modeBox">${modeBoxHTML()}</div>
+  $("#main").innerHTML = bannerHTML()+`<div class="grid"><div class="card" style="grid-column:1/-1"><button class="b2" onclick="goTab(\'urzadzenia\',\'modeBox\')">Urządzenia → Tryb pracy</button></div>
   <div id="updBox" style="grid-column:1/-1"></div>
   ${accountCard()}${usersCard()}${securityCard(st)}
   <div class="card" id="mdirBox" style="grid-column:1/-1"><h3>📁 Gdzie są przechowywane modele</h3><div class="muted small">Wczytywanie…</div></div>
@@ -2425,31 +2417,11 @@ function poolText(){
 // ================= website and AI routines =================
 function vUslugi(){
   $("#main").innerHTML = bannerHTML()+`
-  <div class="grid">
-   <div class="card" id="webBox"></div>
-   <div class="card" id="routBox"></div>
-  </div>`;
-  drawWeb(); drawRoutines();
+  <div class="card" id="routBox"></div>`;
+  drawRoutines();
 }
 function newId(){ const a=new Uint8Array(6); (crypto.getRandomValues?crypto.getRandomValues(a):a); return [...a].map(x=>x.toString(16).padStart(2,"0")).join(""); }
 async function saveSettings(fn){ const st=JSON.parse(JSON.stringify(S.state.settings)); fn(st); try{ await api("/api/settings",{method:"PUT",json:st}); await refresh(); return true; }catch(e){ toast(e.message); return false; } }
-async function drawWeb(){
-  const box=$("#webBox"); if(!box) return;
-  const ns=nodes(); const sel=store.get("webNode", S.self);
-  box.innerHTML=`<h3>Strona WWW</h3><p class="muted small">Prosty serwer stron (jak Caddy w homedroid) z automatycznym wdrażaniem z GitHuba co kilka minut.</p>
-   <label>Urządzenie</label><select id="wbN">${ns.map(n=>`<option value="${n.id}" ${n.id===sel?"selected":""}>${esc(n.name)}</option>`).join("")}</select><div id="wbF" class="small muted" style="margin-top:8px">Wczytywanie…</div>`;
-  $("#wbN").onchange=e=>{ store.set("webNode",e.target.value); drawWeb(); };
-  let d; try{ d=await api(`/api/node/${sel}/local/config`); }catch(e){ $("#wbF").textContent=e.message; return; }
-  const w=d.config.web||{}, ws=(d.report&&d.report.web)||{};
-  $("#wbF").outerHTML=`<label class="check"><input type="checkbox" id="wbE" ${w.enabled?"checked":""}> Włącz stronę na tym urządzeniu</label>
-   <div class="row"><div><label>Port</label><input id="wbP" type="number" value="${w.port||8080}"></div><div><label>Folder strony</label><input id="wbR" value="${esc(w.root||"")}" placeholder="domyślnie: Swarm/www"></div></div>
-   <label>Repozytorium GitHub (opcjonalnie)</label><input id="wbG" value="${esc(w.repo||"")}" placeholder="https://github.com/uzytkownik/strona">
-   <div class="row"><div><label>Gałąź</label><input id="wbB" value="${esc(w.branch||"main")}"></div><div><label>Podfolder</label><input id="wbS" value="${esc(w.subdir||"")}" placeholder="np. dist"></div><div><label>Sprawdzaj co (min)</label><input id="wbM" type="number" value="${w.pollMin||5}"></div></div>
-   <div class="small" style="margin-top:6px">${ws.running?`Działa: <a target="_blank" style="color:var(--acc2)" href="${esc(ws.url)}">${esc(ws.url)}</a>`:"Wyłączona"}${ws.sha?` · wersja ${esc(ws.sha.slice(0,7))} (${fmtT(ws.lastDeploy)})`:""}${ws.error?` · <span style="color:var(--err)">${esc(ws.error)}</span>`:""}</div>
-   <button class="b" id="wbSave" style="margin-top:8px">Zapisz</button>`;
-  $("#wbSave").onclick=async()=>{ const c=d.config; c.web={enabled:$("#wbE").checked,port:+$("#wbP").value,root:$("#wbR").value.trim(),repo:$("#wbG").value.trim(),branch:$("#wbB").value.trim(),subdir:$("#wbS").value.trim(),pollMin:+$("#wbM").value};
-    try{ await api(`/api/node/${sel}/local/config`,{method:"PUT",json:c}); toast("Zapisano – strona uruchomi się w ciągu kilku sekund"); setTimeout(drawWeb,6000); }catch(e){ toast(e.message); } };
-}
 function drawRoutines(){
   const box=$("#routBox"); if(!box) return;
   const rs=S.state.settings.routines||[];

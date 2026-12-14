@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-//go:embed web/index.html web/app.js web/help.js web/i18n.js web/i18n
+//go:embed web/index.html web/workspace.js web/workspace.css web/app.js web/help.js web/i18n.js web/i18n
 var webFS embed.FS
 
 type App struct {
@@ -47,6 +47,8 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/", a.handleIndex)
 	mux.HandleFunc("/help.js", a.handleHelpJS)
 	mux.HandleFunc("/app.js", a.handleAppJS)
+	mux.HandleFunc("/workspace.js", a.handleWorkspace)
+	mux.HandleFunc("/workspace.css", a.handleWorkspace)
 	mux.HandleFunc("/i18n.js", a.handleI18n)
 	mux.HandleFunc("/i18n/", a.handleI18n)
 	mux.HandleFunc("/api/qr.svg", a.need(lvlViewer, a.handleQR))
@@ -330,7 +332,7 @@ func (a *App) leaderOnly(h http.HandlerFunc) http.HandlerFunc {
 // ---------- strona ----------
 
 // panelTabs – zakładki panelu mają własne adresy (/czat, /modele…): każdą można otworzyć w osobnej karcie.
-var panelTabs = map[string]bool{"pulpit": true, "czat": true, "zadania": true, "pliki": true, "modele": true, "narzedzia": true,
+var panelTabs = map[string]bool{"pulpit": true, "czat": true, "obrazy": true, "dokumenty": true, "muzyka": true, "zadania": true, "pliki": true, "modele": true, "narzedzia": true,
 	"uslugi": true, "urzadzenia": true, "pamiec": true, "siec": true, "api": true, "zdarzenia": true, "ustawienia": true, "pomoc": true,
 	"samouczki": true, "informacje": true}
 
@@ -363,6 +365,21 @@ func (a *App) handleI18n(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(b)
+}
+
+func (a *App) handleWorkspace(w http.ResponseWriter, r *http.Request) {
+	name, mime := "web/workspace.js", "text/javascript"
+	if r.URL.Path == "/workspace.css" {
+		name, mime = "web/workspace.css", "text/css"
+	}
+	b, err := webFS.ReadFile(name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", mime+"; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Write(b)
 }
@@ -1542,6 +1559,10 @@ func (a *App) jobSnapshot(id string) (Job, string, bool) {
 	return j, node, ok
 }
 
+func keepChatOnDisconnect(r *http.Request, stream bool) bool {
+	return stream && r.Header.Get("X-Swarm-Continue") == "1"
+}
+
 // followChatJob – sends the job's progress (thinking, text, status) until it ends; wakes up on
 // every state change and at least once a second.
 func (a *App) followChatJob(w http.ResponseWriter, r *http.Request, jobID, model string, stream bool) {
@@ -1593,8 +1614,11 @@ func (a *App) followChatJob(w http.ResponseWriter, r *http.Request, jobID, model
 		}
 		select {
 		case <-r.Context().Done():
-			// klient zrezygnował – anulujemy zadanie
-			go a.cl.forwardJSON("/api/jobs/"+jobID+"/cancel", map[string]any{}, nil)
+			// The panel can reattach by job ID after reloading. Other clients
+			// retain cancellation on disconnect. Explicit Stop uses /cancel.
+			if !keepChatOnDisconnect(r, stream) {
+				go a.cl.forwardJSON("/api/jobs/"+jobID+"/cancel", map[string]any{}, nil)
+			}
 			return
 		case <-sub:
 		case <-tick.C:

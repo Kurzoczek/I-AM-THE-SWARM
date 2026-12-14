@@ -2,7 +2,7 @@ name: Zbuduj wszystko
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, 'build/**' ]
     tags: [ 'v*' ]
   workflow_dispatch:
 
@@ -329,7 +329,8 @@ jobs:
   # Repozytorium ma niezmienne wydania (immutable releases): pliki można dodać tylko do szkicu,
   # więc najpierw powstaje szkic z kompletem plików, a dopiero potem jest publikowany.
   release:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    # Branches under build/ are for compile checks and downloadable artifacts only.
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !startsWith(github.ref, 'refs/heads/build/')
     needs: [ linux, android, windows, scan ]  # znane podatności (govulncheck) blokują wydanie
     runs-on: ubuntu-latest
     steps:
