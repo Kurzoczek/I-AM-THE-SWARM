@@ -369,12 +369,18 @@ func (a *Agent) pullModelPart(ctx context.Context, addr string, part ModelPart, 
 
 // ensureModelArg – parametr narzędzia typu „model”: jeśli pliku nie ma tutaj, dociągamy go.
 func (a *Agent) ensureModelArg(ctx context.Context, name string, status func(string)) (string, error) {
-	models := a.cfg.Snapshot().Dirs.Models
+	cfg := a.cfg.Snapshot()
+	models := cfg.Dirs.Models
 	if mf, ok := a.localModelFile(name); ok {
 		if mf.Kind == "dir" {
 			return filepath.Join(models, name), nil
 		}
 		return filepath.Join(models, filepath.FromSlash(mf.Files[0].Rel)), nil
+	}
+	for _, path := range cfg.LinkedModels {
+		if m, err := diskModelAt(path, false); err == nil && m.Name == name {
+			return path, nil
+		}
 	}
 	// może to bezpośrednia ścieżka
 	if _, err := os.Stat(name); err == nil {

@@ -27,10 +27,11 @@ const (
 )
 
 type fileLog struct {
-	mu   sync.Mutex
-	dir  string
-	f    *os.File
-	size int64
+	mu      sync.Mutex
+	dir     string
+	f       *os.File
+	size    int64
+	lastErr error
 }
 
 var appLog = &fileLog{}
@@ -47,16 +48,11 @@ func openFileLog(dataDir string) {
 	l := appLog
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.f != nil {
+		l.f.Close()
+		l.f = nil
+	}
 	l.dir = filepath.Join(dataDir, logDirName)
-	if err := os.MkdirAll(l.dir, 0o755); err != nil {
-		return
-	}
-	f, err := os.OpenFile(l.path(0), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-	if err != nil {
-		return
-	}
-	st, _ := f.Stat()
-	l.f, l.size = f, st.Size()
 	host, _ := os.Hostname()
 	l.writeLocked(fmt.Sprintf("===== start I am THE SWARM %s · %s (%s/%s) · %s · PID %d · %s =====",
 		appVersion, platformName(), runtime.GOOS, runtime.GOARCH, runtime.Version(), os.Getpid(), host))
@@ -67,7 +63,7 @@ func openFileLog(dataDir string) {
 func (l *fileLog) write(s string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.f == nil {
+	if l.dir == "" {
 		return
 	}
 	for _, line := range strings.Split(strings.TrimRight(s, "\n"), "\n") {
@@ -78,27 +74,67 @@ func (l *fileLog) write(s string) {
 	}
 }
 
-func (l *fileLog) writeLocked(line string) {
-	n, _ := fmt.Fprintf(l.f, "%s %s\n", time.Now().Format(logLineTime), line)
-	l.size += int64(n)
-	if l.size < logMaxSize {
-		return
+func (l *fileLog) openLocked() error {
+	if err := os.MkdirAll(l.dir, 0700); err != nil {
+		return err
 	}
-	// rotacja: .3 → .4, …, bieżący → .1
-	l.f.Close()
-	os.Remove(l.path(logKeepOld))
-	for i := logKeepOld - 1; i >= 0; i-- {
-		os.Rename(l.path(i), l.path(i+1))
-	}
-	f, err := os.OpenFile(l.path(0), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	f, err := os.OpenFile(l.path(0), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	if err != nil {
-		l.f = nil
+		return err
+	}
+	st, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return err
+	}
+	l.f, l.size = f, st.Size()
+	return nil
+}
+
+func (l *fileLog) writeLocked(line string) {
+	if l.f == nil {
+		if l.lastErr = l.openLocked(); l.lastErr != nil {
+			return
+		}
+	}
+	n, err := fmt.Fprintf(l.f, "%s %s\n", time.Now().Format(logLineTime), line)
+	l.size += int64(n)
+	l.lastErr = err
+	if err == nil && l.size < logMaxSize {
 		return
 	}
-	l.f, l.size = f, 0
+	l.f.Close()
+	l.f = nil // reopen in append mode on the next line, including after a failed rotation
+	if err != nil {
+		return
+	}
+	for i := logKeepOld - 1; i >= 0; i-- {
+		if err := os.Rename(l.path(i), l.path(i+1)); err != nil && !os.IsNotExist(err) {
+			l.lastErr = err
+			return
+		}
+	}
+	l.lastErr = l.openLocked()
+}
+
+func (l *fileLog) status() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.dir == "" {
+		return "Dziennik plikowy jest niedostępny"
+	}
+	if l.lastErr != nil {
+		return l.lastErr.Error()
+	}
+	return ""
 }
 
 func (l *fileLog) files() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.dir == "" {
+		return nil
+	}
 	var out []string
 	for i := logKeepOld; i >= 0; i-- { // od najstarszego
 		if st, err := os.Stat(l.path(i)); err == nil && st.Size() > 0 {
@@ -133,6 +169,9 @@ func (a *App) logSources() []logSource {
 		}
 	}
 	add("app", "Aplikacja (rdzeń)", appLog.files()...)
+	if len(out) == 0 || appLog.status() != "" {
+		out = append(out, logSource{ID: "memory", Title: "Ostatnie wpisy z pamięci", Size: int64(len(strings.Join(ring.tail(0), "\n")))})
+	}
 	add("llama", "Silnik modeli (llama-server)", filepath.Join(cfg.Dirs.Cache, "llama-server.log"))
 	add("rpc", "Udostępnianie pamięci (rpc-server)", filepath.Join(cfg.Dirs.Cache, "rpc-server.log"))
 	return out
@@ -175,11 +214,25 @@ func readLines(path, q string) []string {
 
 // handleLogs – /api/local/logs?source=app&lines=500&q=… (podgląd) albo &download=1 (cały dziennik jako plik).
 func (a *App) handleLogs(w http.ResponseWriter, r *http.Request) {
+	if r.Method == "POST" {
+		var q struct{ Action string }
+		if readJSON(r, &q) != nil || q.Action != "checkpoint" {
+			httpErr(w, 400, "checkpoint")
+			return
+		}
+		logf("Diagnostyka · I am THE SWARM %s · %s/%s · CPU: %d · czas działania: %s", appVersion, runtime.GOOS, runtime.GOARCH, runtime.NumCPU(), time.Since(a.started).Round(time.Second))
+	} else if r.Method != "GET" && r.Method != "HEAD" {
+		httpErr(w, 405, "GET / POST")
+		return
+	}
 	src := r.URL.Query().Get("source")
 	if src == "" {
 		src = "app"
 	}
 	sources := a.logSources()
+	if src == "app" && len(sources) > 0 && sources[0].ID == "memory" {
+		src = "memory"
+	}
 	var cur *logSource
 	for i := range sources {
 		if sources[i].ID == src {
@@ -194,6 +247,10 @@ func (a *App) handleLogs(w http.ResponseWriter, r *http.Request) {
 		name := fmt.Sprintf("%s-%s-%s.log", safeName(a.cfg.Snapshot().Name), strings.ReplaceAll(cur.ID, ":", "-"), time.Now().Format("2006-01-02_15-04"))
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+		if src == "memory" {
+			fmt.Fprintln(w, strings.Join(ring.tail(0), "\n"))
+			return
+		}
 		for _, p := range cur.files {
 			if f, err := os.Open(p); err == nil {
 				io.Copy(w, f)
@@ -208,11 +265,21 @@ func (a *App) handleLogs(w http.ResponseWriter, r *http.Request) {
 		n = 500
 	}
 	var lines []string
-	if cur != nil {
+	if src == "memory" && cur != nil {
+		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+		for _, line := range ring.tail(0) {
+			if strings.Contains(strings.ToLower(line), q) {
+				lines = append(lines, line)
+			}
+		}
+		if len(lines) > n {
+			lines = lines[len(lines)-n:]
+		}
+	} else if cur != nil {
 		lines = readLogTail(cur.files, n, r.URL.Query().Get("q"))
 	} else if src == "app" { // zapis do pliku jeszcze nie działa – dziennik z pamięci
 		lines = ring.tail(n)
 	}
-	writeJSON(w, 200, map[string]any{"sources": sources, "source": src, "lines": lines, "dir": appLog.dir,
+	writeJSON(w, 200, map[string]any{"sources": sources, "source": src, "lines": lines, "dir": appLog.dir, "writeError": appLog.status(),
 		"version": appVersion, "started": a.started, "platform": platformName(), "level": logLevelName(logLevel.Load())})
 }

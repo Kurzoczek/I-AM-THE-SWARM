@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 func sysMemory() (total, avail uint64) {
@@ -45,8 +46,11 @@ func sysCPUSample() (cpuSample, bool) {
 		return cpuSample{}, false
 	}
 	var s cpuSample
-	for i, x := range f[1:] {
-		v, _ := strconv.ParseUint(x, 10, 64)
+	for i, x := range f[1:min(9, len(f))] { // guest time is already counted in user/nice
+		v, err := strconv.ParseUint(x, 10, 64)
+		if err != nil {
+			return cpuSample{}, false
+		}
 		s.total += v
 		if i == 3 || i == 4 { // idle + iowait
 			s.idle += v
@@ -172,4 +176,37 @@ func sysSwap() (free, total uint64) {
 		}
 	}
 	return
+}
+
+// On Android, the system-wide counters may be hidden. Count the Go core and
+// the two native inference processes we own, never unrelated applications.
+func swarmCPUSample(be *Backend) (processSample, bool) {
+	var usage syscall.Rusage
+	if syscall.Getrusage(syscall.RUSAGE_SELF, &usage) != nil {
+		return processSample{}, false
+	}
+	sample := processSample{at: time.Now(), clocks: map[string]time.Duration{
+		"core": time.Duration(usage.Utime.Nano() + usage.Stime.Nano()),
+	}}
+	if be != nil {
+		if !be.mu.TryLock() {
+			return sample, true
+		}
+		llama, rpc := be.proc, be.rpcProc
+		be.mu.Unlock()
+		for _, p := range []*os.Process{llama, rpc} {
+			if p == nil || p.Pid <= 0 {
+				continue
+			}
+			pid := strconv.Itoa(p.Pid)
+			raw, err := os.ReadFile("/proc/" + pid + "/stat")
+			start, cpu, ok := processClock(string(raw))
+			if err != nil || !ok {
+				sample.clocks = map[string]time.Duration{"core": sample.clocks["core"]}
+				return sample, true
+			}
+			sample.clocks[pid+"-"+start] = cpu
+		}
+	}
+	return sample, true
 }

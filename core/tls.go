@@ -326,7 +326,7 @@ func (a *App) serveTLS(handler http.Handler) {
 		}
 		srv := &http.Server{Addr: addr, Handler: handler, TLSConfig: p.serverTLS(), ReadHeaderTimeout: 15 * time.Second,
 			ErrorLog: quietLog()}
-		ln, err := net.Listen("tcp", addr)
+		ln, err := net.Listen("tcp", listenAddr(addr))
 		if err != nil {
 			logf("Port szyfrowany %s niedostępny: %v", addr, err)
 			return
@@ -351,45 +351,83 @@ func peerVerified(r *http.Request) bool {
 // ---------- tunel dla llama.cpp RPC ----------
 
 type rpcTunnels struct {
-	mu    sync.Mutex
-	local map[string]string // zdalny host:port → 127.0.0.1:port
+	mu        sync.Mutex
+	listeners map[string]net.Listener
+	local     map[string]string // zdalny host:port → 127.0.0.1:port
 }
 
 var tunnels = &rpcTunnels{local: map[string]string{}}
 
 // mapRPC – adresy rpc-server innych urządzeń zamieniane na lokalne końcówki szyfrowanych tuneli.
-func mapRPC(eps []string) []string {
-	if !encOn.Load() || !encRPC.Load() {
-		return eps
+// Jeżeli szyfrowanie RPC jest włączone, błąd tworzenia tunelu nie może ujawnić adresu jawnego RPC.
+func mapRPC(eps []string) ([]string, error) {
+	if !encRPC.Load() {
+		return eps, nil
+	}
+	// Sprawdź całą listę przed przydzieleniem lokalnych portów.
+	for _, ep := range eps {
+		if _, err := rpcTLSTarget(ep); err != nil {
+			return nil, err
+		}
 	}
 	out := make([]string, 0, len(eps))
 	for _, ep := range eps {
-		if l, err := tunnels.get(ep); err == nil {
-			out = append(out, l)
-		} else {
-			out = append(out, ep)
+		local, err := tunnels.get(ep)
+		if err != nil {
+			return nil, fmt.Errorf("secure RPC tunnel unavailable for %s: %w", ep, err)
 		}
+		out = append(out, local)
 	}
-	return out
+	return out, nil
+}
+
+func rpcTLSTarget(remote string) (string, error) {
+	host, p, err := net.SplitHostPort(remote)
+	if err != nil {
+		return "", fmt.Errorf("invalid RPC endpoint %q: %w", remote, err)
+	}
+	port, err := strconv.Atoi(p)
+	if err != nil || port < 1 || port >= 65535 || host == "" {
+		return "", fmt.Errorf("invalid RPC endpoint: %s", remote)
+	}
+	return net.JoinHostPort(host, strconv.Itoa(port+1)), nil
 }
 
 func (t *rpcTunnels) get(remote string) (string, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if l := t.local[remote]; l != "" {
-		return l, nil
-	}
-	host, p, err := net.SplitHostPort(remote)
+	target, err := rpcTLSTarget(remote)
 	if err != nil {
 		return "", err
 	}
-	port, _ := strconv.Atoi(p)
-	target := net.JoinHostPort(host, strconv.Itoa(port+1))
+	if clusterKeyForTLS() == "" {
+		return "", errors.New("brak klucza roju dla tunelu RPC")
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if l := t.local[remote]; l != "" && t.listeners[remote] != nil {
+		return l, nil
+	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return "", err
 	}
+	if t.listeners == nil {
+		t.listeners = make(map[string]net.Listener)
+	}
+	if t.local == nil {
+		t.local = make(map[string]string)
+	}
+	t.listeners[remote] = ln
+	t.local[remote] = ln.Addr().String()
 	go func() {
+		defer func() {
+			t.mu.Lock()
+			defer t.mu.Unlock()
+			if t.listeners[remote] == ln {
+				ln.Close()
+				delete(t.listeners, remote)
+				delete(t.local, remote)
+			}
+		}()
 		for {
 			c, err := ln.Accept()
 			if err != nil {
@@ -399,6 +437,7 @@ func (t *rpcTunnels) get(remote string) (string, error) {
 				defer c.Close()
 				pk, err := clusterPKI(clusterKeyForTLS())
 				if err != nil {
+					logf("Tunel RPC do %s: %v", target, err)
 					return
 				}
 				d := &net.Dialer{Timeout: 5 * time.Second}
@@ -413,51 +452,130 @@ func (t *rpcTunnels) get(remote string) (string, error) {
 			}(c)
 		}
 	}()
-	t.local[remote] = ln.Addr().String()
 	return t.local[remote], nil
 }
 
-var rpcTunnelServer struct {
-	sync.Mutex
-	ln net.Listener
+func (t *rpcTunnels) close(remote string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if ln := t.listeners[remote]; ln != nil {
+		ln.Close()
+	}
+	delete(t.listeners, remote)
+	delete(t.local, remote)
 }
 
-// ensureRPCTunnelServer – przyjmuje szyfrowane połączenia na porcie RPC+1 i przekazuje do
-// lokalnego rpc-server (który wtedy słucha tylko na 127.0.0.1).
-func ensureRPCTunnelServer(on bool, rpcPort int) {
+const maxRPCServerConnections = 1024
+
+var rpcTunnelServer struct {
+	sync.Mutex
+	ln     net.Listener
+	port   int
+	key    string
+	active map[net.Conn]struct{}
+}
+
+// abortRPCConn – podczas awarii lub zmiany konfiguracji nie czekamy na TLS close_notify.
+func abortRPCConn(c net.Conn) {
+	if tc, ok := c.(*tls.Conn); ok {
+		_ = tc.NetConn().Close()
+		return
+	}
+	_ = c.Close()
+}
+
+// stopRPCTunnelServerLocked wymaga blokady rpcTunnelServer.
+func stopRPCTunnelServerLocked() {
+	if rpcTunnelServer.ln != nil {
+		_ = rpcTunnelServer.ln.Close()
+	}
+	for c := range rpcTunnelServer.active {
+		abortRPCConn(c)
+	}
+	rpcTunnelServer.ln = nil
+	rpcTunnelServer.port = 0
+	rpcTunnelServer.key = ""
+	rpcTunnelServer.active = nil
+}
+
+// ensureRPCTunnelServer – przyjmuje wyłącznie uwierzytelnione połączenia TLS 1.3
+// na porcie RPC+1 i przekazuje je do lokalnego rpc-server.
+func ensureRPCTunnelServer(on bool, rpcPort int) error {
 	rpcTunnelServer.Lock()
 	defer rpcTunnelServer.Unlock()
 	if !on {
-		if rpcTunnelServer.ln != nil {
-			rpcTunnelServer.ln.Close()
-			rpcTunnelServer.ln = nil
-		}
-		return
+		stopRPCTunnelServerLocked()
+		return nil
 	}
-	if rpcTunnelServer.ln != nil {
-		return
+	if rpcPort < 1 || rpcPort >= 65535 {
+		stopRPCTunnelServerLocked()
+		return fmt.Errorf("invalid RPC port: %d", rpcPort)
 	}
-	pk, err := clusterPKI(clusterKeyForTLS())
+	key := clusterKeyForTLS()
+	if rpcTunnelServer.ln != nil && rpcTunnelServer.port == rpcPort && rpcTunnelServer.key == key {
+		return nil
+	}
+	stopRPCTunnelServerLocked()
+	pk, err := clusterPKI(key)
 	if err != nil {
-		return
+		return err
 	}
 	cfg := pk.serverTLS()
 	cfg.ClientAuth = tls.RequireAndVerifyClientCert
 	cfg.MinVersion = tls.VersionTLS13
-	ln, err := tls.Listen("tcp", fmt.Sprintf(":%d", rpcPort+1), cfg)
+	ln, err := tls.Listen("tcp", listenAddr(fmt.Sprintf(":%d", rpcPort+1)), cfg)
 	if err != nil {
-		logf("Tunel RPC: %v", err)
-		return
+		return fmt.Errorf("RPC TLS listener: %w", err)
 	}
 	rpcTunnelServer.ln = ln
+	rpcTunnelServer.port = rpcPort
+	rpcTunnelServer.key = key
+	rpcTunnelServer.active = make(map[net.Conn]struct{})
 	go func() {
 		for {
 			c, err := ln.Accept()
 			if err != nil {
+				rpcTunnelServer.Lock()
+				if rpcTunnelServer.ln == ln {
+					stopRPCTunnelServerLocked()
+				}
+				rpcTunnelServer.Unlock()
 				return
 			}
+			rpcTunnelServer.Lock()
+			if rpcTunnelServer.ln != ln || len(rpcTunnelServer.active) >= maxRPCServerConnections {
+				rpcTunnelServer.Unlock()
+				abortRPCConn(c)
+				continue
+			}
+			rpcTunnelServer.active[c] = struct{}{}
+			rpcTunnelServer.Unlock()
 			go func(c net.Conn) {
+				defer func() {
+					rpcTunnelServer.Lock()
+					if rpcTunnelServer.ln == ln {
+						delete(rpcTunnelServer.active, c)
+					}
+					rpcTunnelServer.Unlock()
+				}()
 				defer c.Close()
+				tc, ok := c.(*tls.Conn)
+				if !ok {
+					return
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				err := tc.HandshakeContext(ctx)
+				cancel()
+				if err != nil {
+					return
+				}
+				// Nie otwieraj połączenia do rpc-servera przed uwierzytelnieniem klienta.
+				rpcTunnelServer.Lock()
+				current := rpcTunnelServer.ln == ln && rpcTunnelServer.key == clusterKeyForTLS()
+				rpcTunnelServer.Unlock()
+				if !current {
+					return
+				}
 				s, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", rpcPort), 5*time.Second)
 				if err != nil {
 					return
@@ -468,6 +586,14 @@ func ensureRPCTunnelServer(on bool, rpcPort int) {
 			}(c)
 		}
 	}()
+	return nil
+}
+
+// rpcTunnelReady sprawdza aktualny nasłuch i klucz, a nie gotowość procesu llama.cpp.
+func rpcTunnelReady() bool {
+	rpcTunnelServer.Lock()
+	defer rpcTunnelServer.Unlock()
+	return rpcTunnelServer.ln != nil && rpcTunnelServer.key == clusterKeyForTLS()
 }
 
 func noDelay(c net.Conn) {
@@ -477,10 +603,30 @@ func noDelay(c net.Conn) {
 }
 
 func pipe(a, b net.Conn) {
-	done := make(chan struct{}, 2)
-	go func() { io.Copy(a, b); done <- struct{}{} }()
-	go func() { io.Copy(b, a); done <- struct{}{} }()
-	<-done
+	done := make(chan error, 2)
+	transfer := func(dst, src net.Conn) {
+		_, err := io.Copy(dst, src)
+		if err == nil {
+			if cw, ok := dst.(interface{ CloseWrite() error }); ok {
+				err = cw.CloseWrite()
+			} else {
+				err = errors.New("connection does not support half-close")
+			}
+		}
+		done <- err
+	}
+	go transfer(a, b)
+	go transfer(b, a)
+	// Prawidłowy EOF zamyka tylko kierunek zapisu; druga strona może jeszcze odpowiadać.
+	// Błąd przerywa oba kierunki i odblokowuje drugą goroutine.
+	if err := <-done; err != nil {
+		abortRPCConn(a)
+		abortRPCConn(b)
+	}
+	if err := <-done; err != nil {
+		abortRPCConn(a)
+		abortRPCConn(b)
+	}
 }
 
 // ---------- pomocnicze ----------

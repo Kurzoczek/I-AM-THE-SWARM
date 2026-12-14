@@ -10,7 +10,7 @@ const store = {
 let KEY = store.get("swarmKey", "");
 let HELLO = null, S = null, TAB = tabFromPath() || store.get("tab", "pulpit");
 // każda zakładka ma własny adres (/czat, /modele…) – można ją otworzyć w osobnej karcie albo oknie przeglądarki
-function tabFromPath(){ const p=location.pathname.replace(/^\/+|\/+$/g,""); return ["pulpit","czat","obrazy","dokumenty","muzyka","zadania","pliki","modele","pamiec","narzedzia","uslugi","urzadzenia","siec","api","zdarzenia","ustawienia","pomoc","samouczki","informacje"].includes(p)?p:""; }
+function tabFromPath(){ const p=location.pathname.replace(/^\/+|\/+$/g,""); return ["pulpit","czat","obrazy","dokumenty","muzyka","zadania","pliki","modele","pamiec","narzedzia","uslugi","urzadzenia","moc","siec","api","zdarzenia","ustawienia","pomoc","samouczki","informacje"].includes(p)?p:""; }
 function tabURL(t){ return "/"+t; }
 window.addEventListener("popstate",()=>{ const t=tabFromPath()||"pulpit"; if(t!==TAB){ TAB=t; buildNav(); render(true); } });
 const fmtB = b => { if(!b && b!==0) return "—"; const u=["B","KB","MB","GB","TB"]; let i=0; b=Number(b); while(b>=1024&&i<4){b/=1024;i++} return b.toFixed(i?1:0)+" "+u[i]; };
@@ -162,7 +162,7 @@ const ROLE_PL={admin:"administrator",operator:"operator",user:"użytkownik",view
 const LVL={viewer:1,user:2,operator:3,admin:4};
 const can = l => S && S.me && (LVL[S.me.role]||0) >= LVL[l];
 
-const TABS = [["pulpit","Pulpit"],["czat","Czat"],["obrazy","Obrazy"],["dokumenty","Dokumenty"],["muzyka","Muzyka"],["zadania","Zadania"],["pliki","Pliki"],["modele","Modele"],["pamiec","Pamięć i uczenie"],["narzedzia","Narzędzia"],["uslugi","Usługi"],["urzadzenia","Urządzenia"],["siec","Sieć"],["api","API"],["zdarzenia","Zdarzenia"],["ustawienia","Ustawienia"],["pomoc","Pomoc"],["samouczki","Samouczki"],["informacje","Informacje"]];
+const TABS = [["pulpit","Pulpit"],["czat","Czat"],["obrazy","Obrazy"],["dokumenty","Dokumenty"],["muzyka","Muzyka"],["zadania","Zadania"],["pliki","Pliki"],["modele","Modele"],["pamiec","Pamięć i uczenie"],["narzedzia","Narzędzia"],["uslugi","Usługi"],["urzadzenia","Urządzenia"],["moc","Moc obliczeniowa"],["siec","Sieć"],["api","API"],["zdarzenia","Zdarzenia"],["ustawienia","Ustawienia"],["pomoc","Pomoc"],["samouczki","Samouczki"],["informacje","Informacje"]];
 const FORCE_WARN="⚠ Tryb „Wymuś”: rój bierze dokładnie ustawioną liczbę wątków (także więcej niż rdzeni; 0 – wszystkie rdzenie) i pełny limit RAM – również pamięć, której używają inne programy – i nie zmniejsza pracy przy obciążeniu, oszczędzaniu baterii ani chłodzeniu. Urządzenie może zwalniać, a w skrajnych przypadkach system operacyjny może siłowo zamknąć procesy (aplikację roju, silnik modeli albo inne programy). Gdy system siłowo zamknie proces roju, urządzenie samo przechodzi na lżejsze ustawienia (wątki −1, RAM −1 GB na krok) – aż do wartości trybu automatycznego. Ustawione progi baterii i temperatury nadal działają.";
 const TAB_LVL={czat:"user",obrazy:"user",dokumenty:"user",muzyka:"user",narzedzia:"operator",uslugi:"operator",api:"admin"};
 function goTab(t,anchor){ Rail.closeMobile(); TAB=t; store.set("tab",TAB); if(location.pathname!==tabURL(t)) history.pushState(null,"",tabURL(t)); buildNav(); render(true); if(anchor) setTimeout(()=>{ sectionize(); const el=document.getElementById(anchor); if(el){ if(el.classList.contains("closed")) sxGo(anchor); el.scrollIntoView({behavior:"smooth",block:"start"}); if(el.tagName==="DETAILS") el.open=true; } },120); }
@@ -340,13 +340,13 @@ function render(force){
   if(!S) return;
   const sub=`${S.state.settings.clusterName||"Rój"} · to urządzenie: ${nodeName(S.self)}${S.info.role==="leader"?" (koordynator)":""}`;
   if(HTML_SRC.get($("#hdrSub"))!==sub){ HTML_SRC.set($("#hdrSub"),sub); $("#hdrSub").textContent=sub; }
-  const keep = [...Object.keys(Desk.kinds),"urzadzenia","ustawienia","modele","pamiec","zadania","pliki","uslugi","api","siec","narzedzia","pomoc","samouczki","informacje","zdarzenia"];
+  const keep = [...Object.keys(Desk.kinds),"urzadzenia","moc","ustawienia","modele","pamiec","zadania","pliki","uslugi","api","siec","narzedzia","pomoc","samouczki","informacje","zdarzenia"];
   if(!force && lastTab===TAB && keep.includes(TAB)){ partialUpdate(); return; }
   // a new tab (or a forced redraw) always rebuilds #main; on refresh a view that uses setHTML on
   // #main (Pulpit) skips the rebuild when nothing changed
   if(force || lastTab!==TAB) HTML_SRC.delete($("#main"));
   lastTab=TAB;
-  const f = {pulpit:vPulpit,czat:vCzat,obrazy:vCzat,dokumenty:vCzat,muzyka:vCzat,zadania:vZadania,pliki:vPliki,modele:vModele,pamiec:vPamiec,narzedzia:vNarzedzia,uslugi:vUslugi,urzadzenia:vUrzadzenia,siec:vSiec,api:vApi,zdarzenia:vZdarzenia,ustawienia:vUstawienia,
+  const f = {pulpit:vPulpit,czat:vCzat,obrazy:vCzat,dokumenty:vCzat,muzyka:vCzat,zadania:vZadania,pliki:vPliki,modele:vModele,pamiec:vPamiec,narzedzia:vNarzedzia,uslugi:vUslugi,urzadzenia:vUrzadzenia,moc:vMoc,siec:vSiec,api:vApi,zdarzenia:vZdarzenia,ustawienia:vUstawienia,
     pomoc:()=>vHelp("pomoc"),samouczki:()=>vHelp("samouczki"),informacje:()=>vHelp("informacje")}[TAB]||vPulpit;
   f();
   sectionize();
@@ -361,10 +361,14 @@ function updBanner(){
 }
 function partialUpdate(){
   updBanner();
+  refreshJobAllocation();
   if(TAB==="zadania") updJobsTable();
   if(TAB==="pliki") updFilesTable();
   if(TAB==="modele") updModels();
+  if(TAB==="pamiec") updateDownloads();
   if(TAB==="urzadzenia") updDevList();
+  if(TAB==="siec") updatePingTargets();
+  if(TAB==="moc") updMoc();
   if(Desk.kinds[TAB]) updChatModels();
   if(TAB==="zdarzenia") updEvents();
   const mb=$("#modeBox"); if(mb && !mb.contains(document.activeElement)) setHTML(mb,modeBoxHTML());
@@ -395,8 +399,73 @@ function sharesHTML(list,id){
     return `${esc(x.model)} · <b>${pct}</b>${who}${x.pct!=null?`<div class="bar" style="margin-top:3px"><i style="width:${x.pct.toFixed(0)}%"></i></div>`:""}`;
   }).join("<br>");
 }
+function cpuLabel(m){return m?.cpuScope==="core"?"CPU SWARM Core":m?.cpuScope==="swarm"?"CPU SWARM":"CPU";}
+function cpuValue(m){
+  const v=m?.cpuPercent;
+  return Number.isFinite(v)&&v>=0&&v<=100?v.toFixed(1)+"%":t("Brak pomiaru CPU");
+}
+function deviceCPU(id){
+  if(!alive(id))return t("Offline");
+  const m=rep(id)?.metrics;
+  return cpuLabel(m)+" · "+cpuValue(m);
+}
+function taskAllocation(j){
+  if(!j.node||["queued","paused"].includes(j.status))return {parts:[],source:"waiting"};
+  const head=rep(j.node),rpc=j.rpc||[],live=j.status==="running"&&alive(j.node);
+  const owners=rpc.length?rpc.map((ep,i)=>j.rpcNodes?.[i]||nodes().find(n=>rep(n.id)?.rpc===ep)?.id||""):j.rpcNodes||[];
+  if(!owners.length)return {source:"single",parts:[{id:j.node,lead:true,pct:100}]};
+  const attached=live&&rpc.length&&head?.loadedModel===(j.runModel||j.model)&&
+    head.rpcUse?.length===rpc.length&&rpc.every((ep,i)=>head.rpcUse[i]===ep);
+  const fractions=(attached?head.rpcSplit:j.split)||[];
+  const valid=fractions.length===owners.length&&fractions.every(v=>Number.isFinite(v)&&v>=0);
+  const total=valid?fractions.reduce((a,b)=>a+b,0):0;
+  const parts=owners.map((id,i)=>({id,lead:id===j.node,ep:rpc[i],pct:total?fractions[i]*100/total:null}));
+  if(!owners.includes(j.node))parts.unshift({id:j.node,lead:true,control:true,pct:null});
+  return {parts,source:!total?"unknown":attached?"loaded":"plan"};
+}
+function allocationHTML(j,compact=false){
+  const {parts,source}=taskAllocation(j);
+  const live=j.status==="running";
+  if(!parts.length)return `<span class="muted small">${esc(j.note||t("Oczekuje na przydział"))}</span>`;
+  const key={unknown:"Podział według pamięci",single:"Jedno urządzenie",plan:"Plan podziału modelu",loaded:"Podział wczytanego modelu"}[source];
+  const lines=parts.map(p=>{
+    const value=p.pct==null?"":p.pct.toFixed(p.pct===100?0:1)+"%";
+    const role=p.lead?t("Prowadzi"):t("Pomaga");
+    const display=p.id?nodeName(p.id):p.ep;
+    const cpu=live&&p.id?esc(deviceCPU(p.id)):"";
+    if(compact)return `<div class="allocName"><span data-notr>${esc(display)}</span> ${value||role}</div>`;
+    return `<div class="allocDevice">
+        <div><b data-notr>${esc(display)}</b> · ${role} ${cpu?" · "+cpu:""}</div>
+        <div class="allocScale">${p.control?"":p.pct==null?"—":`<div class="bar"><i style="width:${p.pct}%"></i></div><b>${value}</b>`}</div>
+      </div>`;
+  }).join("");
+  if(compact)return lines;
+  return `<div class="allocSource small muted">${t(key)}${live&&j.note?" · "+esc(j.note):""}</div>${lines}`;
+}
+function balanceHTML(list){
+  const current=list.filter(j=>j.status==="running"),waiting=list.filter(j=>["queued","paused"].includes(j.status));
+  const recent=list.filter(j=>j.status==="done"&&j.node&&!j.warmup).slice(0,3);
+  const shown=current.length?current.slice(0,12):recent;
+  return `<h3>Podział zadań na urządzenia</h3>
+    <div class="allocSummary"><span>${t("W toku")} · ${current.length}</span><span>${t("W kolejce")} · ${waiting.length}</span>
+    <span>${esc(computeModes[S.state.settings.compute?.mode||"auto"])}</span></div>
+    <p class="small muted">Udział modelu pokazuje przydział danych. CPU pokazuje obciążenie urządzenia, a CPU SWARM tylko procesy roju.</p><p class="small muted">CPU SWARM Core obejmuje wyłącznie główny proces usługi.</p>
+    ${!current.length&&recent.length?"<b>"+t("Ostatnio zakończone")+"</b>":""}
+    ${shown.map(j=>`<article class="allocJob" data-row="${esc(j.id)}">
+      <div class="powerTop"><b data-notr>${esc(j.title||j.runModel||j.model||j.tool)}</b>
+      <button class="b2" data-job="${esc(j.id)}" onclick="jobDetails(this.dataset.job)">Szczegóły</button></div>
+      ${allocationHTML(j)}</article>`).join("")}
+    ${current.length>shown.length||waiting.length>4?`<button class="b2" onclick="goTab('zadania')">Wszystkie zadania</button>`:""}
+    ${waiting.slice(0,4).map(j=>`<p class="small"><b data-notr>${esc(j.title||j.model||j.tool)}</b> · ${allocationHTML(j)}</p>`).join("")}
+    ${!shown.length&&!waiting.length?'<p class="muted">Brak zadań</p>':""}`;
+}
+function refreshJobAllocation(){
+  const el=$("#jobAllocation");if(!el)return;
+  const j=S.state.jobs[el.dataset.job];
+  setHTML(el,j?`<h3>${esc(statusPL[j.status]||j.status)} · ${t("Przydział")}</h3>${allocationHTML(j)}`:"—");
+}
 function nodeCard(n,shares){
-  const r=rep(n.id), on=alive(n.id), m=r?r.metrics:{};
+  const r=rep(n.id), on=alive(n.id), m=r?.metrics||{};
   const info=S.info, st=S.state;
   const badges=[];
   if(n.id===info.leaderId && info.leaderAlive) badges.push(`<span class="badge lead">👑 koordynator</span>`);
@@ -415,7 +484,7 @@ function nodeCard(n,shares){
    <div class="badges">${badges.join("")}</div>
    ${r?`<div class="small">RAM ${fmtB(used)} / ${fmtB(m.ramTotal)} · dla klastra do ${fmtB(r.ramBudget)}${ramWhy(r)}${m.swapTotal?` · swap ${fmtB(m.swapFree)} wolne z ${fmtB(m.swapTotal)}${r.swapBudget?"":" (wyłączony dla roju)"}`:""}</div><div class="bar"><i style="width:${pct.toFixed(0)}%"></i></div>
    <div class="kv">
-     <span>CPU</span><span>${m.cpuPercent>=0?m.cpuPercent.toFixed(0)+"%":"—"} · ${m.cores} rdz. · wątki dla klastra: ${r.threads}${threadsWhy(r,m)}</span>
+     <span>${cpuLabel(m)}</span><span>${on?esc(cpuValue(m)):t("Offline")} · ${m.cores||"—"} rdz. · wątki dla klastra: ${r.threads}${threadsWhy(r,m)}</span>
      <span>Zasilanie</span><span>${m.battery<0?"sieciowe":(m.battery+"% "+(m.charging?"⚡ ładuje":"🔋 bateria"))}</span>
      <span>Temp.</span><span>${m.tempC>0?m.tempC.toFixed(0)+"°C":"—"}</span>
      <span>Wi‑Fi</span><span>${m.wifiSignal>=0?m.wifiSignal+"%":"—"}${m.wifiLinkMbps?(" · "+m.wifiLinkMbps+" Mb/s"):""}</span>
@@ -440,20 +509,28 @@ function threadsWhy(r,m){
 }
 function vPulpit(){
   const ns=nodes(), on=ns.filter(n=>alive(n.id));
-  let ram=0, bud=0, lim=0; for(const n of on){ const r=rep(n.id); if(r){ ram+=r.metrics.ramTotal||0; bud+=r.ramBudget||0; lim+=r.ramLimit||r.ramBudget||0; } }
+  let ram=0, bud=0, available=0;
+  for(const n of on){
+    const r=rep(n.id);
+    ram+=r.metrics.ramTotal||0;
+    bud+=r.ramBudget||0;
+    available+=r.metrics.ramAvail||0;
+  }
   const shares=modelShares();
   const js=jobs();
   setHTML($("#main"), bannerHTML() + (updMsg()?`<div class="banner ok" style="margin-bottom:14px"><div class="dot"></div><div style="flex:1">⬆ ${esc(updMsg())}</div><a class="b2" href="${tabURL("ustawienia")}" onclick="event.preventDefault();goTab('ustawienia')">Ustawienia → Aktualizacje</a></div>`:"") + `
   <div class="card" style="margin-bottom:14px"><label class="check"><input type="checkbox" id="p_keepScreen" ${(DEVCFG&&DEVCFG.keepScreenOn)?"checked":""}> Pracuj przy wyłączonym ekranie</label></div>
   <div class="stats">
    <div class="card stat"><div class="v">${on.length} / ${ns.length}</div><div class="l">urządzeń dostępnych</div></div>
-   <div class="card stat"><div class="v">${fmtB(bud)}</div><div class="l">RAM dla klastra (z ${fmtB(ram)}${lim>bud*1.03?` · ustawiono ${fmtB(lim)}, reszta zajęta przez inne programy`:""})</div></div>
+   <div class="card stat"><div class="v">${fmtB(available)}</div><div class="l">Dostępny RAM urządzeń z ${fmtB(ram)} · budżet roju ${fmtB(bud)}</div></div>
    <div class="card stat"><div class="v">${js.filter(j=>j.status==="running").length}</div><div class="l">zadań w toku</div></div>
    <div class="card stat"><div class="v">${js.filter(j=>j.status==="queued"||j.status==="paused").length}</div><div class="l">w kolejce / czeka</div></div>
    <div class="card stat"><div class="v">${allModels().length}</div><div class="l">modeli w roju</div></div>
    <div class="card stat"><div class="v">${poolText()}</div><div class="l">pula mocy (RAM udostępniany innym · łączne GFLOPS)</div></div>
   </div>
-  <div class="grid">${ns.map(n=>nodeCard(n,shares)).join("")}</div>
+  <div class="card balanceBox">${balanceHTML(js)}</div>
+  ${ns.length>24?`<button class="b2" onclick="goTab('moc')">${t("Wszystkie urządzenia")} (${ns.length})</button>`:""}
+  <div class="grid">${ns.slice(0,24).map(n=>nodeCard(n,shares)).join("")}</div>
   <div class="card" style="margin-top:14px"><h3>Ostatnie zdarzenia</h3><div class="evscroll" style="max-height:260px">${eventsHTML(30)}</div></div>`);
   setTimeout(async()=>{ const box=$("#p_keepScreen"); if(!box)return; box.onchange=async()=>{ try{const d=await api("/api/local/config");d.config.keepScreenOn=box.checked;await api("/api/local/config",{method:"PUT",json:d.config});toast("Zapisano ustawienie");}catch(e){box.checked=!box.checked;toast(e.message);} };},0);
 }
@@ -499,6 +576,82 @@ function vSiec(){
 }
 
 // ---------- Pamięć i uczenie ----------
+function compareLoRA(a,m){
+  const b=m.meta||{};
+  if(b.adapter)return "adapter";
+  if(!a)return "unknown";
+  if(["arch","layers","width"].some(k=>a[k]&&b[k]&&a[k]!==b[k]))return "conflict";
+  const norm=s=>String(s||"").toLowerCase().replace(/[-_.\\/ ]+/g,"");
+  const base=norm(a.base);
+  if(base&&[b.name,m.name].some(n=>norm(n)===base||norm(n).startsWith(base+"q")))return "base";
+  return a.arch&&b.arch===a.arch?"arch":"unknown";
+}
+const matchLabels={base:"Nazwa zgodna z metadanymi",arch:"Zgodna architektura",unknown:"Do sprawdzenia",conflict:"Niezgodne wymiary lub architektura",adapter:"Nakładka LoRA"};
+function initLoRA(c,save){
+  const field=$("#lora_adapter"),select=$("#lora_model"),hint=$("#loraHint"),query=$("#loraQuery"),result=$("#loraSearchResults"),check=$("#loraCheck"),apply=$("#lora_save");
+  const ui={adapter:null,models:[],version:0};
+  let saved=c.loraModel||"",suggested="";
+  function info(){
+    const m=ui.models.find(x=>x.name===select.value),a=ui.adapter;
+    const label=m?matchLabels[compareLoRA(a,m)]:"Wybierz model";
+    $("#loraMatch").textContent=[t(label),m?.meta?.arch,m?.meta?.width,m?.meta?.layers].filter(Boolean).join(" · ");
+  }
+  async function inspect(prefer){
+    const seq=++ui.version,prev=prefer||select.value||saved;
+    check.disabled=true;apply.disabled=true;
+    const path=field.value.trim();
+    let data;
+    try{data=await api("/api/local/model-library",{json:{action:"lora",path}});}
+    catch(e){data={items:(rep(S.self)?.models||[]).filter(m=>m.source==="local"),warning:e.message};}
+    if(!field.isConnected||seq!==ui.version)return;
+    const a=ui.adapter=data.adapter;
+    ui.checkedPath=path;ui.warning=data.warning;
+    hint.textContent=data.warning||[a?.base,a?.arch,a?.width,a?.layers].filter(Boolean).join(" · ")||t("Brak wskazania modelu bazowego");
+    const items=data.items||[];
+    $("#loraAdapters").replaceChildren(...items.filter(m=>m.meta?.adapter).map(m=>new Option(m.name,m.path)));
+    const rank=["base","arch","unknown","conflict"];
+    ui.models=items.filter(m=>!m.meta?.adapter).sort((x,y)=>rank.indexOf(compareLoRA(a,x))-rank.indexOf(compareLoRA(a,y))||x.name.localeCompare(y.name));
+    const options=ui.models.map(m=>{
+      const match=compareLoRA(a,m),o=new Option(m.name+" · "+t(matchLabels[match]),m.name);
+      o.disabled=match==="conflict";return o;
+    });
+    select.replaceChildren(new Option(t("Wybierz model"),""),...options);
+    const matches=ui.models.filter(m=>compareLoRA(a,m)==="base");
+    if(options.some(o=>o.value===prev&&!o.disabled))select.value=prev;
+    else if(matches.length===1)select.value=matches[0].name;
+    if(!query.value||query.value===suggested)query.value=suggested=a?.base||select.value||"";
+    check.disabled=false;apply.disabled=false;info();
+    $("#diskModels")?.repaint?.();
+  }
+  field.oninput=()=>{ui.checkedPath=null;ui.adapter=null;hint.textContent=t("Sprawdź metadane");};
+  field.onchange=()=>inspect();check.onclick=()=>inspect();select.onchange=info;
+  apply.onclick=async()=>{
+    const enabled=$("#lora_on").checked;
+    if(enabled&&ui.checkedPath!==field.value.trim())await inspect();
+    if(enabled&&(!select.value||!field.value.trim()||!ui.adapter)){toast(ui.warning||t("Wybierz model i nakładkę LoRA"));return;}
+    const m=ui.models.find(x=>x.name===select.value);
+    if(enabled&&m&&compareLoRA(ui.adapter,m)!=="base"&&!confirm(t("Nie potwierdzono nazwy modelu bazowego. Zapisać mimo to?")))return;
+    saved=select.value;
+    await save({loraEnabled:enabled,loraExact:true,loraModel:saved,loraAdapter:field.value.trim()},"Zapisano ustawienia nakładki");
+  };
+  $("#loraSearch").onclick=async()=>{
+    if(!query.value.trim()){query.focus();return;}
+    const btn=$("#loraSearch");btn.disabled=true;result.textContent=t("Szukam na Hugging Face…");
+    try{
+      const data=await api("/api/hf/models?"+new URLSearchParams({search:query.value.trim(),sort:"downloads",limit:"40",library:"gguf"}));
+      if(result.isConnected)result.innerHTML=data.length?hfTable(data,{tid:"loraHF"}):t("Nie znaleziono modeli");
+    }catch(e){result.textContent=e.message;}finally{btn.disabled=false;}
+  };
+  query.onkeydown=e=>{if(e.key==="Enter")$("#loraSearch").click();};
+  ui.inspect=inspect;
+  ui.pick=m=>{field.value=m.path;inspect();$("#loraLocal").open=false;field.focus();};
+  if(can("admin"))drawDiskModels(ui);else $("#loraLocal").hidden=true;
+  const lastDownload=store.get("downloadNode",S.self);
+  if(nodes().some(n=>n.id===lastDownload))$("#dlNode").value=lastDownload;
+  $("#dlNode").onchange=()=>{store.set("downloadNode",$("#dlNode").value);updateDownloads();};
+  $("#dlList").onComplete=()=>inspect();
+  updateDownloads();inspect();
+}
 async function vPamiec(){
   $("#main").innerHTML=bannerHTML()+`<div class="card"><span class="small muted">Wczytywanie ustawień…</span></div>`;
   const c=await loadDevCfg(true)||{};
@@ -514,10 +667,24 @@ async function vPamiec(){
     <div class="card"><h3>Douczanie (LoRA)</h3>
       <p class="small muted">Silnik llama.cpp wbudowany w aplikację nie ma jeszcze trenera nakładek LoRA. Rój przygotowuje dane do douczania z pamięci roju (plik JSONL do wytrenowania nakładki np. w PEFT/Unsloth na mocnym komputerze) i wczytuje gotową nakładkę .gguf do wskazanego modelu.</p>
       <label class="check"><input type="checkbox" id="lora_on" ${c.loraEnabled?"checked":""}> Używaj nakładki LoRA</label>
-      <label>Model, do którego pasuje nakładka (fragment nazwy)</label><input id="lora_model" value="${esc(c.loraModel||"")}" placeholder="np. Qwen3-4B">
-      <label>Plik nakładki LoRA (.gguf)</label><input id="lora_adapter" value="${esc(c.loraAdapter||"")}" placeholder="pełna ścieżka na tym urządzeniu">
+      <label for="lora_adapter">Plik nakładki LoRA (.gguf)</label>
+      <input id="lora_adapter" value="${esc(c.loraAdapter||"")}" placeholder="pełna ścieżka na tym urządzeniu" list="loraAdapters">
+      <datalist id="loraAdapters"></datalist>
+      <button class="b2" id="loraCheck">Sprawdź metadane</button>
+      <p class="small" role="status" id="loraHint"></p>
+      <label for="lora_model">Model bazowy na tym urządzeniu</label>
+      <select id="lora_model"></select>
+      <p class="small muted" id="loraMatch"></p>
+      <p class="small muted">Porównanie metadanych jest wskazówką. Wersję bazową sprawdź w opisie nakładki.</p>
       <div class="row" style="margin-top:10px"><button class="b" id="lora_save">Zapisz</button><button class="b2" id="lora_prepare">Przygotuj dane do douczania</button></div>
       <div id="lora_status" class="small muted"></div>
+      <details class="loraPanel" id="loraLocal"><summary>Znajdź na dysku</summary><div id="diskModels"></div></details>
+      <details class="loraPanel" id="loraOnline"><summary>Szukaj modeli GGUF na Hugging Face</summary>
+       <div class="row"><input id="loraQuery" placeholder="Nazwa modelu lub autora"><button class="b" id="loraSearch">Szukaj</button></div>
+       <div id="loraSearchResults"></div></details>
+      <div class="loraPanel"><b>Monitor pobierania</b>
+      <select id="dlNode" aria-label="Urządzenie">${nodes().map(n=>`<option value="${esc(n.id)}" ${n.id===S.self?"selected":""}>${esc(n.name)}</option>`).join("")}</select>
+      <div id="dlList"></div></div>
     </div>
     <div class="card"><h3>Wyszukiwanie w internecie</h3>
       <label class="check"><input type="checkbox" id="web_on" ${c.webSearchEnabled?"checked":""}> Włącz wyszukiwanie w internecie</label>
@@ -531,14 +698,17 @@ async function vPamiec(){
     try{
       const d=await api("/api/local/rag"), list=(d.entries||[]).slice().sort((a,b)=>b.created-a.created);
       $("#rag_entries").innerHTML=list.length?`<div style="margin-bottom:6px">${list.length} wpisów</div>`+list.slice(0,100).map(x=>`<div style="border-top:1px solid var(--line);padding:6px 0;display:flex;gap:8px;align-items:flex-start"><div style="flex:1;white-space:pre-wrap" data-notr>${esc(x.text.length>400?x.text.slice(0,400)+"…":x.text)}</div><div class="small muted" style="flex:0 0 auto">${fmtT(x.created*1000)}</div><button class="b2" style="padding:2px 8px;flex:0 0 auto" data-del="${esc(x.id)}">🗑</button></div>`).join(""):"Brak wpisów";
-      $("#rag_entries").querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{ try{ await api("/api/local/rag/"+encodeURIComponent(b.dataset.del),{method:"DELETE"}); drawEntries(); }catch(e){ toast(e.message); } });
+      $("#rag_entries").querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{
+        const entry=list.find(x=>x.id===b.dataset.del);
+        if(!entry||!await confirmRemoval(entry.text.slice(0,160),t("Usunąć wpis pamięci roju?"),t("Usuń wpis")))return;
+        try{ await api("/api/local/rag/"+encodeURIComponent(b.dataset.del),{method:"DELETE"}); drawEntries(); }catch(e){ toast(e.message); } });
     }catch(e){ $("#rag_entries").textContent="Pamięć niedostępna: "+e.message; }
   };
   drawEntries();
   const save=async(fields,msg)=>{ try{ await patchDevCfg(fields); toast(msg); }catch(e){ toast(e.message); } };
   $("#rag_save").onclick=()=>save({ragEnabled:$("#rag_on").checked,ragPrivate:$("#rag_private").checked},"Zapisano ustawienia pamięci");
   $("#rag_clear").onclick=async()=>{ if(!confirm("Usunąć wszystkie wpisy pamięci roju?"))return; try{await api("/api/local/rag",{method:"DELETE"}); drawEntries();}catch(e){toast(e.message);} };
-  $("#lora_save").onclick=()=>save({loraEnabled:$("#lora_on").checked,loraModel:$("#lora_model").value.trim(),loraAdapter:$("#lora_adapter").value.trim()},"Zapisano ustawienia nakładki");
+  initLoRA(c,save);
   $("#lora_prepare").onclick=async()=>{ try{const d=await api("/api/local/lora",{json:{model:$("#lora_model").value.trim()}}); $("#lora_status").textContent=`Dane gotowe: ${d.entries} wpisów → ${d.dataset}`;}catch(e){$("#lora_status").textContent=e.message;} };
   $("#web_save").onclick=()=>save({webSearchEnabled:$("#web_on").checked,webSearchProvider:$("#web_provider").value,searxUrl:$("#web_searx").value.trim()},"Zapisano ustawienia wyszukiwania");
 }
@@ -1125,8 +1295,24 @@ function toolDialog(fromChat){
     }catch(e){ toast("Błąd: "+e.message); $("#tdGo").disabled=false; }
   };
 }
-function modal(html){ $("#modalRoot").innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="card">${html}</div></div>`; }
-function closeModal(){ $("#modalRoot").innerHTML=""; }
+function confirmRemoval(name,detail,label){
+  return new Promise(resolve=>{
+    modal(`<div role="alertdialog" aria-modal="true" aria-labelledby="removeTitle" aria-describedby="removeDetail">
+      <h3 id="removeTitle">Potwierdź usunięcie</h3><b data-notr style="overflow-wrap:anywhere">${esc(name)}</b>
+      <p id="removeDetail" style="white-space:pre-line">${esc(detail)}</p>
+      <div class="row"><button id="removeCancel" class="b2">Anuluj</button>
+      <button id="removeConfirm" class="b2 danger">${esc(label)}</button></div></div>`);
+    const escape=e=>{if(e.key==="Escape")closeModal();};
+    document.addEventListener("keydown",escape);
+    cancelModalWork=()=>{document.removeEventListener("keydown",escape);resolve(false);};
+    $("#removeCancel").onclick=closeModal;
+    $("#removeConfirm").onclick=()=>{resolve(true);closeModal();};
+    $("#removeCancel").focus();
+  });
+}
+let cancelModalWork;
+function modal(html){ closeModal(); $("#modalRoot").innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="card">${html}</div></div>`; }
+function closeModal(){ cancelModalWork?.(); cancelModalWork=null; $("#modalRoot").innerHTML=""; }
 async function saveFileTo(fid){
   const f=S.state.files[fid];
   modal(`<h3>Zapisz „${esc(f.name)}” na urządzeniu</h3><p class="muted small">Plik zostanie skopiowany przez Wi‑Fi do folderu wyników (lub „Pobrane”) wybranego urządzenia – tak jak ustawiono w jego konfiguracji.</p>
@@ -1151,7 +1337,7 @@ function updJobsTable(){
   (js.map(j=>`<tr data-row="${esc(j.id)}">
     <td><b>${esc(j.title)}</b><div class="small muted">${j.kind==="chat"?"czat":"narzędzie"} · ${esc(j.id.slice(0,6))}${j.note?" · "+esc(j.note):""}</div></td>
     <td data-caption="${esc(t('Stan'))}"><span class="pill st-${j.status}">${statusPL[j.status]||j.status}</span>${j.attempts?`<div class="small muted">prób: ${j.attempts}</div>`:""}</td>
-    <td data-caption="${esc(t('Urządzenie'))}">${esc(nodeName(j.node))}${(j.history||[]).length>1?`<div class="small muted">wcześniej: ${j.history.slice(0,-1).map(nodeName).map(esc).join(" → ")}</div>`:""}${(j.rpc||[]).length?`<div class="small muted">+ RAM z ${j.rpc.length} urządz.</div>`:""}</td>
+    <td data-caption="${esc(t('Urządzenie'))}">${allocationHTML(j,true)}${(j.history||[]).length>1?`<div class="small muted">wcześniej: ${j.history.slice(0,-1).map(nodeName).map(esc).join(" → ")}</div>`:""}</td>
     <td data-caption="${esc(t('Model / narzędzie'))}">${esc(j.kind==="chat"?(j.runModel||j.model):j.tool)}</td>
     <td data-caption="${esc(t('Postęp'))}" style="min-width:110px">${j.status==="running"?(j.kind==="tool"?`<div class="bar"><i style="width:${(j.progress||0).toFixed(0)}%"></i></div><span class="small">${(j.progress||0).toFixed(0)}%</span>`:(!(j.partial||"")&&j.progress>0&&j.progress<100?`<div class="bar"><i style="width:${j.progress.toFixed(0)}%"></i></div><span class="small">⏳ wczytywanie modelu ${j.progress.toFixed(0)}%</span>`:`<span class="small">${(j.partial||"").length} znaków</span>`)):(j.files&&j.files.length?`<span class="small">${j.files.length} plik(ów)</span>`:"")}</td>
     <td data-caption="${esc(t('Utworzono'))}" class="small">${fmtT(j.created)}</td>
@@ -1160,7 +1346,9 @@ function updJobsTable(){
       ${["failed","cancelled","paused"].includes(j.status)?`<button class="b2" onclick="jobAct('${j.id}','retry')">Ponów</button>`:""}
       ${["done","failed","cancelled"].includes(j.status)?`<button class="b2 danger" onclick="jobAct('${j.id}','delete')">Usuń</button>`:""}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">Brak zadań</td></tr>`));
 }
-async function jobAct(id,a){ try{ await api(`/api/jobs/${id}`+(a==="delete"?"":"/"+a),{method:a==="delete"?"DELETE":"POST",json:a==="delete"?undefined:{}}); toast("OK"); refresh(); }catch(e){ toast(e.message); } }
+async function jobAct(id,a){
+  if(a==="delete"&&!await confirmRemoval(S.state.jobs[id]?.title||id,t("Usunąć zadanie z historii?"),t("Usuń")))return;
+  try{ await api(`/api/jobs/${id}`+(a==="delete"?"":"/"+a),{method:a==="delete"?"DELETE":"POST",json:a==="delete"?undefined:{}}); toast("OK"); refresh(); }catch(e){ toast(e.message); } }
 // speedText – generation speed under a chat answer / in job details („ · 12.4 tok/s”).
 function speedText(sp,bare){
   if(!sp||!sp.tokS) return "";
@@ -1177,7 +1365,7 @@ function forceStepText(n){
 }
 function jobDetails(id){
   const j=S.state.jobs[id]; if(!j) return;
-  modal(`<h3>${esc(j.title)}</h3><div class="kv"><span>Stan</span><span>${statusPL[j.status]||j.status}</span><span>Urządzenie</span><span>${esc(nodeName(j.node))}</span>
+  modal(`<h3>${esc(j.title)}</h3><div class="balanceBox" id="jobAllocation" data-job="${esc(id)}"></div><div class="kv">
   <span>Historia</span><span>${(j.history||[]).map(nodeName).map(esc).join(" → ")||"—"}</span><span>Model</span><span>${esc(j.runModel||j.model||j.tool||"")}</span>
   <span>Utworzono</span><span>${fmtT(j.created)}</span><span>Zakończono</span><span>${fmtT(j.finished)}</span>${j.speed?`<span>Szybkość</span><span>${esc(speedText(j.speed,true))}${j.speed.promptTokS?` · czytanie zapytania ${j.speed.promptTokS.toFixed(0)} tok/s`:""}</span>`:""}<span>Uwagi</span><span>${esc(j.note||"—")}</span></div>
   ${j.error?`<h3 style="margin-top:12px;color:var(--err)">Błąd</h3><pre>${esc(j.error)}</pre>`:""}
@@ -1187,6 +1375,7 @@ function jobDetails(id){
   ${j.log?`<h3 style="margin-top:12px">Dziennik programu</h3><pre>${esc(j.log)}</pre>`:""}
   ${j.params?`<h3 style="margin-top:12px">Parametry</h3><pre>${esc(JSON.stringify(j.params,null,1))}</pre>`:""}
   <div style="margin-top:12px"><button class="b2" onclick="closeModal()">Zamknij</button></div>`);
+  refreshJobAllocation();
 }
 
 // ---------- Pliki ----------
@@ -1216,10 +1405,10 @@ async function delFile(id){ if(!confirm("Usunąć plik z listy? (plik na dysku u
 
 // ---------- Modele ----------
 function vModele(){
-  setTimeout(drawModelCluster,0);
   const ns=nodes();
   $("#main").innerHTML = bannerHTML()+`
   <div class="card" id="mcBox" style="margin-bottom:14px;border-color:var(--acc)"></div>
+  ${can("admin")?'<div class="card" id="diskModels" style="margin-bottom:14px"></div>':""}
   <div class="card" id="mfBox" style="margin-bottom:14px"></div>
   <div class="card" style="margin-bottom:14px" id="provBox"></div>
   <div class="card" style="margin-bottom:14px" id="hfBox"></div>
@@ -1248,11 +1437,92 @@ function vModele(){
   $("#defModel").innerHTML = `<option value="auto">auto – największy, który się zmieści</option>`+allModels().map(m=>`<option ${m.name===st.defaultModel?"selected":""}>${esc(m.name)}</option>`).join("");
   $("#fbSave").onclick=async()=>{ const fb={}; for(const l of $("#fbText").value.split("\n")){ const [k,v]=l.split("="); if(k&&v) fb[k.trim()]=v.split(",").map(x=>x.trim()).filter(Boolean); }
     try{ await api("/api/settings",{method:"PUT",json:{...st,fallbacks:fb,defaultModel:$("#defModel").value}}); toast("Zapisano"); }catch(e){ toast(e.message); } };
-  $("#dlNode").onchange=updModels;
+  if($("#diskModels"))drawDiskModels();
+  const lastDownload=store.get("downloadNode",S.self);
+  if(ns.some(n=>n.id===lastDownload))$("#dlNode").value=lastDownload;
+  $("#dlNode").onchange=()=>{store.set("downloadNode",$("#dlNode").value);updModels();};
   $("#dlGo").onclick=async()=>{ const id=$("#dlNode").value; try{ await api(`/api/node/${id}/local/download`,{json:{url:$("#dlUrl").value.trim(),dir:$("#dlDir").value,name:$("#dlName").value.trim()}}); toast("Pobieranie rozpoczęte"); $("#dlUrl").value=""; }catch(e){ toast(e.message); } };
   updModels();
 }
-function allModelFiles(){ const m=new Map(); for(const n of nodes()){ const r=rep(n.id); if(r&&alive(n.id)) for(const f of (r.modelFiles||[])) if(!m.has(f.name)) m.set(f.name,f); } return [...m.values()].sort((a,b)=>a.name.localeCompare(b.name)); }
+function reportedFiles(r){return [...(r?.modelFiles||[]),...(r?.linkedModels||[])];}
+function allModelFiles(){
+  const m=new Map();
+  for(const n of nodes())if(alive(n.id))for(const f of reportedFiles(rep(n.id)))m.set(f.name,f);
+  return [...m.values()].sort((a,b)=>a.name.localeCompare(b.name));
+}
+function drawDiskModels(lora=null){
+  const box=$("#diskModels"),url="/api/local/model-library";
+  box.innerHTML=`<h3>Modele z dysku</h3>
+    <p class="small muted"><b data-notr>${esc(nodeName(S.self))}</b> · <span>Wybierz folder lub plik modelu. Wyszukiwanie obejmuje podfoldery.</span></p>
+    <div class="row"><input id="diskPath" aria-label="Ścieżka na tym urządzeniu" placeholder="Ścieżka na tym urządzeniu">
+    <button class="b2" id="diskPick" hidden>Wybierz folder</button><button class="b" id="diskScan">Wyszukaj</button></div>
+    <p class="small">Dodaj ze ścieżki, aby używać oryginału. Importuj, aby utworzyć osobną kopię w folderze aplikacji.</p>
+    <code data-notr id="diskDir"></code>
+    <div class="row"><p role="status" id="diskStatus"></p><button class="b2" id="diskCancel" hidden>Anuluj</button></div>
+    <div id="diskFound"></div><div id="diskLinked"></div>`;
+  const path=$("#diskPath"),cancel=$("#diskCancel"),status=$("#diskStatus"),scan=$("#diskScan"),pick=$("#diskPick"),
+    dir=$("#diskDir"),found=$("#diskFound"),linked=$("#diskLinked");
+  let items=[],links=[],running=false;
+  box.repaint=()=>rows(found,items,false);
+  function rows(el,models,saved){
+    el.replaceChildren();
+    if(!models.length)return;
+    const title=document.createElement("h4");title.textContent=t(saved?"Dodane ze ścieżki":"Znalezione modele");el.append(title);
+    for(const m of models){
+      const row=document.createElement("div");row.className="diskModel";
+      row.innerHTML=`<div><b data-notr>${esc(m.name)}</b> · ${m.missing?t("Brak pliku"):fmtB(m.size)}<br><small data-notr>${esc(m.path)}</small></div>`;
+      const match=lora&&compareLoRA(lora.adapter,m);
+      if(lora&&!saved){
+        const note=document.createElement("div");note.className="small";note.textContent=t(matchLabels[match]);row.firstElementChild.append(note);
+      }
+      const button=(label,action)=>{
+        const btn=document.createElement("button");btn.className="b2"+(action==="unlink"?" danger":"");btn.textContent=t(label);
+        btn.onclick=async()=>{
+          if(action==="adapter"){lora.pick(m);return;}
+          if(action==="unlink"&&!await confirmRemoval(m.path,t("Usunięte zostanie tylko powiązanie. Plik pozostanie na dysku."),t(label)))return;
+          run(action,m);
+        };
+        row.append(btn);
+      };
+      if(lora&&match==="adapter")button("Wybierz nakładkę","adapter");
+      else if(saved)button("Usuń powiązanie","unlink");
+      else if(match==="conflict"){el.append(row);continue;}
+      else{
+        if(!links.some(x=>x.path===m.path))button("Dodaj ze ścieżki","link");
+        button("Importuj","import");
+      }
+      el.append(row);
+    }
+  }
+  async function run(action,m={}){
+    if(running)return;
+    running=true;
+    const ctrl=new AbortController();
+    cancel.onclick=()=>ctrl.abort();
+    cancel.hidden=!["scan","import"].includes(action);
+    box.querySelectorAll("button,input").forEach(el=>el.disabled=el!==cancel);
+    status.textContent=t(action==="import"?"Kopiowanie…":"Wczytywanie…");
+    try{
+      const data=await api(url,{signal:ctrl.signal,json:action?{action,path:m.path||path.value.trim(),id:m.id,lora:!!lora}:undefined});
+      if(!box.isConnected)return;
+      status.textContent="";
+      if(action==="pick"){if(data.path){path.value=data.path;items=[];}}
+      else if(action==="scan"){
+        items=data.items;
+        status.textContent=t("Znaleziono")+" "+items.length+" · "+t("Pominięto")+" "+data.skipped+(data.limited?" · "+t("Osiągnięto limit. Wybierz mniejszy folder."):"");
+      }else{
+        dir.textContent=data.directory;pick.hidden=!data.picker;links=data.linked;
+        if(action==="import")items=items.filter(x=>x.id!==m.id);
+        if(action){status.textContent=t("Zapisano");refresh();if(lora)await lora.inspect(action==="unlink"?"":m.name);}
+      }
+      rows(found,items,false);rows(linked,links,true);
+    }catch(e){status.textContent=ctrl.signal.aborted?t("Anulowano"):e.message;}
+    finally{running=false;cancel.hidden=true;box.querySelectorAll("button,input").forEach(el=>el.disabled=false);}
+  }
+  path.oninput=()=>{items=[];found.replaceChildren();};
+  path.onkeydown=e=>{if(e.key==="Enter")scan.click();};
+  scan.onclick=()=>run("scan");pick.onclick=()=>run("pick");run("");
+}
 // moeModels – names of mixture-of-experts models reported by the devices (badge in the lists).
 const moeModels=memoS(()=>nodes().flatMap(n=>{ const r=rep(n.id); return r?(r.models||[]).filter(m=>m.moe).map(m=>m.name):[]; }));
 function drawModelFiles(){
@@ -1262,11 +1532,11 @@ function drawModelFiles(){
   const holders=name=>nodes().filter(n=>{ const r=rep(n.id); return r&&alive(n.id)&&(r.modelFiles||[]).some(f=>f.name===name); });
   setHTML(box, `<h3>Wszystkie modele w roju – także do obrazów, muzyki, wideo, YuE2 Studio</h3>
    <p class="muted small">Pliki i foldery z folderu „Modele” każdego urządzenia (GGUF, safetensors, ONNX, foldery modeli). Rój trzyma kopie na kilku urządzeniach i sam dociąga brakujący model – od innego urządzenia albo z internetu.</p>
-   <table><tr><th>Model</th><th>Rodzaj</th><th>Rozmiar</th><th>Jest na</th><th>Kopie</th><th></th></tr>${files.map(f=>{ const hs=holders(f.name); const want=f.name===em.name&&em.enabled?"wszystkie":f.name===mc.model&&mc.enabled?(st.modelCopies||2)+" (klaster)":(reps[f.name]||"—");
+   <table><tr><th>Model</th><th>Rodzaj</th><th>Rozmiar</th><th>Jest na</th><th>Kopie</th><th></th></tr>${files.map(f=>{ const hs=holders(f.name),refs=nodes().filter(n=>alive(n.id)&&rep(n.id)?.linkedModels?.some(x=>x.name===f.name)); const want=f.name===em.name&&em.enabled?"wszystkie":f.name===mc.model&&mc.enabled?(st.modelCopies||2)+" (klaster)":(reps[f.name]||"—");
      return `<tr><td>${esc(f.name)}${moeModels().includes(f.name.replace(/\.gguf$/i,""))?' <span class="badge" title="mixture of experts – na każde słowo czyta tylko część pliku, więc działa jak dużo mniejszy model">MoE</span>':""}${st.modelSources&&st.modelSources[f.name]?' <span class="small muted" title="znane źródło – można dociągnąć z internetu">🌐</span>':""}</td><td class="small">${{gguf:"GGUF",dir:"folder",file:"plik"}[f.kind]||f.kind}</td><td class="small">${fmtB(f.size)}</td>
-     <td>${hs.map(n=>`<span class="badge ok">${esc(n.name)}</span>`).join(" ")}</td>
-     <td><select onchange="setReplicas('${esc(f.name)}',+this.value)" style="width:auto">${[0,1,2,3,5].map(v=>`<option value="${v}" ${(reps[f.name]||0)===v?"selected":""}>${v?v+" kop.":"auto"}</option>`).join("")}</select> <span class="small muted">${esc(String(want))}</span></td>
-     <td>${can("operator")?`<button class="b2" style="padding:3px 9px" title="Usuń model" onclick="modelDelDialog('${esc(f.name)}')">🗑</button>`:""}</td></tr>`; }).join("")||'<tr><td class="muted">Brak modeli</td></tr>'}</table>`);
+     <td>${hs.map(n=>`<span class="badge ok">${esc(n.name)}</span>`).join(" ")} ${refs.map(n=>`<span class="badge">↗ ${esc(n.name)}</span>`).join(" ")}</td>
+     <td>${hs.length?`<select data-model="${esc(f.name)}" onchange="setReplicas(this.dataset.model,+this.value)" style="width:auto">${[0,1,2,3,5].map(v=>`<option value="${v}" ${(reps[f.name]||0)===v?"selected":""}>${v?v+" kop.":"auto"}</option>`).join("")}</select> <span class="small muted">${esc(String(want))}</span>`:t("Ze ścieżki")}</td>
+     <td>${hs.length&&can("operator")?`<button class="b2" style="padding:3px 9px" title="Usuń model" data-model="${esc(f.name)}" onclick="modelDelDialog(this.dataset.model)">🗑</button>`:""}</td></tr>`; }).join("")||'<tr><td class="muted">Brak modeli</td></tr>'}</table>`);
 }
 function modelDelDialog(name){
   const st=S.state.settings, hs=nodes().filter(n=>{ const r=rep(n.id); return r&&alive(n.id)&&(r.modelFiles||[]).some(f=>f.name===name); });
@@ -1276,12 +1546,13 @@ function modelDelDialog(name){
   if((st.modelReplicas||{})[name]) warn.push("rój trzyma kopie tego modelu – usunięcie z jednego urządzenia może zostać uzupełnione");
   modal(`<h3>Usuń model „${esc(name)}”</h3><p class="small muted">${fmtB(f.size||0)} na każdym urządzeniu · jest na: ${hs.map(n=>esc(n.name)).join(", ")||"—"}</p>
    ${warn.map(w=>`<div class="banner warn" style="margin:6px 0"><div class="dot"></div><div class="small">${esc(w)}</div></div>`).join("")}
-   <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${hs.map(n=>`<button class="b2" onclick="modelDel('${esc(name)}','${n.id}')">Usuń z: ${esc(n.name)}</button>`).join("")}</div>
-   <div style="display:flex;gap:8px;margin-top:12px"><button class="b" style="background:var(--err)" onclick="modelDel('${esc(name)}','')">Usuń ze wszystkich urządzeń</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
+   <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${hs.map(n=>`<button class="b2" data-model="${esc(name)}" data-node="${esc(n.id)}" onclick="modelDel(this.dataset.model,this.dataset.node)">Usuń z: ${esc(n.name)}</button>`).join("")}</div>
+   <div style="display:flex;gap:8px;margin-top:12px"><button class="b" style="background:var(--err)" data-model="${esc(name)}" onclick="modelDel(this.dataset.model,'')">Usuń ze wszystkich urządzeń</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
 }
 async function modelDel(name,node){
-  if(!node && !confirm("Usunąć „"+name+"” ze wszystkich urządzeń roju? Pliki zostaną skasowane z dysków.")) return;
-  try{ const r=await api("/api/models/delete",{json:{name,node}}); closeModal(); toast(r.failed&&r.failed.length?"Częściowo: "+r.failed.join("; "):"Usunięto ("+fmtB(r.freed||0)+" zwolnione)"); refresh(); }catch(e){ toast(e.message); }
+  if(!await confirmRemoval(name,node?t("Pliki modelu zostaną skasowane z dysku urządzenia.")+" "+nodeName(node):
+    t("Pliki modelu zostaną skasowane ze wszystkich urządzeń roju."),t("Usuń pliki")))return;
+  try{ const r=await api("/api/models/delete",{json:{name,node}}); toast(r.failed&&r.failed.length?"Częściowo: "+r.failed.join("; "):"Usunięto ("+fmtB(r.freed||0)+" zwolnione)"); refresh(); }catch(e){ toast(e.message); }
 }
 async function setReplicas(name,v){ await saveSettings(st=>{ st.modelReplicas=st.modelReplicas||{}; if(v>0) st.modelReplicas[name]=v; else delete st.modelReplicas[name]; }); toast(v?"Rój zrobi "+v+" kopie modelu":"Kopie automatyczne"); }
 const MODEL_CATEGORIES=[
@@ -1358,11 +1629,11 @@ function drawModelCategories(){
    return category===modelCategory || (modelCategory==="text" && category==="chat");
  });
  const capacity=clusterCapacity();
- setHTML(view, `<p class="muted small">${esc(cat.hint)} · Moc klastra: ${capacity.live} urządz., ${fmtB(capacity.total)} łącznie RAM, ${fmtB(capacity.maxRam)} maks. na jednym urządzeniu</p>
+ setHTML(view, `<p class="muted small">${esc(cat.hint)} · Budżet roju: ${capacity.live} urządz., ${fmtB(capacity.total)} łącznie RAM, ${fmtB(capacity.maxRam)} maks. na jednym urządzeniu</p>
    <div class="grid" style="grid-template-columns:1fr 1fr">
     <div><h3>Lokalnie dostępne</h3>${local.length?`<table><tr><th>Model</th><th>Rozmiar</th><th>Urządzenia</th></tr>${local.map(f=>{
-      const hs=nodes().filter(n=>{const r=rep(n.id);return r&&alive(n.id)&&(r.modelFiles||[]).some(x=>x.name===f.name)});
-      return `<tr><td>${esc(f.name)}</td><td>${fmtB(f.size)}</td><td>${hs.map(n=>`<span class="badge ok">${esc(n.name)}</span>`).join(" ")||"—"}${can("operator")&&hs.length?` <button class="b2" style="padding:1px 7px;flex:none" title="Usuń model z urządzeń" onclick="modelDeleteDialog('${esc(f.name).replace(/'/g,"\\'")}')">🗑</button>`:""}</td></tr>`;
+      const hs=nodes().filter(n=>{const r=rep(n.id);return r&&alive(n.id)&&reportedFiles(r).some(x=>x.name===f.name)});
+      return `<tr><td>${esc(f.name)}</td><td>${fmtB(f.size)}</td><td>${hs.map(n=>`<span class="badge ok">${esc(n.name)}</span>`).join(" ")||"—"}${can("operator")&&hs.some(n=>rep(n.id).modelFiles?.some(x=>x.name===f.name))?` <button class="b2" style="padding:1px 7px;flex:none" title="Usuń model z urządzeń" data-model="${esc(f.name)}" onclick="modelDelDialog(this.dataset.model)">🗑</button>`:""}</td></tr>`;
     }).join("")}</table>`:`<div class="muted small">Brak modeli lokalnych w tej kategorii.</div>`}</div>
     <div>${modelCategory==="multimodal"?`<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px"><button class="${mmKind?"b2":"b"}" style="padding:3px 9px" onclick="mmKind='';drawModelCategories()">wszystkie</button>${MM_KINDS.map(k=>`<button class="${mmKind===k.id?"b":"b2"}" style="padding:3px 9px" onclick="mmKind='${k.id}';drawModelCategories()">${esc(k.name)}</button>`).join("")}</div>`:""}
      <h3>Proponowane ze źródeł AI</h3><div class="listcap">${MODEL_CATALOG.filter(m=>m.category===modelCategory&&(!mmKind||modelCategory!=="multimodal"||m.kind===mmKind)).map(m=>{
@@ -1524,7 +1795,10 @@ async function hfFiles(repo){
 async function hfDownload(repo,all){
   const files=all?[]:[...document.querySelectorAll(".hfsel:checked")].map(x=>x.value);
   if(!all&&!files.length){ toast("Zaznacz pliki"); return; }
-  try{ const r=await api("/api/hf/download",{json:{repo,files,node:$("#hfNode").value}}); closeModal();
+  try{ const r=await api("/api/hf/download",{json:{repo,files,node:$("#hfNode").value}});
+    const node=$("#hfNode")?.value;
+    if($("#dlNode")&&node){$("#dlNode").value=node;store.set("downloadNode",node);updateDownloads();}
+    closeModal();refresh();
     toast(r.errors&&r.errors.length?"Część plików nie ruszyła: "+r.errors[0]:"Pobieranie ruszyło: "+r.started+" plik."); }catch(e){ toast(e.message); }
 }
 function hfTokenDialog(){
@@ -1594,6 +1868,7 @@ async function hfGgufOf(repo){
   modal(`<h3>Wersje GGUF: ${esc(name)}</h3><p class="small muted">Konwersje do formatu GGUF przygotowane przez społeczność – działają w roju (llama.cpp). Sprawdź zaufanie autora.</p>${r.length?hfTable(r):'<div class="muted small">Nie znaleziono wersji GGUF.</div>'}<div style="margin-top:10px"><button class="b2" onclick="closeModal()">Zamknij</button></div>`);
 }
 function updModels(){
+  drawModelCluster(true);
   drawModelFiles();
   if($("#hfBox")&&!$("#hfBox").innerHTML) drawHF();
   if($("#provBox")&&!$("#provBox").innerHTML){ drawProviders(); provLoad(); }
@@ -1606,7 +1881,14 @@ function updModels(){
       if(m.loaded) return `<td style="color:var(--acc2)">●</td>`; if(m.source!=="local") return `<td title="${esc(m.source)}">✓ ${esc(m.source)}</td>`;
       const fits = m.size*1.15+268435456 <= r.ramBudget; return `<td style="color:${fits?"var(--text)":"var(--warn)"}">${fits?"✓":"◐"}</td>`; }).join("");
     return `<tr><td>${esc(name)}</td><td class="small">${size?fmtB(size):"—"}</td>${cells}</tr>`; }).join("")}</table>`:`<div class="muted">Żadne urządzenie nie zgłosiło modeli. Pobierz model poniżej albo ustaw folder modeli / serwer Ollama w zakładce Urządzenia.</div>`);
-  const id=$("#dlNode")&&$("#dlNode").value, r=id&&rep(id);
+  updateDownloads();
+}
+function updateDownloads(){
+  const target=$("#dlNode"),list=$("#dlList"); if(!target||!list)return;
+  const id=target.value,r=id&&rep(id);
+  const completed=(rep(S.self)?.downloads||[]).filter(x=>x.status==="gotowe").map(x=>x.id+":"+x.finished).join(",");
+  if(list.completed!==undefined&&list.completed!==completed)list.onComplete?.();
+  list.completed=completed;
   if($("#dlRec")) $("#dlRec").textContent = r&&r.bench ? r.bench.recText : "Uruchom test wydajności tego urządzenia (zakładka Urządzenia), aby zobaczyć zalecany rozmiar modelu.";
   const keepH=r?(r.dlKeepHours||0):0, keepMs=keepH<0?0:(keepH||24)*3600e3;
   const fin=r?(r.downloads||[]).filter(d=>d.status!=="pobieranie"):[];
@@ -1624,7 +1906,7 @@ function updModels(){
     ${d.total?`<div class="muted" style="margin-top:3px">${fmtB(d.done)} / ${fmtB(d.total)} (${pct.toFixed(0)}%)${d.speed?` · ${fmtB(d.speed)}/s${eta}`:""}</div>`:(d.done?`<div class="muted">${fmtB(d.done)} pobrano${d.speed?` · ${fmtB(d.speed)}/s`:""}</div>`:"")}
     ${d.total?`<div class="bar"><i style="width:${pct.toFixed(0)}%"></i></div>`:""}${d.error?`<span style="color:var(--warn)">${esc(d.error)}</span>`:""}
     ${d.status==="pobieranie"?`<button class="b2" onclick="api('/api/node/${id}/local/download/${d.id}/cancel',{json:{}}).then(()=>{toast('Anulowano');refresh()}).catch(e=>toast(e.message))">Anuluj</button>`:(d.url?`<button class="b2" onclick="dlRedownload('${id}','${esc(d.id)}')">⟳ Pobierz ponownie</button>`:"")}</div>`;
-  }).join("") : "");
+  }).join("") : `<p class="small muted">${t("Brak pobrań")}</p>`);
 }
 
 // dlRemoveDialog – remove one finished download (did) or all finished ones (did="") from the list,
@@ -1659,33 +1941,212 @@ async function dlRedownload(node,did){
   try{ await api(`/api/node/${node}/local/download`,{json:{url:d.url,dir:d.dir,name:d.name}}); toast("Pobieranie ponowione"); refresh(); }catch(e){ toast(e.message); }
 }
 
-// modelDeleteDialog – usuń model z wybranego urządzenia (albo ze wszystkich, co wyłącza też kopie/pobieranie).
-function modelDeleteDialog(name){
-  const hs=nodes().filter(n=>{const r=rep(n.id);return r&&alive(n.id)&&(r.modelFiles||[]).some(x=>x.name===name)});
-  if(!hs.length){ toast("Żadne urządzenie nie ma tego modelu"); return; }
-  modal(`<h3>Usuń model „${esc(name)}"</h3>
-   <p class="small muted">Usuwa plik modelu z wybranego urządzenia. „Ze wszystkich" usuwa go z każdego urządzenia i wyłącza w roju kopiowanie oraz pobieranie tego modelu. Jeśli zostawisz kopie, rój może odtworzyć model gdzie indziej.</p>
-   <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">
-    ${hs.map(n=>`<button class="b2" onclick="modelDelete('${esc(name).replace(/'/g,"\\'")}','${esc(n.id)}')">Usuń z „${esc(n.name)}"</button>`).join("")}
-    ${hs.length>1?`<button class="b2 danger" onclick="modelDelete('${esc(name).replace(/'/g,"\\'")}','')">Usuń ze wszystkich (${hs.length})</button>`:""}
-    <button class="b2" onclick="closeModal()">Anuluj</button></div>`);
+let DEV_OPEN = null;
+// ================= podział obliczeń =================
+const computeModes = {
+  auto:"Automatyczny", speed:"Maksymalna wydajność", balanced:"Równomierne obciążenie",
+  eco:"Oszczędzanie energii", manual:"Ręczny podział modelu"
+};
+function openCPUTest(){
+  const ns=nodes().filter(n=>alive(n.id)||n.id===S.self);
+  modal(`<h3>Test CPU</h3><form id="cpuTest">
+    <label for="cpuNode">Urządzenie</label><select id="cpuNode">${ns.map(n=>`<option value="${esc(n.id)}" ${n.id===S.self?"selected":""}>${esc(n.name)}</option>`).join("")}</select>
+    <div class="row"><div><label for="cpuThreads">Liczba wątków</label><input id="cpuThreads" required type="number" min="1"></div>
+    <div><label for="cpuDuration">Sekundy na próbę</label><input id="cpuDuration" required type="number" min="1" max="30" value="5"></div></div>
+    <label for="cpuLoad">Obciążenie na wątek</label>
+    <div class="row"><input id="cpuLoad" type="range" min="10" max="100" step="5" value="75"><output id="cpuPct">75%</output></div>
+    <p class="small muted">Test mierzy GFLOPS dla jednego wątku i wybranej liczby wątków. Nie zmienia przydziału mocy.</p>
+    <progress style="width:100%" value="0" max="1"></progress>
+    <div class="kv"><span>1 wątek</span><strong id="cpuOne">—</strong><span id="cpuManyLabel">Wiele wątków</span><strong id="cpuMany">—</strong></div>
+    <p role="status" id="cpuStatus"></p>
+    <div class="row"><button class="b" type="submit">Start</button><button class="b2" type="button" id="cpuStop" disabled>Stop</button>
+    <button class="b2" type="button" onclick="closeModal()">Zamknij</button></div></form>`);
+  const form=$("#cpuTest"),node=$("#cpuNode"),threads=$("#cpuThreads"),duration=$("#cpuDuration"),load=$("#cpuLoad"),
+    one=$("#cpuOne"),many=$("#cpuMany"),status=$("#cpuStatus"),stop=$("#cpuStop"),bar=form.querySelector("progress");
+  function reset(){
+    one.textContent=many.textContent="—";status.textContent="";bar.value=0;
+    $("#cpuPct").textContent=load.value+"%";
+    $("#cpuManyLabel").textContent=t("Wiele wątków")+" ("+threads.value+")";
+  }
+  node.onchange=()=>{threads.max=threads.value=rep(node.value)?.metrics?.cores||1;reset();};
+  node.onchange();form.oninput=reset;
+  form.onsubmit=async e=>{
+    e.preventDefault();if(!stop.disabled)return;
+    const controller=new AbortController(),seconds=+duration.value,counts=+threads.value===1?[1]:[1,+threads.value];
+    cancelModalWork=stop.onclick=()=>controller.abort();
+    const busy=v=>{stop.disabled=!v;form.querySelectorAll("input,select,[type=submit]").forEach(el=>el.disabled=v);};
+    reset(); busy(true);
+    let timer;
+    try{
+      for(const [i,count] of counts.entries()){
+        status.textContent=t("Test w toku…")+" "+(i+1)+"/"+counts.length;
+        const start=performance.now();
+        timer=setInterval(()=>bar.value=(i+Math.min(.99,(performance.now()-start)/1000/seconds))/counts.length,120);
+        const result=await api(`/api/node/${encodeURIComponent(node.value)}/local/cpu-test`,
+          {signal:controller.signal,json:{threads:count,load:+load.value,seconds}});
+        clearInterval(timer);
+        (i?many:one).textContent=result.gflops.toFixed(2)+" GFLOPS";
+        bar.value=(i+1)/counts.length;
+      }
+      status.textContent=t("Test zakończony");
+    }catch(err){status.textContent=controller.signal.aborted?t("Przerwano test"):err.message;}
+    finally{clearInterval(timer);busy(false);if(form.isConnected)cancelModalWork=null;}
+  };
 }
-async function modelDelete(name,node){
-  closeModal();
-  try{ const r=await api('/api/models/delete',{json:{name,node}});
-    toast(`Usunięto z ${(r.done||[]).length} urządz., zwolniono ${fmtB(r.freed||0)}`);
-    if(r.failed&&r.failed.length) toast(r.failed[0]);
-    refresh();
-  }catch(e){ toast(e.message); }
+const fleetLabels={all:"Wszystkie urządzenia",issues:"Wymagają uwagi",offline:"Offline",missing:"Brak pomiaru CPU",app:"Tylko CPU SWARM",high:"CPU ≥ 90%",busy:"Wykonują zadania"};
+function fleetPage(ns,form,running){
+  const filter=$("#fleetFilter"),query=$("#fleetQuery").value.trim().toLowerCase();
+  const counts=Object.fromEntries(Object.keys(fleetLabels).map(k=>[k,0]));
+  const busy=new Set(running.flatMap(j=>taskAllocation(j).parts.map(p=>p.id)));
+  const filtered=ns.filter(n=>{
+    const r=rep(n.id),on=alive(n.id),m=r?.metrics||{},v=m.cpuPercent;
+    const missing=on&&(!Number.isFinite(v)||v<0),high=on&&v>=90;
+    const flags={all:true,offline:!on,missing,high,app:on&&!missing&&["swarm","core"].includes(m.cpuScope),
+      busy:on&&busy.has(n.id),issues:!on||missing||high||r?.accepting===false};
+    for(const k in counts)if(flags[k])counts[k]++;
+    return flags[filter.value]&&(!query||[n.name,n.platform,n.http,n.id].some(x=>x?.toLowerCase().includes(query)));
+  });
+  for(const opt of filter.options){
+    const value=t(fleetLabels[opt.value])+" ("+counts[opt.value]+")";
+    if(opt.textContent!==value)opt.textContent=value;
+  }
+  const size=24;
+  form.page=Math.max(0,Math.min(form.page,Math.ceil(filtered.length/size)-1));
+  const start=form.page*size,end=Math.min(start+size,filtered.length);
+  $("#fleetCount").textContent=`${end?start+1:0}–${end} / ${filtered.length} · ${t("Offline")} ${counts.offline} · ${t("Brak pomiaru CPU")} ${counts.missing}`;
+  $("#fleetPrev").disabled=!start;$("#fleetNext").disabled=end>=filtered.length;
+  return filtered.slice(start,end);
+}
+function vMoc(){
+  const cfg=S.state.settings.compute||{}, editable=can("admin");
+  $("#main").innerHTML=bannerHTML()+`<section id="compute">
+    <div class="row"><h3 style="flex:1;margin:0">Moc obliczeniowa</h3><button class="b2" onclick="goTab('modele')">Modele</button></div>
+    <div id="powerSummary" class="powerGrid"></div>
+    <form class="card" id="powerForm">
+     <label for="powerMode">Tryb podziału obliczeń</label>
+     <select id="powerMode" ${editable?"":"disabled"}>${Object.entries(computeModes).map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select>
+     <div id="powerInputs" class="powerGrid"></div>
+     <div class="small muted" style="margin:10px 0">Nowy podział modelu obowiązuje od następnego wczytania. Aktywne zadania zachowują swój przydział.</div>
+     <div class="row"><span id="powerSum" role="status"></span>${can("operator")?'<button type="button" class="b2" id="powerBench">Test CPU</button>':""}${editable?'<button class="b" type="submit">Zapisz</button>':""}</div>
+    </form>
+    <div class="card balanceBox" id="powerBalance"></div>
+    <div class="card" id="fleet">
+      <div class="row"><input type="search" id="fleetQuery" aria-label="Szukaj urządzenia" placeholder="Szukaj urządzenia">
+       <select id="fleetFilter" aria-label="Filtr urządzeń">
+       ${Object.entries(fleetLabels).map(([v,n])=>`<option value="${v}">${esc(t(n))}</option>`).join("")}</select></div>
+      <div class="powerTop"><span id="fleetCount" role="status"></span>
+       <div><button class="b2" id="fleetPrev" aria-label="Poprzednia strona">‹</button>
+       <button class="b2" id="fleetNext" aria-label="Następna strona">›</button></div></div>
+    </div>
+    <div id="powerClients" class="powerGrid"></div>
+    <div id="powerSpeeds" class="card"></div>
+  </section>`;
+  const form=$("#powerForm"),mode=$("#powerMode"),fields=$("#powerInputs"),sum=$("#powerSum");
+  if($("#powerBench"))$("#powerBench").onclick=openCPUTest;
+  form.samples=new Map();form.page=0;
+  $("#fleetQuery").oninput=$("#fleetFilter").onchange=()=>{form.page=0;updMoc();};
+  $("#fleetPrev").onclick=()=>{form.page--;updMoc();};
+  $("#fleetNext").onclick=()=>{form.page++;updMoc();};
+  mode.value=cfg.mode||"auto";
+  function percentages(){
+    const values=Object.create(null);
+    for(const input of fields.querySelectorAll("input")) values[input.dataset.client]=input.valueAsNumber;
+    return values;
+  }
+  function check(){
+    const manual=mode.value==="manual";
+    fields.hidden=!manual;
+    for(const input of fields.querySelectorAll("input")) input.disabled=!manual||!editable;
+    const total=Object.values(percentages()).reduce((a,b)=>a+b,0);
+    sum.textContent=manual?(Number.isFinite(total)?total:"—")+" / 100%":"";
+    if(editable)form.querySelector("button[type=submit]").disabled=form.saving||manual&&total!==100;
+  }
+  function sync(){
+    if(mode.value!=="manual"){fields.hidden=true;return;}
+    const ns=nodes(),signature=JSON.stringify(ns.map(n=>[n.id,n.name]));
+    if(signature===form.signature)return;
+    const current=percentages();
+    form.signature=signature;
+    fields.innerHTML=ns.map(n=>`<label><span data-notr>${esc(n.name)}</span> %
+      <input type="number" min="0" max="100" step="1" required data-client="${esc(n.id)}" value="${esc(current[n.id]??cfg.percent?.[n.id]??0)}"></label>`).join("");
+    check();
+  }
+  form.sync=sync;
+  form.oninput=()=>{form.dirty=true;check();};
+  mode.onchange=()=>{sync();form.oninput();};
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if(!editable||form.saving||form.querySelector("button[type=submit]").disabled||!form.reportValidity())return;
+    const policy={mode:mode.value};
+    if(policy.mode==="manual") policy.percent=percentages();
+    form.saving=true;check();
+    try{
+      if(await saveSettings(st=>{st.compute=policy;})){
+        form.config=JSON.stringify(S.state.settings.compute||{});
+        form.dirty=false;
+        toast("Zapisano");
+      }
+    }finally{form.saving=false;check();}
+  };
+  updMoc();
+}
+function updMoc(){
+  const form=$("#powerForm");if(!form)return;
+  const cfg=S.state.settings.compute||{};
+  if(!form.dirty&&!form.saving&&form.config!==JSON.stringify(cfg)){
+    if(form.config!==undefined){vMoc();return;}
+    form.config=JSON.stringify(cfg);
+  }
+  form.sync();
+  const ns=nodes(),live=ns.filter(n=>alive(n.id)),all=jobs(),running=all.filter(j=>j.status==="running");
+  const ready=live.filter(n=>rep(n.id).accepting);
+  const sum=f=>ready.reduce((v,n)=>v+(f(rep(n.id))||0),0);
+  const stat=(v,k)=>`<div class="card stat"><div class="v">${v}</div><div class="l">${k}</div></div>`;
+  const measured=ready.filter(n=>rep(n.id).bench?.gflops>0).length;
+  setHTML($("#powerSummary"),stat(ready.length+" / "+ns.length,"Przyjmują zadania")+
+    stat(measured?sum(r=>r.bench?.gflops).toFixed(1):"—","GFLOPS · CPU")+
+    stat(fmtB(sum(r=>r.metrics?.ramAvail)),"Dostępny RAM")+
+    stat(running.length,"Zadania w toku"));
+  const shares=modelShares();
+  const num=(n,suffix)=>Number.isFinite(n)&&n>=0?n.toFixed(1)+suffix:"—";
+  setHTML($("#powerBalance"),balanceHTML(all));
+  setHTML($("#powerClients"),fleetPage(ns,form,running).map(n=>{
+    const r=rep(n.id),on=alive(n.id),m=on?r.metrics||{}:{},b=r?.bench;
+    const local=running.filter(j=>j.node===n.id||j.rpcNodes?.includes(n.id)||(r?.rpc&&j.rpc?.includes(r.rpc)));
+    const history=form.samples.get(n.id)||[];
+    if(!on)history.length=0;
+    else if(m.cpuPercent>=0&&history.at(-1)?.time!==r.receivedAt){
+      history.push({time:r.receivedAt,v:Math.min(100,m.cpuPercent)});
+      if(history.length>36)history.shift();
+    }
+    form.samples.set(n.id,history);
+    const graph=history.map(x=>`<i style="height:${Math.max(2,x.v)}%"></i>`).join("");
+    const status=!on?"Offline":r.accepting?"Online":esc(r.reason||"Nie przyjmuje zadań");
+    const assignments=local.map(j=>{
+      const portion=taskAllocation(j).parts.find(p=>p.id===n.id)?.pct;
+      return `<div class="powerAssignment"><b data-notr>${esc(j.runModel||j.tool||j.model)}</b> ${portion>0?" · "+portion.toFixed(1)+"%":""}</div>`;
+    }).join("");
+    return `<article class="card" data-row="${esc(n.id)}">
+      <div class="powerTop"><b data-notr>${esc(n.name)}</b><span class="small" style="color:var(--${on&&r.accepting?"ok":"warn"})">${status}</span></div>
+      <div class="powerTop"><span>${cpuLabel(m)}</span><strong>${on?esc(cpuValue(m)):t("Offline")}</strong></div>
+      <div class="powerHistory" aria-hidden="true">${graph}</div>
+      <div class="powerTop"><span>RAM</span><span>${on?fmtB(m.ramAvail)+" / "+fmtB(m.ramTotal):"—"}</span></div>
+      <div class="powerTop small muted"><span>${num(b?.gflops," GFLOPS")}</span><span>${num(b?.memGBs," GB/s")}</span></div>
+      <div class="powerTop small muted"><span>${num(m.tempC," °C")}</span><span>${num(m.battery,"%")}</span></div>
+      ${assignments||on&&shares[n.id]&&sharesHTML(shares[n.id],n.id)||""}
+    </article>`;
+  }).join(""));
+  const recent=all.filter(j=>j.status==="done"&&!j.warmup&&j.speed?.tokS>0&&j.speed.tokens>=16).slice(0,8);
+  setHTML($("#powerSpeeds"),'<h3>Ostatnie pomiary</h3>'+ (recent.map(j=>
+    `<div class="powerTop"><span data-notr>${esc(j.runModel||j.model)}<br><small class="muted">${[...new Set([j.node,...j.rpcNodes||[]])].filter(Boolean).map(id=>esc(nodeName(id))).join(" + ")}</small></span><b>${num(j.speed.tokS," tok/s")}</b></div>`
+  ).join("")||"—"));
 }
 
-// ---------- Urządzenia ----------
-let DEV_OPEN = null;
 function vUrzadzenia(){
   $("#main").innerHTML = bannerHTML()+`<div class="row" style="margin-bottom:12px"><h3 style="margin:0;flex:3">Urządzenia</h3><div style="flex:0 0 auto"><button class="b" onclick="addDevice()">+ Dodaj urządzenie</button></div></div>
-  <div id="devList"></div><div id="devEdit"></div>
+  <div id="devEdit"></div><div id="devList"></div>
   <div class="card" id="modeBox" style="margin-top:14px">${modeBoxHTML()}</div>`;
-  updDevList(); if(DEV_OPEN) editDevice(DEV_OPEN); // aktualizacje przeniesione do „Ustawień”; tu per‑urządzenie (kolumna Wersja + „Aktualizuj”)
+  updDevList(); if(DEV_OPEN && can("operator")) editDevice(DEV_OPEN); // aktualizacje przeniesione do „Ustawień”; tu per‑urządzenie (kolumna Wersja + „Aktualizuj”)
 }
 function drawUpdates(){
   const box=$("#updBox"); if(!box||!S) return;
@@ -1793,16 +2254,45 @@ async function setSilentAll(on){
   if(on&&!confirm("Aktualizacje bez pytania dla WSZYSTKICH urządzeń roju – koordynator będzie sam instalował nowe wersje bez zgody użytkowników urządzeń. Włączyć?")) return;
   if(await saveSettings(st=>{ st.updateSilent={}; if(on) for(const n of nodes()) st.updateSilent[n.id]=true; })) toast(on?"Włączono dla wszystkich":"Wyłączono dla wszystkich");
 }
+let devRequest=0;
+function closeDevice(){
+  DEV_OPEN=null; devRequest++;
+  document.querySelectorAll("#branch-urzadzenia [data-dev]").forEach(b=>b.classList.remove("selected"));
+  const box=$("#devEdit"); if(box)box.replaceChildren();
+  updDevList();
+}
+function canForget(id){return can("operator")&&id!==S.self&&id!==S.info.leaderId;}
+async function forgetDevice(id){
+  if(!canForget(id))return;
+  const auto=S.state.settings.compute?.mode==="manual"&&S.state.settings.compute.percent?.[id]>0;
+  if(!await confirmRemoval(nodeName(id),t("Usunąć wpis? Pliki pozostaną na urządzeniu. Po ponownym połączeniu wpis może wrócić.")+(auto?"\n"+t("Podział obliczeń wróci do trybu automatycznego."):""),t("Usuń wpis")))return;
+  try{
+    await api("/api/nodes/"+encodeURIComponent(id),{method:"DELETE"});
+    if(DEV_OPEN===id)closeDevice();
+    await refresh();
+  }catch(e){toast(e.message);}
+}
 function updDevList(){
   const box=$("#devList"); if(!box) return;
-  setHTML(box, `<div class="card"><h3>📋 Lista urządzeń</h3><div style="overflow:auto"><table><tr><th>Urządzenie</th><th>Rola</th><th>Stan</th><th>Zasoby dla klastra</th><th>Test</th><th>Wersja</th><th></th></tr>${nodes().map(n=>{const r=rep(n.id);
-   return `<tr><td><b>${esc(n.name)}</b><div class="small muted">${platIcon(n.platform)} · ${esc(n.http)}</div></td>
+  const selected=$("#devCPU");
+  if(selected&&DEV_OPEN&&selected.dataset.id===DEV_OPEN)selected.textContent=deviceCPU(DEV_OPEN);
+  if(DEV_OPEN&&!S.state.nodes[DEV_OPEN]){closeDevice();return;}
+  box.onclick=e=>{
+    const row=e.target.closest("tr[data-row]"); if(!row||!can("operator"))return;
+    const id=row.dataset.row,btn=e.target.closest("button,a,input,label,select");
+    if(!btn||btn.dataset.action==="open")editDevice(id);
+    else if(btn.dataset.action==="forget")forgetDevice(id);
+    else if(btn.dataset.action==="logs")showDevLog(id);
+  };
+  setHTML(box, `<div class="card"><h3>📋 Lista urządzeń</h3><div style="overflow:auto"><table><tr><th>Urządzenie</th><th>Rola</th><th>Stan</th><th>CPU</th><th>Zasoby dla klastra</th><th>Test</th><th>Wersja</th><th></th></tr>${nodes().map(n=>{const r=rep(n.id);
+   return `<tr data-row="${esc(n.id)}" aria-selected="${DEV_OPEN===n.id}"><td><b>${esc(n.name)}</b><div class="small muted">${platIcon(n.platform)} · ${esc(n.http)}</div></td>
     <td>${n.id===S.info.leaderId?"👑 koordynator":(S.state.voters||[]).includes(n.id)?"rada":"agent"}</td>
     <td>${alive(n.id)?(r.accepting?"dostępne":"pauza: "+esc(r.reason)):"rozłączone"}</td>
+    <td class="small" data-cpu>${esc(deviceCPU(n.id))}</td>
     <td class="small">${r?`${fmtB(r.ramBudget)} RAM · ${r.threads} wątków · ${r.slots} zad. naraz · tryb ${({auto:"auto",manual:"ręczny",force:"⚠ wymuś"})[r.limits?.mode]||"auto"}`:"—"}</td>
     <td class="small">${r&&r.bench?`${r.bench.gflops.toFixed(1)} GFLOPS · ${r.bench.memGBs.toFixed(1)} GB/s`:"—"}</td>
     <td class="small">${verOf(r)}${r&&r.update&&r.update.available&&alive(n.id)&&can("operator")?` <button class="b2" style="padding:2px 8px" onclick="updAct('node','${n.id}')">Aktualizuj</button>`:""}${silentHTML(n,r)}</td>
-    <td style="white-space:nowrap">${can("operator")?`<button class="b2" onclick="editDevice('${n.id}')">Zarządzaj</button>`:""}${!alive(n.id)&&n.mac&&can("operator")?` <button class="b2" onclick="nodeAct('${n.id}','wol')" title="Wake-on-LAN">⏻ Obudź</button>`:""}</td></tr>`}).join("")}</table></div></div>`);
+    <td style="white-space:nowrap">${can("operator")?`<button class="b2" data-action="open">Zarządzaj</button> ${alive(n.id)?'<button class="b2" data-action="logs">Dziennik</button>':canForget(n.id)?'<button class="b2 danger" data-action="forget">Usuń wpis</button>':""}`:""}${!alive(n.id)&&n.mac&&can("operator")?` <button class="b2" onclick="nodeAct('${n.id}','wol')" title="Wake-on-LAN">⏻ Obudź</button>`:""}</td></tr>`}).join("")}</table></div></div>`);
 }
 async function manage(id,action){
   const msg={restart:"Uruchomić ponownie aplikację na tym urządzeniu? Załadowany model działa dalej; zadanie liczone właśnie na tym urządzeniu zostanie dokończone przez rój.",quit:"Zamknąć aplikację na tym urządzeniu? Nie uruchomi się sama, dopóki ktoś jej nie włączy (albo urządzenie nie połączy się ponownie z Wi‑Fi, jeśli tak ustawiono)."}[action];
@@ -1846,14 +2336,18 @@ async function nodeAct(id,action){
 }
 // Device log: app (dated file with rotation), model engine, rpc-server.
 const DLOG={};
+let logRequest=0;
 async function showDevLog(id,keep){
   const st=DLOG[id]||(DLOG[id]={source:"app",lines:500,q:""});
+  const req=++logRequest;
   let d;
   try{ d=await api(`/api/node/${id}/local/logs?source=${encodeURIComponent(st.source)}&lines=${st.lines}&q=${encodeURIComponent(st.q)}`); }
   catch(e){ // starsza wersja na urządzeniu – dziennik z pamięci
     try{ const m=await api(`/api/node/${id}/local/manage?lines=400`); d={sources:[],lines:m.log,version:m.version,platform:m.platform,started:m.started,old:true}; }
     catch(e2){ toast(e2.message); return; }
   }
+  if(req!==logRequest)return;
+  if(d.source)st.source=d.source;
   const lines=d.lines||[];
   const color=l=>/błąd|error|nie udało|nie można|nieoczekiwanie|panic|fatal|abort|⚠/i.test(l)?"color:var(--err)":/ostrzeż|warn|zatrzyman|przerwan/i.test(l)?"color:var(--warn)":"";
   const body=lines.length?lines.map(l=>`<div style="${color(l)}">${esc(l)}</div>`).join(""):`<div class="muted">${st.q?"Nic nie pasuje do szukanego tekstu.":"Dziennik jest pusty."}</div>`;
@@ -1864,17 +2358,29 @@ async function showDevLog(id,keep){
      <div style="flex:2"><label>Szukaj</label><input id="dl_q" value="${esc(st.q)}" placeholder="np. błąd, model, aktualizacja"></div>
      <div style="flex:1"><label>Wierszy</label><select id="dl_n">${[200,500,2000,10000].map(n=>`<option ${n===st.lines?"selected":""}>${n}</option>`).join("")}</select></div>
    </div>`:""}
+   ${d.writeError?`<p role="alert" style="color:var(--err)">Błąd zapisu dziennika · ${esc(d.writeError)}</p>`:""}
    <pre id="dl_pre" style="max-height:58vh;overflow:auto;font-size:12px;white-space:pre-wrap">${body}</pre>
    <div class="row" style="margin-top:8px">
+     ${!d.old?'<button class="b2" id="dlCreate">Utwórz wpis diagnostyczny</button>':""}
      ${d.sources&&d.sources.length?`<button class="b2" onclick="showDevLog('${id}',true)">↻ Odśwież</button>
      <a class="b2" style="text-decoration:none;color:var(--text);padding:7px 12px;border-radius:8px;border:1px solid var(--line)" href="/api/node/${id}/local/logs?source=${encodeURIComponent(st.source)}&download=1&key=${encodeURIComponent(KEY)}">⬇ Pobierz cały dziennik</a>`:""}
      <button class="b2" onclick="closeModal()">Zamknij</button></div>`;
   modal(html);
+  cancelModalWork=()=>{logRequest++;};
+  const activeLog=logRequest;
+  if($("#dlCreate"))$("#dlCreate").onclick=async()=>{
+    try{
+      const data=await api(`/api/node/${id}/local/logs`,{json:{action:"checkpoint"}});
+      if(activeLog!==logRequest)return;
+      st.source=data.writeError?"memory":"app";st.q="";
+      await showDevLog(id,true);
+    }catch(e){toast(e.message);}
+  };
   const pre=$("#dl_pre"); if(pre) pre.scrollTop=pre.scrollHeight;
   if($("#dl_src")){
     $("#dl_src").onchange=()=>{ st.source=$("#dl_src").value; showDevLog(id,true); };
     $("#dl_n").onchange=()=>{ st.lines=+$("#dl_n").value; showDevLog(id,true); };
-    let t=0; $("#dl_q").oninput=()=>{ clearTimeout(t); t=setTimeout(()=>{ st.q=$("#dl_q").value; showDevLog(id,true).then(()=>{ const q=$("#dl_q"); if(q){ q.focus(); q.setSelectionRange(q.value.length,q.value.length); } }); },400); };
+    let t=0; $("#dl_q").oninput=()=>{ clearTimeout(t); t=setTimeout(()=>{ if(activeLog!==logRequest||!$("#dl_q"))return; st.q=$("#dl_q").value; showDevLog(id,true).then(()=>{ const q=$("#dl_q"); if(q){ q.focus(); q.setSelectionRange(q.value.length,q.value.length); } }); },400); };
   }
 }
 function accountCard(){
@@ -2136,14 +2642,35 @@ async function installProg(nid,id,method){
 }
 
 async function editDevice(id){
+  const box=$("#devEdit"); if(!box||!S.state.nodes[id]||!can("operator"))return;
   DEV_OPEN=id;
-  const box=$("#devEdit"); if(!box) return;
-  box.innerHTML=`<div class="card" style="margin-top:14px">Wczytywanie ustawień…</div>`;
-  let d; try{ d=await api(`/api/node/${id}/local/config`); }catch(e){ box.innerHTML=`<div class="card" style="margin-top:14px;color:var(--err)">Nie można pobrać ustawień: ${esc(e.message)}</div>`; return; }
+  document.querySelectorAll("#branch-urzadzenia [data-dev]").forEach(b=>b.classList.toggle("selected",b.dataset.dev===id));
+  const seq=++devRequest, current=()=>seq===devRequest&&DEV_OPEN===id&&box===$("#devEdit");
+  updDevList();
+  function unavailable(reason){
+    box.innerHTML=`<div class="card"><h3>${esc(nodeName(id))}</h3>
+      <p class="small">${esc(S.state.nodes[id]?.http)} · ${esc(reason)}</p>
+      <div class="row"><button class="b2" id="devRetry">Spróbuj ponownie</button>
+      ${canForget(id)?'<button class="b2 danger" id="e_forget">Usuń wpis</button>':""}
+      <button class="b2" onclick="closeDevice()">Zamknij</button></div></div>`;
+    $("#devRetry").onclick=()=>editDevice(id);
+    if($("#e_forget"))$("#e_forget").onclick=()=>forgetDevice(id);
+  }
+  box.innerHTML=`<div class="card">${esc(nodeName(id))} · Wczytywanie ustawień…</div>`;
+  box.scrollIntoView?.({block:"start"});
+  if(!alive(id)&&id!==S.self){unavailable(t("Urządzenie jest rozłączone."));return;}
+  let d;
+  try{
+    d=await api(`/api/node/${encodeURIComponent(id)}/local/config`);
+    if(!current())return;
+    if((d.config.nodeId&&d.config.nodeId!==id)||(d.report?.id&&d.report.id!==id))
+      throw new Error(t("Pod tym adresem odpowiada inne urządzenie."));
+  }catch(e){if(current())unavailable(e.message);return;}
   const c=d.config, L=c.limits, Lm=c.llama, r=d.report;
   const isLeader=id===S.info.leaderId;
   box.innerHTML = `<div class="card" style="margin-top:14px">
-   <div class="row"><h3 style="flex:3;margin:0">Zarządzanie: ${esc(c.name)}</h3><div style="flex:0 0 auto"><button class="b2" onclick="DEV_OPEN=null;$('#devEdit').innerHTML=''">Zamknij</button></div></div>
+   <div class="row"><h3 style="flex:3;margin:0">Zarządzanie: ${esc(c.name)}</h3><div style="flex:0 0 auto"><button class="b2" onclick="closeDevice()">Zamknij</button></div></div>
+   <strong id="devCPU" data-id="${esc(id)}">${esc(deviceCPU(id))}</strong>
    <div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0">
     <button class="b2" onclick="manage('${id}','restart')" title="model w pamięci działa dalej">↻ Uruchom ponownie aplikację</button>
     ${c.paused?`<button class="b2" onclick="manage('${id}','resume')">▶ Wznów pracę</button>`:`<button class="b2" onclick="manage('${id}','pause')">⏸ Wstrzymaj pracę</button>`}
@@ -2182,7 +2709,7 @@ async function editDevice(id){
     </div>
     <div><h3>Silnik LLM (llama.cpp)</h3>
       <label>Ścieżka llama-server (@wbudowany = z aplikacji Android)</label><input id="e_ls" value="${esc(Lm.serverPath)}" placeholder="np. /usr/bin/llama-server lub C:\\llama.cpp\\llama-server.exe">
-      <div class="row"><div><label>Kontekst (tokeny)</label><input id="e_ctx" type="number" value="${Lm.ctxSize}"></div><div><label>Dodatkowe argumenty</label><input id="e_xa" value="${esc(Lm.extraArgs)}" placeholder="np. -ngl 99"></div></div>
+      <div class="row"><div><label>Kontekst (tokeny)</label><input id="e_ctx" type="number" min="0" max="2147483647" step="1" value="${Lm.ctxSize}"></div><div><label>Dodatkowe argumenty</label><input id="e_xa" value="${esc(Lm.extraArgs)}" placeholder="np. -ngl 99"></div></div>
       <label class="check"><input type="checkbox" id="e_keep" ${Lm.keepLoaded?"checked":""}> Trzymaj model w pamięci (szybsze odpowiedzi, zajmuje RAM)</label>
       <label>Pamięć kontekstu (KV cache)</label><select id="e_kv">${[["","8 bitów – szybciej, o połowę mniej pamięci (zalecane)"],["f16","16 bitów – bez kompresji"],["q4_0","4 bity – najmniej pamięci, możliwa niższa jakość"]].map(([v,t])=>`<option value="${v}" ${(Lm.kvCache||"")===v?"selected":""}>${t}</option>`).join("")}</select>
       <label class="check"><input type="checkbox" id="e_draft" ${Lm.noDraft?"":"checked"}> Przyspieszaj duże modele małym modelem pomocniczym z tej samej rodziny (dekodowanie spekulatywne)</label>
@@ -2204,15 +2731,16 @@ async function editDevice(id){
    <h3 style="margin-top:14px">Narzędzia na tym urządzeniu</h3>
    <p class="small">${(c.tools||[]).length?(c.tools||[]).map(t=>`<span class="badge">${esc(t.title||t.name)}</span>`).join(" "):'<span class="muted">brak</span>'} · <a href="#" onclick="store.set('toolNode','${id}');goTab('narzedzia');return false">Zarządzaj w zakładce Narzędzia →</a></p>
    <div class="row" style="margin-top:12px"><button class="b" id="e_save">Zapisz ustawienia urządzenia</button>
-   ${id!==S.self?`<button class="b2 danger" id="e_forget">Usuń urządzenie z roju</button>`:""}</div></div>`;
-  $("#e_bench").onclick=async()=>{ $("#e_bench").disabled=true; $("#benchBox").textContent="Test w toku…"; try{ const b=await api(`/api/node/${id}/local/bench`,{json:{}}); $("#benchBox").innerHTML=`${b.gflops.toFixed(1)} GFLOPS · pamięć ${b.memGBs.toFixed(1)} GB/s · wynik ${Math.round(b.score)}<br>${esc(b.recText)}`; }catch(e){ $("#benchBox").textContent=e.message; } $("#e_bench").disabled=false; };
+   ${canForget(id)?`<button class="b2 danger" id="e_forget">Usuń wpis</button>`:""}</div></div>`;
+  $("#e_bench").onclick=async()=>{ $("#e_bench").disabled=true; $("#benchBox").textContent="Test w toku…"; try{ const b=await api(`/api/node/${id}/local/bench`,{json:{}}); if(!current())return; $("#benchBox").innerHTML=`${b.gflops.toFixed(1)} GFLOPS · pamięć ${b.memGBs.toFixed(1)} GB/s · wynik ${Math.round(b.score)}<br>${esc(b.recText)}`; }catch(e){ if(!current())return; $("#benchBox").textContent=e.message; } $("#e_bench").disabled=false; };
   $("#e_unload").onclick=async()=>{ try{ await api(`/api/node/${id}/local/unload`,{json:{}}); toast("Zwolniono"); }catch(e){ toast(e.message); } };
-  if($("#e_forget")) $("#e_forget").onclick=async()=>{ if(!confirm("Usunąć urządzenie z roju? Wróci, jeśli zostanie uruchomione z tym samym kluczem.")) return; try{ await api("/api/nodes/"+id,{method:"DELETE"}); DEV_OPEN=null; $("#devEdit").innerHTML=""; refresh(); }catch(e){ toast(e.message); } };
+  if($("#e_forget")) $("#e_forget").onclick=()=>forgetDevice(id);
   $("#e_save").onclick=async()=>{
+    if(!$("#e_ctx").reportValidity())return;
     if($("#e_mode").value==="force" && L.mode!=="force" && !confirm(FORCE_WARN+"\n\nWłączyć tryb „Wymuś” na urządzeniu "+(c.name||"")+"?")) return;
     const tools=c.tools||[];
     const ext=$("#e_ext").value.split("\n").map(l=>l.split("=")).filter(p=>p.length>=2&&p[1].trim()).map(p=>({name:p[0].trim(),url:p.slice(1).join("=").trim()}));
-    const nc={ name:$("#e_name").value.trim(), lang:$("#e_lang").value, keepScreenOn:$("#e_keepScreen").checked, ragEnabled:$("#e_rag").checked, ragPrivate:$("#e_ragPrivate").checked, webSearchEnabled:c.webSearchEnabled,webSearchProvider:c.webSearchProvider,searxUrl:c.searxUrl, dirs:{models:$("#e_dm").value,outputs:$("#e_do").value,downloads:$("#e_dd").value,cache:$("#e_dc").value},
+    const nc={ loraEnabled:c.loraEnabled,loraExact:c.loraExact,loraAdapter:c.loraAdapter,loraModel:c.loraModel,name:$("#e_name").value.trim(), lang:$("#e_lang").value, keepScreenOn:$("#e_keepScreen").checked, ragEnabled:$("#e_rag").checked, ragPrivate:$("#e_ragPrivate").checked, webSearchEnabled:c.webSearchEnabled,webSearchProvider:c.webSearchProvider,searxUrl:c.searxUrl, dirs:{models:$("#e_dm").value,outputs:$("#e_do").value,downloads:$("#e_dd").value,cache:$("#e_dc").value},
       limits:{mode:$("#e_mode").value,maxRamPercent:+$("#e_ram").value,maxThreads:+$("#e_thr").value,noSwap:!$("#e_swap").checked,slots:+$("#e_slots").value,minBattery:+$("#e_bat").value,requireCharging:$("#e_chg").checked,maxTempC:+$("#e_temp").value,role:$("#e_role").value},
       llama:{serverPath:$("#e_ls").value.trim(),ctxSize:+$("#e_ctx").value,extraArgs:$("#e_xa").value,kvCache:$("#e_kv").value,noDraft:!$("#e_draft").checked,keepLoaded:$("#e_keep").checked,rpcPath:$("#e_rp").value.trim(),shareRam:$("#e_share").checked,shareRamMb:+$("#e_rmb").value,rpcPort:+$("#e_rport").value,rpcArgs:$("#e_rargs").value},
       externals:ext, tools, autoJoin:$("#e_aj").value, logLevel:$("#e_log").value };
@@ -2372,35 +2900,64 @@ function vUstawienia(){
 
 
 // ================= klaster modelu: jeden duży model na wielu urządzeniach =================
-let MC={model:null, head:"", workers:null};
-async function drawModelCluster(){
+let MC={model:null, head:null, workers:null};
+let mcRequest=0;
+async function drawModelCluster(background=false){
   const box=$("#mcBox"); if(!box) return;
   const cfg=S.state.settings.modelCluster||{};
   const local=[]; for(const n of nodes()){ const r=rep(n.id); if(r) for(const m of (r.models||[])) if(m.source==="local" && !local.includes(m.name)) local.push(m.name); }
-  if(MC.model===null) MC.model=cfg.model||local[0]||"";
+  if(!MC.model) MC.model=cfg.model||local[0]||"";
+  if(MC.model && !local.includes(MC.model)) local.unshift(MC.model);
   if(MC.workers===null) MC.workers=(cfg.workers&&cfg.workers.length)?cfg.workers.slice():[];
-  if(!MC.head) MC.head=cfg.head||"";
-  let plan=null; try{ if(MC.model) plan=await api(`/api/cluster/plan?model=${encodeURIComponent(MC.model)}&head=${encodeURIComponent(MC.head)}&workers=${encodeURIComponent(MC.workers.join(","))}`); }catch(e){}
+  if(MC.head===null) MC.head=cfg.head||"";
+  if(background && (box.mcPending || box.mcSaving || Date.now()-box.mcChecked<3000)) return;
+  const request=++mcRequest;
+  box.mcPending=true;
+  if(!background && $("#mcStart")) $("#mcStart").disabled=true;
+  let plan=null, error="";
+  try{
+    if(MC.model) plan=await api(`/api/cluster/plan?model=${encodeURIComponent(MC.model)}&head=${encodeURIComponent(MC.head)}&workers=${encodeURIComponent(MC.workers.join(","))}`);
+  }catch(e){error=e.message||"Nie udało się odświeżyć planu";}
+  if(request!==mcRequest || box!==$("#mcBox")) return;
+  box.mcPending=false;
+  box.mcChecked=Date.now();
+  if(error && background && box.querySelector("#mcModel")){
+    const warning=box.querySelector("#mcWarning");
+    if(warning) warning.textContent=error;
+    if($("#mcStart")) $("#mcStart").disabled=true;
+    box.mcChecked=0;
+    return;
+  }
   const running=cfg.enabled && cfg.model===MC.model;
   const helpers=nodes().filter(n=>{ const r=rep(n.id); return r && alive(n.id); });
-  box.innerHTML=`<div class="row"><h3 style="flex:3;margin:0">🐝 Klaster modelu – jeden duży model na wielu urządzeniach</h3>
+  setHTML(box,`<div class="row"><h3 style="flex:3;margin:0">🐝 Klaster modelu – jeden duży model na wielu urządzeniach</h3>
     <div style="flex:0 0 auto"><button class="b2" onclick="addDevice()">📷 Dodaj pomocnika (kod QR)</button></div></div>
-   <p class="muted small">Urządzenie główne ma plik modelu i prowadzi czat. Pomocnicy oddają RAM i moc (nie muszą mieć modelu). Model dzielony jest wg wolnej pamięci i szybkości – szybsze urządzenia dostają większą część. Wszystkie urządzenia w tej samej sieci Wi‑Fi.</p>
+   <p class="muted small">Urządzenie główne ma plik modelu i prowadzi czat. Pomocnicy oddają RAM i moc (nie muszą mieć modelu). Podział uwzględnia wolną pamięć i szybkość. Przy dużych modelach na Androidzie pomocnicy odciążają telefon. Wszystkie urządzenia w tej samej sieci Wi‑Fi.</p>
    <div class="row"><div><label>Model</label><select id="mcModel">${local.map(m=>`<option ${m===MC.model?"selected":""}>${esc(m)}</option>`).join("")||'<option value="">— brak plików .gguf na urządzeniach —</option>'}</select></div>
    <div><label>Urządzenie główne</label><select id="mcHead"><option value="">automatycznie</option>${nodes().map(n=>`<option value="${n.id}" ${n.id===MC.head?"selected":""}>${esc(n.name)}</option>`).join("")}</select></div></div>
    <label style="margin-top:10px">Pomocnicy (puste = wszyscy dostępni)</label>
-   <div class="row" style="flex-wrap:wrap;gap:6px">${helpers.map(n=>{ const r=rep(n.id); return `<label class="check" style="flex:0 0 auto;margin:2px 10px 2px 0"><input type="checkbox" class="mcW" value="${n.id}" ${MC.workers.includes(n.id)?"checked":""}> ${esc(n.name)} ${r.rpc?"":'<span class="small muted">(nie udostępnia RAM)</span>'}</label>`; }).join("")}</div>
-   ${plan?(plan.devices&&plan.devices.length?`<table style="margin-top:8px"><tr><th>Urządzenie</th><th>Wolna pamięć</th><th>Szybkość</th><th>Część modelu</th></tr>${plan.devices.map(d=>`<tr><td>${d.head?"👑 ":""}${esc(d.name)}</td><td>${fmtB(d.mem)}</td><td>${d.speed.toFixed(1)} GB/s</td><td style="min-width:160px"><div class="bar"><i style="width:${(d.share*100).toFixed(0)}%"></i></div><span class="small">${(d.share*100).toFixed(0)}% · ${fmtB(d.bytes)}</span></td></tr>`).join("")}</table>`:"")+
-     `<div class="banner ${plan.ok?"ok":"warn"}" style="font-weight:500;margin-top:10px"><div class="dot"></div><div>${plan.ok?`Model ${esc(plan.model)} (${fmtB(plan.modelSize)}) zmieści się na ${plan.devices.length} urządzeniach · pamięć ${fmtB(plan.need)} z ${fmtB(plan.total)} · szacunkowo ~${plan.estTokS.toFixed(1)} tok/s`:esc(plan.reason)}</div></div>`:""}
-   <div class="row" style="margin-top:10px">${running?`<button class="b2 danger" id="mcStop">⏹ Zatrzymaj klaster</button><span class="small" style="color:var(--ok)">● Klaster działa – czat, API i inne aplikacje używają modelu ${esc(cfg.model)}</span>`:`<button class="b" id="mcStart" ${plan&&plan.ok?"":"disabled"}>▶ Uruchom klaster</button>`}</div>`;
+   <div class="row" style="flex-wrap:wrap;gap:6px">${helpers.map(n=>{ const r=rep(n.id); return `<label class="check" style="flex:0 0 auto;margin:2px 10px 2px 0"><input type="checkbox" class="mcW" value="${n.id}" ${MC.workers.includes(n.id)?"checked":""}> ${esc(n.name)} ${r.accepting===false?"("+esc(r.reason||"nie przyjmuje zadań")+")":r.rpc?"":'<span class="small muted">(nie udostępnia RAM)</span>'}</label>`; }).join("")}</div>
+   <button class="b2" onclick="goTab('moc')">Moc obliczeniowa</button>
+   <div id="mcWarning" class="small" role="status">${esc(error)}</div>
+   ${plan?(plan.devices&&plan.devices.length?`<table style="margin-top:8px"><tr><th>Urządzenie</th><th>Dostępne dla modelu</th><th>Szacowana szybkość</th><th>Część modelu</th></tr>${plan.devices.map(d=>`<tr><td>${d.head?"👑 ":""}${esc(d.name)}</td><td>${fmtB(d.mem)}</td><td>${(d.effectiveGBs??d.speed).toFixed(1)} GB/s${d.rttMs?" · "+d.rttMs.toFixed(1)+" ms":""}</td><td style="min-width:160px"><div class="bar"><i style="width:${(d.share*100).toFixed(0)}%"></i></div><span class="small">${(d.share*100).toFixed(0)}% · ${fmtB(d.bytes)}</span></td></tr>`).join("")}</table>`:"")+
+     `<div class="banner ${plan.ok?"ok":"warn"}" style="font-weight:500;margin-top:10px"><div class="dot"></div><div>${plan.reuse ? `${esc(plan.model)} · ${plan.reuse==="loading"?"trwa wczytywanie":"model jest już w pamięci"} · bieżący podział na ${plan.devices.length} urz.` :plan.ok?`Model ${esc(plan.model)} (${fmtB(plan.modelSize)}) zmieści się na ${plan.devices.length} urządzeniach · pamięć ${fmtB(plan.need)} z ${fmtB(plan.total)} · szacunkowo ~${plan.estTokS.toFixed(1)} tok/s`:esc(plan.reason)}</div></div>`:""}
+   <div class="row" style="margin-top:10px">${running?`<button class="b2 danger" id="mcStop">⏹ Zatrzymaj klaster</button><span class="small" style="color:var(--ok)">● Wybrany model klastra – ${esc(cfg.model)}</span>`:`<button class="b" id="mcStart" ${plan&&plan.ok?"":"disabled"}>▶ Uruchom klaster</button>`}</div>`);
+  if($("#mcWarning").textContent!==error) $("#mcWarning").textContent=error;
+  if($("#mcStart")) $("#mcStart").disabled=!plan?.ok || !!box.mcSaving;
   $("#mcModel").onchange=e=>{ MC.model=e.target.value; drawModelCluster(); };
   $("#mcHead").onchange=e=>{ MC.head=e.target.value; drawModelCluster(); };
   box.querySelectorAll(".mcW").forEach(c=>c.onchange=()=>{ MC.workers=[...box.querySelectorAll(".mcW:checked")].map(x=>x.value); drawModelCluster(); });
   if($("#mcStart")) $("#mcStart").onclick=async()=>{
+    const model=MC.model, head=MC.head, workers=MC.workers.slice();
+    box.mcSaving=true;
     $("#mcStart").disabled=true;
-    if(await saveSettings(st=>{ st.modelCluster={enabled:true,model:MC.model,head:MC.head,workers:MC.workers}; st.defaultModel=MC.model; })){
+    if(await saveSettings(st=>{ st.modelCluster={enabled:true,model,head,workers}; st.defaultModel=model; })){
       toast("Ładuję model na urządzenia… pierwsze uruchomienie przesyła części modelu przez Wi‑Fi (potem są w pamięci podręcznej pomocników)", 8000);
-      fetch("/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY},body:JSON.stringify({model:MC.model,messages:[{role:"user",content:"ok"}],max_tokens:1})}).catch(()=>{});
+      fetch("/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY,"X-Swarm-Warmup":"1"},body:JSON.stringify({model,messages:[{role:"user",content:"ok"}],max_tokens:1})}).catch(()=>{});
+    }
+    box.mcSaving=false;
+    if(box===$("#mcBox")){
+      if($("#mcStart")) $("#mcStart").disabled=!plan?.ok;
       drawModelCluster();
     }
   };
@@ -2453,10 +3010,33 @@ function drawNetTools(){
    <div class="row"><div><label>Uruchom z urządzenia</label><select id="ntFrom">${opts}</select></div></div>
    <div class="grid" style="margin-top:8px">
     <div><label>Wake on LAN – adres MAC</label><div class="row"><input id="ntMac" placeholder="AA:BB:CC:DD:EE:FF"><button class="b2" style="flex:0 0 auto" onclick="netTool('wol',{mac:$('#ntMac').value})">Obudź</button></div></div>
-    <div><label>Ping / DNS – host</label><div class="row"><input id="ntHost" placeholder="192.168.1.4 lub nazwa"><button class="b2" style="flex:0 0 auto" onclick="netTool('ping',{host:$('#ntHost').value})">Ping</button><button class="b2" style="flex:0 0 auto" onclick="netTool('dns',{name:$('#ntHost').value})">DNS</button><button class="b2" style="flex:0 0 auto" onclick="netTool('trace',{host:$('#ntHost').value})">Trasa</button></div></div>
+    <div><label for="ntPing">Ping – urządzenie roju</label><div class="row"><select id="ntPing"></select><button class="b2" id="ntPingGo" type="button" style="flex:0 0 auto">Ping</button></div></div>
+    <div><label>DNS / Trasa / Skan portów – host</label><div class="row"><input id="ntHost" placeholder="192.168.1.4 lub nazwa"><button class="b2" style="flex:0 0 auto" onclick="netTool('dns',{name:$('#ntHost').value})">DNS</button><button class="b2" style="flex:0 0 auto" onclick="netTool('trace',{host:$('#ntHost').value})">Trasa</button></div></div>
     <div><label>Skan portów (od–do)</label><div class="row"><input id="ntP1" type="number" value="1"><input id="ntP2" type="number" value="1024"><button class="b2" style="flex:0 0 auto" onclick="netTool('ports',{host:$('#ntHost').value,from:+$('#ntP1').value,to:+$('#ntP2').value})">Skanuj</button></div></div>
     <div><label>Test prędkości Wi‑Fi do urządzenia</label><div class="row"><select id="ntTo">${nodes().map(n=>`<option value="${n.id}">${esc(n.name)}</option>`).join("")}</select><button class="b2" style="flex:0 0 auto" onclick="netTool('speed',{target:$('#ntTo').value,mb:20})">Testuj</button></div></div>
    </div><pre id="ntOut" class="hidden"></pre>`;
+  updatePingTargets();
+  $("#ntPingGo").onclick=()=>{
+    const host=pingHost(S.state.nodes[$("#ntPing").value]);
+    if(host)netTool("ping",{host});
+  };
+}
+function pingHost(n){
+  if(!n?.http)return "";
+  try{return new URL("http://"+n.http).hostname.replace(/^\[|\]$/g,"");}catch{return "";}
+}
+function updatePingTargets(){
+  const target=$("#ntPing"),from=$("#ntFrom");if(!target||!from)return;
+  const ns=nodes(),sig=JSON.stringify(ns.map(n=>[n.id,n.name,n.http,alive(n.id)]));
+  if(sig===target.dataset.sig)return;
+  target.dataset.sig=sig;
+  const old=target.value,src=from.value||S.self;
+  from.replaceChildren(...ns.filter(n=>alive(n.id)||n.id===S.self).map(n=>new Option(n.name,n.id)));
+  from.value=Array.from(from.options).some(o=>o.value===src)?src:S.self;
+  const choices=ns.filter(pingHost);
+  target.replaceChildren(...choices.map(n=>new Option(n.name+" · "+pingHost(n)+(alive(n.id)?"":" · "+t("rozłączone")),n.id)));
+  target.value=(choices.find(n=>n.id===old)||choices.find(n=>n.id!==from.value)||choices[0])?.id||"";
+  $("#ntPingGo").disabled=!target.value;
 }
 async function netTool(t,body){
   const o=$("#ntOut"); o.classList.remove("hidden"); o.textContent="Wykonywanie…";
@@ -2611,7 +3191,7 @@ function wizDraw(){
   if(s===3) body=`<h3>Silnik modeli językowych</h3>
     ${(W.det.hints||[]).map(h=>`<div class="banner warn" style="font-weight:500"><div class="dot"></div>${esc(h)}</div>`).join("")}
     <label>Ścieżka llama-server ${W.det.llamaServer==="@wbudowany"?"(@wbudowany = silnik dołączony do aplikacji)":W.det.llamaServer?"(wykryto)":""}</label><input id="w_ls" value="${esc(c.llama.serverPath||W.det.llamaServer||"")}">
-    <label>Kontekst (tokeny)</label><input id="w_ctx" type="number" value="${c.llama.ctxSize||16384}">
+    <label>Kontekst (tokeny)</label><input id="w_ctx" type="number" min="0" max="2147483647" step="1" value="${c.llama.ctxSize||16384}">
     <label class="check"><input type="checkbox" id="w_share" ${c.llama.shareRam?"checked":""}> Udostępniaj RAM do dzielenia dużych modeli (rpc-server)</label>
     <label>Ścieżka rpc-server ${W.det.rpcServer==="@wbudowany"?"(wbudowany w aplikację)":W.det.rpcServer?"(wykryto)":""}</label><input id="w_rp" value="${esc(c.llama.rpcPath||W.det.rpcServer||"")}">
     <label>Zewnętrzne serwery (jeden na linię: nazwa = adres)</label><textarea id="w_ext">${esc(c.externals.map(x=>x.name+" = "+x.url).join("\n"))}</textarea>`;
@@ -2627,7 +3207,7 @@ function wizDraw(){
      ${s===0?`<button class="b2" id="w_next">Ustawienia zaawansowane →</button><button class="b" id="w_fin">Start</button>`:
        last?`<button class="b" id="w_fin">Zakończ</button>`:`<button class="b" id="w_next">Dalej →</button>`}</div></div></div>`;
   if($("#w_back")) $("#w_back").onclick=()=>{ wizSave(); W.step--; wizDraw(); };
-  if($("#w_next")) $("#w_next").onclick=()=>{ wizSave(); W.step++; wizDraw(); };
+  if($("#w_next")) $("#w_next").onclick=()=>{ if($("#w_ctx")&&!$("#w_ctx").reportValidity())return; wizSave(); W.step++; wizDraw(); };
   if($("#w_runb")) $("#w_runb").onclick=async()=>{ $("#w_runb").disabled=true; $("#w_bench").textContent="Test w toku…"; try{ W.bench=await api("/api/local/bench",{json:{}}); $("#w_bench").innerHTML=benchTxt(W.bench); }catch(e){ $("#w_bench").textContent=e.message; } $("#w_runb").disabled=false; };
   if($("#w_fin")) $("#w_fin").onclick=wizFinish;
   bindAuto();
@@ -2648,6 +3228,7 @@ function wizSave(){
     c.externals=v("#w_ext").split("\n").map(l=>l.split("=")).filter(p=>p.length>=2&&p[1].trim()).map(p=>({name:p[0].trim(),url:p.slice(1).join("=").trim()})); }
 }
 async function wizFinish(){
+  if($("#w_ctx")&&!$("#w_ctx").reportValidity())return;
   wizSave(); const c=W.cfg, dcs=decision();
   if(dcs==="searching"){ toast("Chwila – jeszcze szukam roju w sieci…"); return; }
   if(dcs==="needcode"){ toast("W sieci jest rój – zeskanuj jego kod QR albo wklej kod dołączenia", 6000); return; }

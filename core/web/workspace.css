@@ -107,3 +107,53 @@ body.has-rail .grid{grid-template-columns:repeat(auto-fit,minmax(min(345px,100%)
   #chatCard .workbar{margin-top:0}
   #chatCard .chatSettings{padding:7px 0}
 }
+
+/* Power panel: keep percentages and model names readable on narrow displays. */
+#compute .powerGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:12px;margin:12px 0}
+#compute .powerGrid[hidden]{display:none}
+#compute .powerGrid>*{margin:0;min-width:0;overflow-wrap:anywhere}
+#compute #powerSummary{grid-template-columns:repeat(auto-fit,minmax(min(100%,148px),1fr))}
+#compute .powerTop{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;padding:5px 0}
+#compute .powerTop>*{min-width:0;overflow-wrap:anywhere}
+#compute #powerSpeeds .powerTop+.powerTop{border-top:1px solid var(--line)}
+#compute .powerHistory{display:flex;align-items:flex-end;justify-content:flex-end;gap:2px;height:40px;border-bottom:1px solid var(--line);margin:0 0 8px}
+#compute .powerHistory:empty{display:none}
+#compute .powerHistory i{width:calc((100% - 70px) / 36);background:var(--acc2);border-radius:2px 2px 0 0}
+#compute .powerAssignment{padding:9px 0 0;border-top:1px solid var(--line);font-size:13px;margin-top:8px}
+#compute #powerSum{flex:1;font-variant-numeric:tabular-nums}
+
+#devList tr[data-row][aria-selected="true"] {background:color-mix(in srgb,var(--acc) 13%,transparent)}
+#devList tr[data-row] {cursor:pointer}
+#devEdit {scroll-margin-top:65px;margin-bottom:12px}
+#diskModels .row, #cpuTest .row {flex-wrap:wrap}
+#diskModels .row>* {flex:1 1 125px;min-width:0}
+#diskModels #diskPath {flex:4 1 250px}
+#diskModels code,.diskModel {overflow-wrap:anywhere}
+.diskModel {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}
+.diskModel>div {flex:1 1 250px;min-width:0}
+#diskFound {max-height:50vh;overflow:auto}
+#cpuTest progress {accent-color:var(--acc);margin:10px 0}
+#powerForm #powerBench {flex:0 0 auto}
+
+.balanceBox {margin-bottom:14px;min-width:0;overflow-wrap:anywhere}
+.allocSummary,.allocDevice,.allocScale {display:flex;gap:8px;align-items:center}
+.allocSummary {flex-wrap:wrap;font-size:13px}
+.allocSummary>span {border:1px solid var(--line);border-radius:8px;padding:4px 9px}
+.allocJob {border-top:1px solid var(--line);padding:10px 0}
+.allocJob .powerTop {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.allocSource {margin:5px 0}
+.allocDevice {font-size:13px;flex-wrap:wrap;margin:7px 0}
+.allocDevice>div:first-child {flex:1 1 230px;min-width:0}
+.allocScale {flex:1 1 170px;min-width:0;font-variant-numeric:tabular-nums}
+.allocScale .bar {flex:1;margin:0}
+.allocScale b {min-width:58px;text-align:right}
+.allocName {white-space:normal;overflow-wrap:anywhere}
+
+.loraPanel{margin-top:16px;border-top:1px solid var(--line);padding-top:12px;min-width:0;overflow-wrap:anywhere}
+.loraPanel summary{cursor:pointer;font-weight:600;margin-bottom:10px}
+.loraPanel .row, #fleet .row{flex-wrap:wrap}
+.loraPanel input,#fleet .row>*{flex:1 1 190px;min-width:0}
+#fleet .powerTop{margin-top:10px;flex-wrap:wrap}
+#fleet button{min-width:42px}
+#loraSearchResults{max-width:100%;overflow:auto}
+#powerInputs[hidden]{display:none}

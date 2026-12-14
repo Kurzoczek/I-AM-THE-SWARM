@@ -358,7 +358,7 @@ const Desk = {
         [...this.projects].sort((a,b)=>Number(!!b.pin)-Number(!!a.pin)).map(p=>`<button data-notr data-project="${p.id}" style="--ink:${p.color}">${p.pin?"★ ":""}${esc(p.icon+" "+p.title)}</button>`).join("")+
         `<div class="navLabel">Ostatnie</div>`+recent.map(w=>`<button data-notr data-thread="${w.id}" class="${w===this.current&&kind===TAB?"selected":""}">${w.pin?"★ ":""}${esc(this.title(w))}</button>`).join("")+
         '<button data-do="history">Cała historia</button>';
-    }else if(kind==="urzadzenia"&&can("operator"))html=nodes().map(n=>`<button data-notr data-dev="${esc(n.id)}">${esc(n.name)}</button>`).join("")+'<button data-do="device">＋ Dodaj urządzenie</button>';
+    }else if(kind==="urzadzenia"&&can("operator"))html=nodes().map(n=>`<button data-notr data-dev="${esc(n.id)}" class="${DEV_OPEN===n.id?"selected":""}">${esc(n.name)}</button>`).join("")+'<button data-do="device">＋ Dodaj urządzenie</button>';
     else if(kind==="uslugi")html='<button data-go="routBox">Rutyny AI</button><button data-do="routine">＋ Nowa rutyna</button>';
     else html='<button data-go="toolT">Narzędzia w roju</button><button data-go="tnNode">Dodaj narzędzia</button><button data-go="progBox">Programy</button>';
     setHTML(el,html);
@@ -388,7 +388,7 @@ const Desk = {
       else if(d.do==="new")this.start(k);
       else if(d.do==="history")this.history(k);
       else if(d.go)goTab(k,d.go);
-      else {goTab(k);if(d.dev)editDevice(d.dev);if(d.do==="device")addDevice();if(d.do==="routine")routEdit("");}
+      else {if(d.dev)DEV_OPEN=d.dev;goTab(k);if(d.do==="device")addDevice();if(d.do==="routine")routEdit("");}
     };
     Rail.init();
   },
@@ -494,7 +494,14 @@ const Desk = {
       }catch{this.warn();}
     };
     document.querySelectorAll("#modalRoot [data-start]").forEach(b=>b.onclick=()=>this.start(b.dataset.start,p.id));
-    document.querySelectorAll("#modalRoot [data-remove]").forEach(b=>b.onclick=()=>{p.sources.splice(+b.dataset.remove,1);this.put(p);this.hub(p,kind);});
+    document.querySelectorAll("#modalRoot [data-remove]").forEach(b=>b.onclick=async()=>{
+      const entry=p.sources[+b.dataset.remove];
+      if(!entry)return;
+      if(await confirmRemoval(entry.title,t("Usunąć źródło z projektu?"),t("Usuń"))){
+        p.sources=p.sources.filter(s=>s!==entry);this.put(p);
+      }
+      if(!$("#modalRoot").children.length)this.hub(p,kind);
+    });
   }
 };
 const Rail={

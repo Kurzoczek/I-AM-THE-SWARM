@@ -164,6 +164,11 @@ func (a *App) handleModelsStorage(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"move": moveNow()})
 		return
 	}
+	if !a.library.mu.TryLock() {
+		httpErr(w, 409, "Trwa operacja na modelach")
+		return
+	}
+	defer a.library.mu.Unlock()
 	if moveNow().Running {
 		httpErr(w, 409, "modele są już przenoszone")
 		return

@@ -24,7 +24,7 @@ import (
 // a urządzenia wiedziały, które pliki skasować z dysku).
 type Tomb struct {
 	T     time.Time         `json:"t"`
-	Kind  string            `json:"kind"` // job | file
+	Kind  string            `json:"kind"` // job | file | node
 	Paths map[string]string `json:"paths,omitempty"`
 }
 
@@ -130,6 +130,12 @@ func (s *State) mergeFrom(o *State) mergeStats {
 	}
 	// urządzenia
 	for id, n := range o.Nodes {
+		if n == nil {
+			continue
+		}
+		if deleted, ok := s.Deleted["node:"+id]; ok && !n.Joined.After(deleted.T) {
+			continue
+		}
 		if s.Nodes[id] == nil {
 			cp := *n
 			s.Nodes[id] = &cp

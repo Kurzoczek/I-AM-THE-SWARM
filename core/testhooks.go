@@ -70,3 +70,13 @@ func sameNode(host string) bool {
 func testBlocked(r *http.Request) bool {
 	return testIsolated.Load() && strings.HasPrefix(r.URL.Path, "/internal/") && r.Header.Get("X-Swarm-From") != selfHTTP()
 }
+
+// A local integration run must not discover a production swarm or advertise
+// the temporary cluster on the LAN. Scheduling and inference are unchanged.
+func localLab() bool { return os.Getenv("SWARM_TEST") == "1" && os.Getenv("SWARM_LOOPBACK") == "1" }
+func listenAddr(addr string) string {
+	if localLab() {
+		return "127.0.0.1" + addr
+	}
+	return addr
+}

@@ -343,6 +343,40 @@ class SwarmService : Service() {
 
     private var capsTick = 0
 
+    // Only some Android installations can read whole-device CPU counters.
+    // The usual case is SecurityException. Do not request elevated privileges.
+    private var cpuDenied = false
+    private var cpuBaseline: List<Pair<Long, Long>?>? = null
+
+    private fun deviceCpuPercent(): Double? {
+        if (cpuDenied) return null
+        val now = try {
+            val service = getSystemService(android.os.HardwarePropertiesManager::class.java) ?: return null
+            service.cpuUsages?.map { info -> info?.let { it.active to it.total } } ?: return null
+        } catch (_: SecurityException) {
+            cpuDenied = true
+            return null
+        } catch (_: Exception) {
+            cpuBaseline = null
+            return null
+        }
+        val prev = cpuBaseline
+        cpuBaseline = now
+        if (prev == null || prev.size != now.size) return null
+        var active = 0L
+        var total = 0L
+        for (i in now.indices) {
+            val current = now[i] ?: continue
+            val old = prev[i] ?: continue
+            val dt = current.second - old.second
+            val busy = current.first - old.first
+            if (dt <= 0L || busy !in 0L..dt) continue
+            active += busy
+            total += dt
+        }
+        return if (total > 0) 100.0 * active / total else null
+    }
+
     private fun startStatusWriter() {
         statusWriter = Thread({
             val out = File(filesDir, "status.json")
@@ -362,7 +396,8 @@ class SwarmService : Service() {
                     val rssi = if (wi != null && wi.networkId != -1) wi.rssi else 0
                     val link = wi?.linkSpeed ?: 0
                     val thermal = getSystemService(PowerManager::class.java).currentThermalStatus
-                    val json = "{\"battery\":$pct,\"charging\":$charging,\"tempC\":$temp,\"wifiRssi\":$rssi," +
+                    val cpu = deviceCpuPercent()
+                    val json = "{\"deviceCpu\":$cpu,\"battery\":$pct,\"charging\":$charging,\"tempC\":$temp,\"wifiRssi\":$rssi," +
                         "\"wifiLinkMbps\":$link,\"thermal\":$thermal,\"time\":${System.currentTimeMillis()}}"
                     tmp.writeText(json)
                     tmp.renameTo(out)

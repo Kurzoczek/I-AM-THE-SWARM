@@ -38,8 +38,10 @@ type App struct {
 	started   time.Time
 	exiting   atomic.Bool // rdzeń się zamyka – nie nadpisuj spisu procesów
 
-	localOnce sync.Once
-	localMux  map[string]http.HandlerFunc // /api/local/<sub> → handler (see localRoutes)
+	library    modelLibrary
+	testingCPU atomic.Bool
+	localOnce  sync.Once
+	localMux   map[string]http.HandlerFunc // /api/local/<sub> → handler (see localRoutes)
 }
 
 func (a *App) routes() http.Handler {
@@ -333,7 +335,7 @@ func (a *App) leaderOnly(h http.HandlerFunc) http.HandlerFunc {
 
 // panelTabs – zakładki panelu mają własne adresy (/czat, /modele…): każdą można otworzyć w osobnej karcie.
 var panelTabs = map[string]bool{"pulpit": true, "czat": true, "obrazy": true, "dokumenty": true, "muzyka": true, "zadania": true, "pliki": true, "modele": true, "narzedzia": true,
-	"uslugi": true, "urzadzenia": true, "pamiec": true, "siec": true, "api": true, "zdarzenia": true, "ustawienia": true, "pomoc": true,
+	"uslugi": true, "urzadzenia": true, "moc": true, "pamiec": true, "siec": true, "api": true, "zdarzenia": true, "ustawienia": true, "pomoc": true,
 	"samouczki": true, "informacje": true}
 
 func (a *App) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -699,6 +701,8 @@ func (a *App) localRoutes() map[string]http.HandlerFunc {
 			"models/pick":    a.handleModelsPick,
 			"update":         a.handleLocalUpdate,
 			"logs":           a.handleLogs,
+			"cpu-test":       a.handleCPUTest,
+			"model-library":  a.handleModelLibrary,
 			"rag":            a.handleRAG,
 			"lora":           a.handleLoRA,
 			"web-search":     a.handleWebSearch,
@@ -755,6 +759,7 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleLocalConfigGet(w http.ResponseWriter) {
 	cfg := a.cfg.Snapshot()
 	cfg.ClusterKey = ""
+	cfg.LinkedModels = nil
 	writeJSON(w, 200, map[string]any{"config": cfg, "metrics": a.ag.mc.Collect(cfg.Dirs), "report": a.ag.buildReport(), "systemLang": systemLang()})
 }
 
@@ -786,6 +791,7 @@ func applyConfigUpdate(c *Config, q *Config) {
 	c.RAGPrivate = q.RAGPrivate
 	c.LoRAEnabled = q.LoRAEnabled
 	c.LoRAModel = q.LoRAModel
+	c.LoRAExact = q.LoRAExact
 	c.LoRAAdapter = q.LoRAAdapter
 	c.WebSearchEnabled = q.WebSearchEnabled
 	c.WebSearchProvider = q.WebSearchProvider
@@ -818,7 +824,16 @@ func (a *App) handleLocalConfigPut(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	a.cfg.Update(func(c *Config) { applyConfigUpdate(c, &q) })
+	if q.LoRAEnabled && q.LoRAExact && (!before.LoRAEnabled || !before.LoRAExact || before.LoRAModel != q.LoRAModel || before.LoRAAdapter != q.LoRAAdapter) {
+		if err := validateLoRA(&before, q.LoRAModel, q.LoRAAdapter); err != nil {
+			httpErr(w, 400, err.Error())
+			return
+		}
+	}
+	if err := a.cfg.Update(func(c *Config) { applyConfigUpdate(c, &q) }); err != nil {
+		httpErr(w, 500, err.Error())
+		return
+	}
 	cfg := a.cfg.Snapshot()
 	a.self.Name, a.cl.self.Name, a.ag.self.Name = cfg.Name, cfg.Name, cfg.Name
 	for _, d := range []string{cfg.Dirs.Models, cfg.Dirs.Outputs, cfg.Dirs.Downloads, cfg.Dirs.Cache} {
@@ -836,6 +851,11 @@ func (a *App) handleLocalConfigPut(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleLocalBench(w http.ResponseWriter) {
+	if !a.testingCPU.CompareAndSwap(false, true) {
+		httpErr(w, 409, "Test już trwa")
+		return
+	}
+	defer a.testingCPU.Store(false)
 	a.ag.mu.Lock()
 	budget := a.ag.ramBudget
 	a.ag.mu.Unlock()
@@ -899,7 +919,7 @@ func (a *App) handleNodeProxy(w http.ResponseWriter, r *http.Request) {
 		req.Host = addr
 		req.Header.Set("Authorization", "Bearer "+key) // urządzenie → urządzenie
 		req.Header.Set("X-Swarm-Node", "1")            // X-Swarm-User / X-Swarm-Role ustawił need()
-		stripBrowserCSRFHeaders(req)                    // proxied, key-authenticated (+signed) call – nie browserowy CSRF
+		stripBrowserCSRFHeaders(req)                   // proxied, key-authenticated (+signed) call – nie browserowy CSRF
 	}
 	p.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		httpErr(w, 502, "Urządzenie nie odpowiada: "+err.Error())
@@ -980,6 +1000,7 @@ func (a *App) handleTimeoutNow(w http.ResponseWriter, r *http.Request) {
 }
 
 type createJobReq struct {
+	Warmup  bool              `json:"warmup,omitempty"` // one-shot model preload, never retry after loss of the device
 	Kind    string            `json:"kind"`
 	Title   string            `json:"title"`
 	Model   string            `json:"model"`
@@ -1008,7 +1029,7 @@ func (a *App) handleCreateJob(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, "kind: chat | tool")
 		return
 	}
-	j := &Job{ID: newID(), Kind: q.Kind, Title: q.Title, Model: q.Model, Request: q.Request, Tool: q.Tool,
+	j := &Job{ID: newID(), Warmup: q.Warmup, Kind: q.Kind, Title: q.Title, Model: q.Model, Request: q.Request, Tool: q.Tool,
 		Params: q.Params, Origin: q.Origin, SaveTo: q.SaveTo, Strict: q.Strict, WaitSec: q.WaitSec, Status: "queued", Created: time.Now(), Updated: time.Now()}
 	if j.Title == "" {
 		j.Title = q.Tool
@@ -1068,6 +1089,7 @@ func (a *App) handleJobAction(w http.ResponseWriter, r *http.Request) {
 			}
 		case "retry":
 			if j.Status == "failed" || j.Status == "cancelled" || j.Status == "paused" {
+				j.RPC, j.RPCNodes, j.Split = nil, nil, nil
 				j.Status, j.Error, j.Node, j.Attempts, j.Updated = "queued", "", "", 0, time.Now()
 			}
 		case "delete":
@@ -1088,6 +1110,10 @@ func (a *App) handleJobAction(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	var q Settings
 	if err := readJSON(r, &q); err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
+	if err := q.Compute.validate(); err != nil {
 		httpErr(w, 400, err.Error())
 		return
 	}
@@ -1173,12 +1199,57 @@ func (a *App) handleNodeAction(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, "nie można usunąć koordynatora")
 		return
 	}
-	a.cl.Apply(func(st *State) {
+	found := false
+	_, err := a.cl.Apply(func(st *State) {
+		if st.Nodes[id] == nil {
+			return
+		}
+		found = true
 		name := st.nodeName(id)
 		delete(st.Nodes, id)
+		st.SettingsAt = time.Now()
+		if st.Deleted == nil {
+			st.Deleted = map[string]Tomb{}
+		}
+		st.Deleted["node:"+id] = Tomb{T: st.SettingsAt, Kind: "node"}
+		delete(st.Settings.UpdateSilent, id)
+		delete(st.WakeRequests, id)
+		st.Settings.WakeAutoApprove = removeStr(st.Settings.WakeAutoApprove, id)
+		delete(a.cl.reports, id) // Apply holds the cluster lock.
 		st.Voters = removeStr(st.Voters, id)
+		cfg := &st.Settings
+		if cfg.OutputNode == id {
+			cfg.OutputNode = ""
+			if cfg.OutputPolicy == "node" {
+				cfg.OutputPolicy = "worker"
+			}
+		}
+		if cfg.ModelCluster.Head == id {
+			cfg.ModelCluster.Head = ""
+		}
+		cfg.ModelCluster.Workers = removeStr(cfg.ModelCluster.Workers, id)
+		if pct, ok := cfg.Compute.Percent[id]; ok {
+			delete(cfg.Compute.Percent, id)
+			if pct > 0 && cfg.Compute.Mode == "manual" {
+				cfg.Compute = ComputePolicy{Mode: "auto"}
+				st.addEvent("info", "Po usunięciu urządzenia włączono automatyczny podział obliczeń")
+			}
+		}
+		for _, f := range st.Files {
+			if f != nil {
+				f.Targets = removeStr(f.Targets, id)
+			}
+		}
 		st.addEvent("info", "Usunięto urządzenie "+name)
 	})
+	if err != nil {
+		httpErr(w, 503, err.Error())
+		return
+	}
+	if !found {
+		httpErr(w, 404, "nieznane urządzenie")
+		return
+	}
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
@@ -1407,7 +1478,12 @@ func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	}
 	var job Job
 	strict, wait := requestPolicy(r, body)
-	if err := a.cl.forwardJSON("/api/jobs", createJobReq{Kind: "chat", Title: chatTitle(body), Model: model, Request: raw, Origin: a.self.ID, Strict: strict, WaitSec: wait}, &job); err != nil {
+	warmup := r.Header.Get("X-Swarm-Warmup") == "1"
+	title := chatTitle(body)
+	if warmup {
+		title = "Ładowanie modelu " + model
+	}
+	if err := a.cl.forwardJSON("/api/jobs", createJobReq{Kind: "chat", Warmup: warmup, Title: title, Model: model, Request: raw, Origin: a.self.ID, Strict: strict || warmup, WaitSec: wait}, &job); err != nil {
 		httpErr(w, 503, "Nie udało się zlecić zadania: "+err.Error())
 		return
 	}
@@ -1680,6 +1756,7 @@ func (a *App) handleJoin(w http.ResponseWriter, r *http.Request) {
 			x.HTTP, x.Name, x.Platform, x.Arch = n.HTTP, n.Name, n.Platform, n.Arch
 			return
 		}
+		delete(st.Deleted, "node:"+n.ID)
 		n.Joined = time.Now()
 		cp := n
 		st.Nodes[n.ID] = &cp
@@ -1758,20 +1835,20 @@ func (a *App) handleClusterPlan(w http.ResponseWriter, r *http.Request) {
 	reports := a.cl.Reports()
 	alive := func(id string) bool {
 		rep := reports[id]
-		return rep != nil && time.Since(rep.ReceivedAt) < 20*time.Second
+		return rep != nil && time.Since(rep.ReceivedAt) < 7*time.Second
 	}
 	var plan ClusterPlan
 	a.cl.View(func(s *State) {
 		mc := s.Settings.ModelCluster
 		model := firstNonEmpty(q.Get("model"), mc.Model)
 		head := q.Get("head")
-		if head == "" && model == mc.Model {
+		if !q.Has("head") && model == mc.Model {
 			head = mc.Head
 		}
 		var workers []string
 		if w := q.Get("workers"); w != "" {
 			workers = strings.Split(w, ",")
-		} else if model == mc.Model {
+		} else if !q.Has("workers") && model == mc.Model {
 			workers = mc.Workers
 		}
 		plan = planCluster(s, reports, alive, model, head, workers)

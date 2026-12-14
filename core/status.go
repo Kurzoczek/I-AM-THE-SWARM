@@ -149,7 +149,13 @@ func deviceSummary(me *Report) string {
 	m := me.Metrics
 	parts := []string{}
 	if m.CPUPercent >= 0 {
-		parts = append(parts, fmt.Sprintf("CPU %.0f%%", m.CPUPercent))
+		label := "CPU"
+		if m.CPUScope == "swarm" {
+			label = "CPU SWARM"
+		} else if m.CPUScope == "core" {
+			label = "CPU SWARM Core"
+		}
+		parts = append(parts, fmt.Sprintf("%s %.0f%%", label, m.CPUPercent))
 	}
 	if m.RAMTotal > 0 {
 		parts = append(parts, fmt.Sprintf("RAM %.0f%%", 100*float64(m.RAMTotal-m.RAMAvail)/float64(m.RAMTotal)))
