@@ -2584,5 +2584,22 @@
 "＋ Nowy dokument": "＋ New document",
 "＋ Nowy obraz": "＋ New image",
 "＋ Nowy projekt": "＋ New project",
-"＋ Nowy utwór": "＋ New track"
+"＋ Nowy utwór": "＋ New track",
+"Moc obliczeniowa": "Compute power",
+"Tryb podziału obliczeń": "Work distribution mode",
+"Maksymalna wydajność": "Maximum performance",
+"Równomierne obciążenie": "Balanced load",
+"Oszczędzanie energii": "Energy saving",
+"Ręczny podział modelu": "Manual model split",
+"Przyjmują zadania": "Accepting jobs",
+"Dostępny RAM": "Available RAM",
+"Zadania w toku": "Running jobs",
+"Ostatnie pomiary": "Recent measurements",
+"Szacowana szybkość": "Estimated speed",
+"Nie przyjmuje zadań": "Not accepting jobs",
+"Nowy podział modelu obowiązuje od następnego wczytania. Aktywne zadania zachowują swój przydział.": "The new split takes effect the next time the model loads. Running jobs keep their assignments.",
+"Brakuje urządzenia z ręcznego podziału": "A manually selected device is unavailable",
+"Za mało RAM na urządzeniu {0}": "Insufficient RAM on {0}",
+"Zbyt mały fragment modelu": "Model share is too small",
+"Suma udziałów musi wynosić 100%": "Shares must add up to 100%"
 }

@@ -333,7 +333,7 @@ func (a *App) leaderOnly(h http.HandlerFunc) http.HandlerFunc {
 
 // panelTabs – zakładki panelu mają własne adresy (/czat, /modele…): każdą można otworzyć w osobnej karcie.
 var panelTabs = map[string]bool{"pulpit": true, "czat": true, "obrazy": true, "dokumenty": true, "muzyka": true, "zadania": true, "pliki": true, "modele": true, "narzedzia": true,
-	"uslugi": true, "urzadzenia": true, "pamiec": true, "siec": true, "api": true, "zdarzenia": true, "ustawienia": true, "pomoc": true,
+	"uslugi": true, "urzadzenia": true, "moc": true, "pamiec": true, "siec": true, "api": true, "zdarzenia": true, "ustawienia": true, "pomoc": true,
 	"samouczki": true, "informacje": true}
 
 func (a *App) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -980,6 +980,7 @@ func (a *App) handleTimeoutNow(w http.ResponseWriter, r *http.Request) {
 }
 
 type createJobReq struct {
+	Warmup  bool              `json:"warmup,omitempty"` // one-shot model preload, never retry after loss of the device
 	Kind    string            `json:"kind"`
 	Title   string            `json:"title"`
 	Model   string            `json:"model"`
@@ -1008,7 +1009,7 @@ func (a *App) handleCreateJob(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, "kind: chat | tool")
 		return
 	}
-	j := &Job{ID: newID(), Kind: q.Kind, Title: q.Title, Model: q.Model, Request: q.Request, Tool: q.Tool,
+	j := &Job{ID: newID(), Warmup: q.Warmup, Kind: q.Kind, Title: q.Title, Model: q.Model, Request: q.Request, Tool: q.Tool,
 		Params: q.Params, Origin: q.Origin, SaveTo: q.SaveTo, Strict: q.Strict, WaitSec: q.WaitSec, Status: "queued", Created: time.Now(), Updated: time.Now()}
 	if j.Title == "" {
 		j.Title = q.Tool
@@ -1068,6 +1069,7 @@ func (a *App) handleJobAction(w http.ResponseWriter, r *http.Request) {
 			}
 		case "retry":
 			if j.Status == "failed" || j.Status == "cancelled" || j.Status == "paused" {
+				j.RPC, j.RPCNodes, j.Split = nil, nil, nil
 				j.Status, j.Error, j.Node, j.Attempts, j.Updated = "queued", "", "", 0, time.Now()
 			}
 		case "delete":
@@ -1088,6 +1090,10 @@ func (a *App) handleJobAction(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	var q Settings
 	if err := readJSON(r, &q); err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
+	if err := q.Compute.validate(); err != nil {
 		httpErr(w, 400, err.Error())
 		return
 	}
@@ -1407,7 +1413,12 @@ func (a *App) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	}
 	var job Job
 	strict, wait := requestPolicy(r, body)
-	if err := a.cl.forwardJSON("/api/jobs", createJobReq{Kind: "chat", Title: chatTitle(body), Model: model, Request: raw, Origin: a.self.ID, Strict: strict, WaitSec: wait}, &job); err != nil {
+	warmup := r.Header.Get("X-Swarm-Warmup") == "1"
+	title := chatTitle(body)
+	if warmup {
+		title = "Ładowanie modelu " + model
+	}
+	if err := a.cl.forwardJSON("/api/jobs", createJobReq{Kind: "chat", Warmup: warmup, Title: title, Model: model, Request: raw, Origin: a.self.ID, Strict: strict || warmup, WaitSec: wait}, &job); err != nil {
 		httpErr(w, 503, "Nie udało się zlecić zadania: "+err.Error())
 		return
 	}
@@ -1758,20 +1769,20 @@ func (a *App) handleClusterPlan(w http.ResponseWriter, r *http.Request) {
 	reports := a.cl.Reports()
 	alive := func(id string) bool {
 		rep := reports[id]
-		return rep != nil && time.Since(rep.ReceivedAt) < 20*time.Second
+		return rep != nil && time.Since(rep.ReceivedAt) < 7*time.Second
 	}
 	var plan ClusterPlan
 	a.cl.View(func(s *State) {
 		mc := s.Settings.ModelCluster
 		model := firstNonEmpty(q.Get("model"), mc.Model)
 		head := q.Get("head")
-		if head == "" && model == mc.Model {
+		if !q.Has("head") && model == mc.Model {
 			head = mc.Head
 		}
 		var workers []string
 		if w := q.Get("workers"); w != "" {
 			workers = strings.Split(w, ",")
-		} else if model == mc.Model {
+		} else if !q.Has("workers") && model == mc.Model {
 			workers = mc.Workers
 		}
 		plan = planCluster(s, reports, alive, model, head, workers)

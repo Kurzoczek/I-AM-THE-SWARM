@@ -2458,5 +2458,22 @@
 "＋ Nowy dokument": "＋ 新文档",
 "＋ Nowy obraz": "＋ 新图片",
 "＋ Nowy projekt": "＋ 新项目",
-"＋ Nowy utwór": "＋ 新曲目"
+"＋ Nowy utwór": "＋ 新曲目",
+"Moc obliczeniowa": "计算能力",
+"Tryb podziału obliczeń": "计算分配模式",
+"Maksymalna wydajność": "最高性能",
+"Równomierne obciążenie": "均衡负载",
+"Oszczędzanie energii": "节能",
+"Ręczny podział modelu": "手动分配模型",
+"Przyjmują zadania": "接受任务",
+"Dostępny RAM": "可用内存",
+"Zadania w toku": "运行中的任务",
+"Ostatnie pomiary": "近期测量",
+"Szacowana szybkość": "预计速度",
+"Nie przyjmuje zadań": "不接受任务",
+"Nowy podział modelu obowiązuje od następnego wczytania. Aktywne zadania zachowują swój przydział.": "下次加载模型时将使用新分配。正在进行的任务保持原分配。",
+"Brakuje urządzenia z ręcznego podziału": "手动选择的设备不可用",
+"Za mało RAM na urządzeniu {0}": "{0} 的内存不足",
+"Zbyt mały fragment modelu": "模型分片过小",
+"Suma udziałów musi wynosić 100%": "分配比例之和必须为 100%"
 }

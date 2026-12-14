@@ -10,7 +10,7 @@ const store = {
 let KEY = store.get("swarmKey", "");
 let HELLO = null, S = null, TAB = tabFromPath() || store.get("tab", "pulpit");
 // każda zakładka ma własny adres (/czat, /modele…) – można ją otworzyć w osobnej karcie albo oknie przeglądarki
-function tabFromPath(){ const p=location.pathname.replace(/^\/+|\/+$/g,""); return ["pulpit","czat","obrazy","dokumenty","muzyka","zadania","pliki","modele","pamiec","narzedzia","uslugi","urzadzenia","siec","api","zdarzenia","ustawienia","pomoc","samouczki","informacje"].includes(p)?p:""; }
+function tabFromPath(){ const p=location.pathname.replace(/^\/+|\/+$/g,""); return ["pulpit","czat","obrazy","dokumenty","muzyka","zadania","pliki","modele","pamiec","narzedzia","uslugi","urzadzenia","moc","siec","api","zdarzenia","ustawienia","pomoc","samouczki","informacje"].includes(p)?p:""; }
 function tabURL(t){ return "/"+t; }
 window.addEventListener("popstate",()=>{ const t=tabFromPath()||"pulpit"; if(t!==TAB){ TAB=t; buildNav(); render(true); } });
 const fmtB = b => { if(!b && b!==0) return "—"; const u=["B","KB","MB","GB","TB"]; let i=0; b=Number(b); while(b>=1024&&i<4){b/=1024;i++} return b.toFixed(i?1:0)+" "+u[i]; };
@@ -162,7 +162,7 @@ const ROLE_PL={admin:"administrator",operator:"operator",user:"użytkownik",view
 const LVL={viewer:1,user:2,operator:3,admin:4};
 const can = l => S && S.me && (LVL[S.me.role]||0) >= LVL[l];
 
-const TABS = [["pulpit","Pulpit"],["czat","Czat"],["obrazy","Obrazy"],["dokumenty","Dokumenty"],["muzyka","Muzyka"],["zadania","Zadania"],["pliki","Pliki"],["modele","Modele"],["pamiec","Pamięć i uczenie"],["narzedzia","Narzędzia"],["uslugi","Usługi"],["urzadzenia","Urządzenia"],["siec","Sieć"],["api","API"],["zdarzenia","Zdarzenia"],["ustawienia","Ustawienia"],["pomoc","Pomoc"],["samouczki","Samouczki"],["informacje","Informacje"]];
+const TABS = [["pulpit","Pulpit"],["czat","Czat"],["obrazy","Obrazy"],["dokumenty","Dokumenty"],["muzyka","Muzyka"],["zadania","Zadania"],["pliki","Pliki"],["modele","Modele"],["pamiec","Pamięć i uczenie"],["narzedzia","Narzędzia"],["uslugi","Usługi"],["urzadzenia","Urządzenia"],["moc","Moc obliczeniowa"],["siec","Sieć"],["api","API"],["zdarzenia","Zdarzenia"],["ustawienia","Ustawienia"],["pomoc","Pomoc"],["samouczki","Samouczki"],["informacje","Informacje"]];
 const FORCE_WARN="⚠ Tryb „Wymuś”: rój bierze dokładnie ustawioną liczbę wątków (także więcej niż rdzeni; 0 – wszystkie rdzenie) i pełny limit RAM – również pamięć, której używają inne programy – i nie zmniejsza pracy przy obciążeniu, oszczędzaniu baterii ani chłodzeniu. Urządzenie może zwalniać, a w skrajnych przypadkach system operacyjny może siłowo zamknąć procesy (aplikację roju, silnik modeli albo inne programy). Gdy system siłowo zamknie proces roju, urządzenie samo przechodzi na lżejsze ustawienia (wątki −1, RAM −1 GB na krok) – aż do wartości trybu automatycznego. Ustawione progi baterii i temperatury nadal działają.";
 const TAB_LVL={czat:"user",obrazy:"user",dokumenty:"user",muzyka:"user",narzedzia:"operator",uslugi:"operator",api:"admin"};
 function goTab(t,anchor){ Rail.closeMobile(); TAB=t; store.set("tab",TAB); if(location.pathname!==tabURL(t)) history.pushState(null,"",tabURL(t)); buildNav(); render(true); if(anchor) setTimeout(()=>{ sectionize(); const el=document.getElementById(anchor); if(el){ if(el.classList.contains("closed")) sxGo(anchor); el.scrollIntoView({behavior:"smooth",block:"start"}); if(el.tagName==="DETAILS") el.open=true; } },120); }
@@ -340,13 +340,13 @@ function render(force){
   if(!S) return;
   const sub=`${S.state.settings.clusterName||"Rój"} · to urządzenie: ${nodeName(S.self)}${S.info.role==="leader"?" (koordynator)":""}`;
   if(HTML_SRC.get($("#hdrSub"))!==sub){ HTML_SRC.set($("#hdrSub"),sub); $("#hdrSub").textContent=sub; }
-  const keep = [...Object.keys(Desk.kinds),"urzadzenia","ustawienia","modele","pamiec","zadania","pliki","uslugi","api","siec","narzedzia","pomoc","samouczki","informacje","zdarzenia"];
+  const keep = [...Object.keys(Desk.kinds),"urzadzenia","moc","ustawienia","modele","pamiec","zadania","pliki","uslugi","api","siec","narzedzia","pomoc","samouczki","informacje","zdarzenia"];
   if(!force && lastTab===TAB && keep.includes(TAB)){ partialUpdate(); return; }
   // a new tab (or a forced redraw) always rebuilds #main; on refresh a view that uses setHTML on
   // #main (Pulpit) skips the rebuild when nothing changed
   if(force || lastTab!==TAB) HTML_SRC.delete($("#main"));
   lastTab=TAB;
-  const f = {pulpit:vPulpit,czat:vCzat,obrazy:vCzat,dokumenty:vCzat,muzyka:vCzat,zadania:vZadania,pliki:vPliki,modele:vModele,pamiec:vPamiec,narzedzia:vNarzedzia,uslugi:vUslugi,urzadzenia:vUrzadzenia,siec:vSiec,api:vApi,zdarzenia:vZdarzenia,ustawienia:vUstawienia,
+  const f = {pulpit:vPulpit,czat:vCzat,obrazy:vCzat,dokumenty:vCzat,muzyka:vCzat,zadania:vZadania,pliki:vPliki,modele:vModele,pamiec:vPamiec,narzedzia:vNarzedzia,uslugi:vUslugi,urzadzenia:vUrzadzenia,moc:vMoc,siec:vSiec,api:vApi,zdarzenia:vZdarzenia,ustawienia:vUstawienia,
     pomoc:()=>vHelp("pomoc"),samouczki:()=>vHelp("samouczki"),informacje:()=>vHelp("informacje")}[TAB]||vPulpit;
   f();
   sectionize();
@@ -365,6 +365,7 @@ function partialUpdate(){
   if(TAB==="pliki") updFilesTable();
   if(TAB==="modele") updModels();
   if(TAB==="urzadzenia") updDevList();
+  if(TAB==="moc") updMoc();
   if(Desk.kinds[TAB]) updChatModels();
   if(TAB==="zdarzenia") updEvents();
   const mb=$("#modeBox"); if(mb && !mb.contains(document.activeElement)) setHTML(mb,modeBoxHTML());
@@ -440,14 +441,20 @@ function threadsWhy(r,m){
 }
 function vPulpit(){
   const ns=nodes(), on=ns.filter(n=>alive(n.id));
-  let ram=0, bud=0, lim=0; for(const n of on){ const r=rep(n.id); if(r){ ram+=r.metrics.ramTotal||0; bud+=r.ramBudget||0; lim+=r.ramLimit||r.ramBudget||0; } }
+  let ram=0, bud=0, available=0;
+  for(const n of on){
+    const r=rep(n.id);
+    ram+=r.metrics.ramTotal||0;
+    bud+=r.ramBudget||0;
+    available+=r.metrics.ramAvail||0;
+  }
   const shares=modelShares();
   const js=jobs();
   setHTML($("#main"), bannerHTML() + (updMsg()?`<div class="banner ok" style="margin-bottom:14px"><div class="dot"></div><div style="flex:1">⬆ ${esc(updMsg())}</div><a class="b2" href="${tabURL("ustawienia")}" onclick="event.preventDefault();goTab('ustawienia')">Ustawienia → Aktualizacje</a></div>`:"") + `
   <div class="card" style="margin-bottom:14px"><label class="check"><input type="checkbox" id="p_keepScreen" ${(DEVCFG&&DEVCFG.keepScreenOn)?"checked":""}> Pracuj przy wyłączonym ekranie</label></div>
   <div class="stats">
    <div class="card stat"><div class="v">${on.length} / ${ns.length}</div><div class="l">urządzeń dostępnych</div></div>
-   <div class="card stat"><div class="v">${fmtB(bud)}</div><div class="l">RAM dla klastra (z ${fmtB(ram)}${lim>bud*1.03?` · ustawiono ${fmtB(lim)}, reszta zajęta przez inne programy`:""})</div></div>
+   <div class="card stat"><div class="v">${fmtB(available)}</div><div class="l">Dostępny RAM urządzeń z ${fmtB(ram)} · budżet roju ${fmtB(bud)}</div></div>
    <div class="card stat"><div class="v">${js.filter(j=>j.status==="running").length}</div><div class="l">zadań w toku</div></div>
    <div class="card stat"><div class="v">${js.filter(j=>j.status==="queued"||j.status==="paused").length}</div><div class="l">w kolejce / czeka</div></div>
    <div class="card stat"><div class="v">${allModels().length}</div><div class="l">modeli w roju</div></div>
@@ -1216,7 +1223,6 @@ async function delFile(id){ if(!confirm("Usunąć plik z listy? (plik na dysku u
 
 // ---------- Modele ----------
 function vModele(){
-  setTimeout(drawModelCluster,0);
   const ns=nodes();
   $("#main").innerHTML = bannerHTML()+`
   <div class="card" id="mcBox" style="margin-bottom:14px;border-color:var(--acc)"></div>
@@ -1358,7 +1364,7 @@ function drawModelCategories(){
    return category===modelCategory || (modelCategory==="text" && category==="chat");
  });
  const capacity=clusterCapacity();
- setHTML(view, `<p class="muted small">${esc(cat.hint)} · Moc klastra: ${capacity.live} urządz., ${fmtB(capacity.total)} łącznie RAM, ${fmtB(capacity.maxRam)} maks. na jednym urządzeniu</p>
+ setHTML(view, `<p class="muted small">${esc(cat.hint)} · Budżet roju: ${capacity.live} urządz., ${fmtB(capacity.total)} łącznie RAM, ${fmtB(capacity.maxRam)} maks. na jednym urządzeniu</p>
    <div class="grid" style="grid-template-columns:1fr 1fr">
     <div><h3>Lokalnie dostępne</h3>${local.length?`<table><tr><th>Model</th><th>Rozmiar</th><th>Urządzenia</th></tr>${local.map(f=>{
       const hs=nodes().filter(n=>{const r=rep(n.id);return r&&alive(n.id)&&(r.modelFiles||[]).some(x=>x.name===f.name)});
@@ -1594,6 +1600,7 @@ async function hfGgufOf(repo){
   modal(`<h3>Wersje GGUF: ${esc(name)}</h3><p class="small muted">Konwersje do formatu GGUF przygotowane przez społeczność – działają w roju (llama.cpp). Sprawdź zaufanie autora.</p>${r.length?hfTable(r):'<div class="muted small">Nie znaleziono wersji GGUF.</div>'}<div style="margin-top:10px"><button class="b2" onclick="closeModal()">Zamknij</button></div>`);
 }
 function updModels(){
+  drawModelCluster(true);
   drawModelFiles();
   if($("#hfBox")&&!$("#hfBox").innerHTML) drawHF();
   if($("#provBox")&&!$("#provBox").innerHTML){ drawProviders(); provLoad(); }
@@ -1681,6 +1688,120 @@ async function modelDelete(name,node){
 
 // ---------- Urządzenia ----------
 let DEV_OPEN = null;
+// ================= podział obliczeń =================
+const computeModes = {
+  auto:"Automatyczny", speed:"Maksymalna wydajność", balanced:"Równomierne obciążenie",
+  eco:"Oszczędzanie energii", manual:"Ręczny podział modelu"
+};
+function vMoc(){
+  const cfg=S.state.settings.compute||{}, editable=can("admin");
+  $("#main").innerHTML=bannerHTML()+`<section id="compute">
+    <div class="row"><h3 style="flex:1;margin:0">Moc obliczeniowa</h3><button class="b2" onclick="goTab('modele')">Modele</button></div>
+    <div id="powerSummary" class="powerGrid"></div>
+    <form class="card" id="powerForm">
+     <label for="powerMode">Tryb podziału obliczeń</label>
+     <select id="powerMode" ${editable?"":"disabled"}>${Object.entries(computeModes).map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select>
+     <div id="powerInputs" class="powerGrid"></div>
+     <div class="small muted" style="margin:10px 0">Nowy podział modelu obowiązuje od następnego wczytania. Aktywne zadania zachowują swój przydział.</div>
+     <div class="row"><span id="powerSum" role="status"></span>${editable?'<button class="b" type="submit">Zapisz</button>':""}</div>
+    </form>
+    <div id="powerClients" class="powerGrid"></div>
+    <div id="powerSpeeds" class="card"></div>
+  </section>`;
+  const form=$("#powerForm"),mode=$("#powerMode"),fields=$("#powerInputs"),sum=$("#powerSum");
+  form.samples=new Map();
+  mode.value=cfg.mode||"auto";
+  function percentages(){
+    const values=Object.create(null);
+    for(const input of fields.querySelectorAll("input")) values[input.dataset.client]=input.valueAsNumber;
+    return values;
+  }
+  function check(){
+    const manual=mode.value==="manual";
+    fields.hidden=!manual;
+    for(const input of fields.querySelectorAll("input")) input.disabled=!manual||!editable;
+    const total=Object.values(percentages()).reduce((a,b)=>a+b,0);
+    sum.textContent=manual?(Number.isFinite(total)?total:"—")+" / 100%":"";
+    if(editable)form.querySelector("button").disabled=form.saving||manual&&total!==100;
+  }
+  function sync(){
+    const current=percentages(),ns=nodes(),signature=JSON.stringify(ns.map(n=>[n.id,n.name]));
+    if(signature===form.signature)return;
+    form.signature=signature;
+    fields.innerHTML=ns.map(n=>`<label><span data-notr>${esc(n.name)}</span> %
+      <input type="number" min="0" max="100" step="1" required data-client="${esc(n.id)}" value="${esc(current[n.id]??cfg.percent?.[n.id]??0)}"></label>`).join("");
+    check();
+  }
+  form.sync=sync;
+  form.oninput=()=>{form.dirty=true;check();};
+  mode.onchange=form.oninput;
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if(!editable||form.saving||form.querySelector("button").disabled||!form.reportValidity())return;
+    const policy={mode:mode.value};
+    if(policy.mode==="manual") policy.percent=percentages();
+    form.saving=true;check();
+    try{
+      if(await saveSettings(st=>{st.compute=policy;})){
+        form.config=JSON.stringify(S.state.settings.compute||{});
+        form.dirty=false;
+        toast("Zapisano");
+      }
+    }finally{form.saving=false;check();}
+  };
+  updMoc();
+}
+function updMoc(){
+  const form=$("#powerForm");if(!form)return;
+  const cfg=S.state.settings.compute||{};
+  if(!form.dirty&&!form.saving&&form.config!==JSON.stringify(cfg)){
+    if(form.config!==undefined){vMoc();return;}
+    form.config=JSON.stringify(cfg);
+  }
+  form.sync();
+  const ns=nodes(),live=ns.filter(n=>alive(n.id)),all=jobs(),running=all.filter(j=>j.status==="running");
+  const ready=live.filter(n=>rep(n.id).accepting);
+  const sum=f=>ready.reduce((v,n)=>v+(f(rep(n.id))||0),0);
+  const stat=(v,k)=>`<div class="card stat"><div class="v">${v}</div><div class="l">${k}</div></div>`;
+  const measured=ready.filter(n=>rep(n.id).bench?.gflops>0).length;
+  setHTML($("#powerSummary"),stat(ready.length+" / "+ns.length,"Przyjmują zadania")+
+    stat(measured?sum(r=>r.bench?.gflops).toFixed(1):"—","GFLOPS · CPU")+
+    stat(fmtB(sum(r=>r.metrics.ramAvail)),"Dostępny RAM")+
+    stat(running.length,"Zadania w toku"));
+  const shares=modelShares();
+  const num=(n,suffix)=>Number.isFinite(n)&&n>=0?n.toFixed(1)+suffix:"—";
+  setHTML($("#powerClients"),ns.map(n=>{
+    const r=rep(n.id),on=alive(n.id),m=on?r.metrics:{},b=r?.bench;
+    const local=running.filter(j=>j.node===n.id||j.rpcNodes?.includes(n.id)||(r?.rpc&&j.rpc?.includes(r.rpc)));
+    const history=form.samples.get(n.id)||[];
+    if(!on)history.length=0;
+    else if(m.cpuPercent>=0&&history.at(-1)?.time!==r.receivedAt){
+      history.push({time:r.receivedAt,v:Math.min(100,m.cpuPercent)});
+      if(history.length>36)history.shift();
+    }
+    form.samples.set(n.id,history);
+    const graph=history.map(x=>`<i style="height:${Math.max(2,x.v)}%"></i>`).join("");
+    const status=!on?"Offline":r.accepting?"Online":esc(r.reason||"Nie przyjmuje zadań");
+    const assignments=local.map(j=>{
+      const idx=j.rpcNodes?.indexOf(n.id)??-1,portion=j.split?.[idx];
+      return `<div class="powerAssignment"><b data-notr>${esc(j.runModel||j.tool||j.model)}</b> ${portion>0?" · "+(portion*100).toFixed(1)+"%":""}</div>`;
+    }).join("");
+    return `<article class="card" data-row="${esc(n.id)}">
+      <div class="powerTop"><b data-notr>${esc(n.name)}</b><span class="small" style="color:var(--${on&&r.accepting?"ok":"warn"})">${status}</span></div>
+      <div class="powerTop"><span>CPU</span><strong>${num(m.cpuPercent,"%")}</strong></div>
+      <div class="powerHistory" aria-hidden="true">${graph}</div>
+      <div class="powerTop"><span>RAM</span><span>${on?fmtB(m.ramAvail)+" / "+fmtB(m.ramTotal):"—"}</span></div>
+      <div class="powerTop small muted"><span>${num(b?.gflops," GFLOPS")}</span><span>${num(b?.memGBs," GB/s")}</span></div>
+      <div class="powerTop small muted"><span>${num(m.tempC," °C")}</span><span>${num(m.battery,"%")}</span></div>
+      ${assignments||on&&shares[n.id]&&sharesHTML(shares[n.id],n.id)||""}
+    </article>`;
+  }).join(""));
+  const recent=all.filter(j=>j.status==="done"&&!j.warmup&&j.speed?.tokS>0&&j.speed.tokens>=16).slice(0,8);
+  setHTML($("#powerSpeeds"),'<h3>Ostatnie pomiary</h3>'+ (recent.map(j=>
+    `<div class="powerTop"><span data-notr>${esc(j.runModel||j.model)}<br><small class="muted">${[...new Set([j.node,...j.rpcNodes||[]])].filter(Boolean).map(id=>esc(nodeName(id))).join(" + ")}</small></span><b>${num(j.speed.tokS," tok/s")}</b></div>`
+  ).join("")||"—"));
+}
+
 function vUrzadzenia(){
   $("#main").innerHTML = bannerHTML()+`<div class="row" style="margin-bottom:12px"><h3 style="margin:0;flex:3">Urządzenia</h3><div style="flex:0 0 auto"><button class="b" onclick="addDevice()">+ Dodaj urządzenie</button></div></div>
   <div id="devList"></div><div id="devEdit"></div>
@@ -2182,7 +2303,7 @@ async function editDevice(id){
     </div>
     <div><h3>Silnik LLM (llama.cpp)</h3>
       <label>Ścieżka llama-server (@wbudowany = z aplikacji Android)</label><input id="e_ls" value="${esc(Lm.serverPath)}" placeholder="np. /usr/bin/llama-server lub C:\\llama.cpp\\llama-server.exe">
-      <div class="row"><div><label>Kontekst (tokeny)</label><input id="e_ctx" type="number" value="${Lm.ctxSize}"></div><div><label>Dodatkowe argumenty</label><input id="e_xa" value="${esc(Lm.extraArgs)}" placeholder="np. -ngl 99"></div></div>
+      <div class="row"><div><label>Kontekst (tokeny)</label><input id="e_ctx" type="number" min="0" max="2147483647" step="1" value="${Lm.ctxSize}"></div><div><label>Dodatkowe argumenty</label><input id="e_xa" value="${esc(Lm.extraArgs)}" placeholder="np. -ngl 99"></div></div>
       <label class="check"><input type="checkbox" id="e_keep" ${Lm.keepLoaded?"checked":""}> Trzymaj model w pamięci (szybsze odpowiedzi, zajmuje RAM)</label>
       <label>Pamięć kontekstu (KV cache)</label><select id="e_kv">${[["","8 bitów – szybciej, o połowę mniej pamięci (zalecane)"],["f16","16 bitów – bez kompresji"],["q4_0","4 bity – najmniej pamięci, możliwa niższa jakość"]].map(([v,t])=>`<option value="${v}" ${(Lm.kvCache||"")===v?"selected":""}>${t}</option>`).join("")}</select>
       <label class="check"><input type="checkbox" id="e_draft" ${Lm.noDraft?"":"checked"}> Przyspieszaj duże modele małym modelem pomocniczym z tej samej rodziny (dekodowanie spekulatywne)</label>
@@ -2209,6 +2330,7 @@ async function editDevice(id){
   $("#e_unload").onclick=async()=>{ try{ await api(`/api/node/${id}/local/unload`,{json:{}}); toast("Zwolniono"); }catch(e){ toast(e.message); } };
   if($("#e_forget")) $("#e_forget").onclick=async()=>{ if(!confirm("Usunąć urządzenie z roju? Wróci, jeśli zostanie uruchomione z tym samym kluczem.")) return; try{ await api("/api/nodes/"+id,{method:"DELETE"}); DEV_OPEN=null; $("#devEdit").innerHTML=""; refresh(); }catch(e){ toast(e.message); } };
   $("#e_save").onclick=async()=>{
+    if(!$("#e_ctx").reportValidity())return;
     if($("#e_mode").value==="force" && L.mode!=="force" && !confirm(FORCE_WARN+"\n\nWłączyć tryb „Wymuś” na urządzeniu "+(c.name||"")+"?")) return;
     const tools=c.tools||[];
     const ext=$("#e_ext").value.split("\n").map(l=>l.split("=")).filter(p=>p.length>=2&&p[1].trim()).map(p=>({name:p[0].trim(),url:p.slice(1).join("=").trim()}));
@@ -2372,35 +2494,64 @@ function vUstawienia(){
 
 
 // ================= klaster modelu: jeden duży model na wielu urządzeniach =================
-let MC={model:null, head:"", workers:null};
-async function drawModelCluster(){
+let MC={model:null, head:null, workers:null};
+let mcRequest=0;
+async function drawModelCluster(background=false){
   const box=$("#mcBox"); if(!box) return;
   const cfg=S.state.settings.modelCluster||{};
   const local=[]; for(const n of nodes()){ const r=rep(n.id); if(r) for(const m of (r.models||[])) if(m.source==="local" && !local.includes(m.name)) local.push(m.name); }
-  if(MC.model===null) MC.model=cfg.model||local[0]||"";
+  if(!MC.model) MC.model=cfg.model||local[0]||"";
+  if(MC.model && !local.includes(MC.model)) local.unshift(MC.model);
   if(MC.workers===null) MC.workers=(cfg.workers&&cfg.workers.length)?cfg.workers.slice():[];
-  if(!MC.head) MC.head=cfg.head||"";
-  let plan=null; try{ if(MC.model) plan=await api(`/api/cluster/plan?model=${encodeURIComponent(MC.model)}&head=${encodeURIComponent(MC.head)}&workers=${encodeURIComponent(MC.workers.join(","))}`); }catch(e){}
+  if(MC.head===null) MC.head=cfg.head||"";
+  if(background && (box.mcPending || box.mcSaving || Date.now()-box.mcChecked<3000)) return;
+  const request=++mcRequest;
+  box.mcPending=true;
+  if(!background && $("#mcStart")) $("#mcStart").disabled=true;
+  let plan=null, error="";
+  try{
+    if(MC.model) plan=await api(`/api/cluster/plan?model=${encodeURIComponent(MC.model)}&head=${encodeURIComponent(MC.head)}&workers=${encodeURIComponent(MC.workers.join(","))}`);
+  }catch(e){error=e.message||"Nie udało się odświeżyć planu";}
+  if(request!==mcRequest || box!==$("#mcBox")) return;
+  box.mcPending=false;
+  box.mcChecked=Date.now();
+  if(error && background && box.querySelector("#mcModel")){
+    const warning=box.querySelector("#mcWarning");
+    if(warning) warning.textContent=error;
+    if($("#mcStart")) $("#mcStart").disabled=true;
+    box.mcChecked=0;
+    return;
+  }
   const running=cfg.enabled && cfg.model===MC.model;
   const helpers=nodes().filter(n=>{ const r=rep(n.id); return r && alive(n.id); });
-  box.innerHTML=`<div class="row"><h3 style="flex:3;margin:0">🐝 Klaster modelu – jeden duży model na wielu urządzeniach</h3>
+  setHTML(box,`<div class="row"><h3 style="flex:3;margin:0">🐝 Klaster modelu – jeden duży model na wielu urządzeniach</h3>
     <div style="flex:0 0 auto"><button class="b2" onclick="addDevice()">📷 Dodaj pomocnika (kod QR)</button></div></div>
-   <p class="muted small">Urządzenie główne ma plik modelu i prowadzi czat. Pomocnicy oddają RAM i moc (nie muszą mieć modelu). Model dzielony jest wg wolnej pamięci i szybkości – szybsze urządzenia dostają większą część. Wszystkie urządzenia w tej samej sieci Wi‑Fi.</p>
+   <p class="muted small">Urządzenie główne ma plik modelu i prowadzi czat. Pomocnicy oddają RAM i moc (nie muszą mieć modelu). Podział uwzględnia wolną pamięć i szybkość. Przy dużych modelach na Androidzie pomocnicy odciążają telefon. Wszystkie urządzenia w tej samej sieci Wi‑Fi.</p>
    <div class="row"><div><label>Model</label><select id="mcModel">${local.map(m=>`<option ${m===MC.model?"selected":""}>${esc(m)}</option>`).join("")||'<option value="">— brak plików .gguf na urządzeniach —</option>'}</select></div>
    <div><label>Urządzenie główne</label><select id="mcHead"><option value="">automatycznie</option>${nodes().map(n=>`<option value="${n.id}" ${n.id===MC.head?"selected":""}>${esc(n.name)}</option>`).join("")}</select></div></div>
    <label style="margin-top:10px">Pomocnicy (puste = wszyscy dostępni)</label>
-   <div class="row" style="flex-wrap:wrap;gap:6px">${helpers.map(n=>{ const r=rep(n.id); return `<label class="check" style="flex:0 0 auto;margin:2px 10px 2px 0"><input type="checkbox" class="mcW" value="${n.id}" ${MC.workers.includes(n.id)?"checked":""}> ${esc(n.name)} ${r.rpc?"":'<span class="small muted">(nie udostępnia RAM)</span>'}</label>`; }).join("")}</div>
-   ${plan?(plan.devices&&plan.devices.length?`<table style="margin-top:8px"><tr><th>Urządzenie</th><th>Wolna pamięć</th><th>Szybkość</th><th>Część modelu</th></tr>${plan.devices.map(d=>`<tr><td>${d.head?"👑 ":""}${esc(d.name)}</td><td>${fmtB(d.mem)}</td><td>${d.speed.toFixed(1)} GB/s</td><td style="min-width:160px"><div class="bar"><i style="width:${(d.share*100).toFixed(0)}%"></i></div><span class="small">${(d.share*100).toFixed(0)}% · ${fmtB(d.bytes)}</span></td></tr>`).join("")}</table>`:"")+
-     `<div class="banner ${plan.ok?"ok":"warn"}" style="font-weight:500;margin-top:10px"><div class="dot"></div><div>${plan.ok?`Model ${esc(plan.model)} (${fmtB(plan.modelSize)}) zmieści się na ${plan.devices.length} urządzeniach · pamięć ${fmtB(plan.need)} z ${fmtB(plan.total)} · szacunkowo ~${plan.estTokS.toFixed(1)} tok/s`:esc(plan.reason)}</div></div>`:""}
-   <div class="row" style="margin-top:10px">${running?`<button class="b2 danger" id="mcStop">⏹ Zatrzymaj klaster</button><span class="small" style="color:var(--ok)">● Klaster działa – czat, API i inne aplikacje używają modelu ${esc(cfg.model)}</span>`:`<button class="b" id="mcStart" ${plan&&plan.ok?"":"disabled"}>▶ Uruchom klaster</button>`}</div>`;
+   <div class="row" style="flex-wrap:wrap;gap:6px">${helpers.map(n=>{ const r=rep(n.id); return `<label class="check" style="flex:0 0 auto;margin:2px 10px 2px 0"><input type="checkbox" class="mcW" value="${n.id}" ${MC.workers.includes(n.id)?"checked":""}> ${esc(n.name)} ${r.accepting===false?"("+esc(r.reason||"nie przyjmuje zadań")+")":r.rpc?"":'<span class="small muted">(nie udostępnia RAM)</span>'}</label>`; }).join("")}</div>
+   <button class="b2" onclick="goTab('moc')">Moc obliczeniowa</button>
+   <div id="mcWarning" class="small" role="status">${esc(error)}</div>
+   ${plan?(plan.devices&&plan.devices.length?`<table style="margin-top:8px"><tr><th>Urządzenie</th><th>Dostępne dla modelu</th><th>Szacowana szybkość</th><th>Część modelu</th></tr>${plan.devices.map(d=>`<tr><td>${d.head?"👑 ":""}${esc(d.name)}</td><td>${fmtB(d.mem)}</td><td>${(d.effectiveGBs??d.speed).toFixed(1)} GB/s${d.rttMs?" · "+d.rttMs.toFixed(1)+" ms":""}</td><td style="min-width:160px"><div class="bar"><i style="width:${(d.share*100).toFixed(0)}%"></i></div><span class="small">${(d.share*100).toFixed(0)}% · ${fmtB(d.bytes)}</span></td></tr>`).join("")}</table>`:"")+
+     `<div class="banner ${plan.ok?"ok":"warn"}" style="font-weight:500;margin-top:10px"><div class="dot"></div><div>${plan.reuse ? `${esc(plan.model)} · ${plan.reuse==="loading"?"trwa wczytywanie":"model jest już w pamięci"} · bieżący podział na ${plan.devices.length} urz.` :plan.ok?`Model ${esc(plan.model)} (${fmtB(plan.modelSize)}) zmieści się na ${plan.devices.length} urządzeniach · pamięć ${fmtB(plan.need)} z ${fmtB(plan.total)} · szacunkowo ~${plan.estTokS.toFixed(1)} tok/s`:esc(plan.reason)}</div></div>`:""}
+   <div class="row" style="margin-top:10px">${running?`<button class="b2 danger" id="mcStop">⏹ Zatrzymaj klaster</button><span class="small" style="color:var(--ok)">● Wybrany model klastra – ${esc(cfg.model)}</span>`:`<button class="b" id="mcStart" ${plan&&plan.ok?"":"disabled"}>▶ Uruchom klaster</button>`}</div>`);
+  if($("#mcWarning").textContent!==error) $("#mcWarning").textContent=error;
+  if($("#mcStart")) $("#mcStart").disabled=!plan?.ok || !!box.mcSaving;
   $("#mcModel").onchange=e=>{ MC.model=e.target.value; drawModelCluster(); };
   $("#mcHead").onchange=e=>{ MC.head=e.target.value; drawModelCluster(); };
   box.querySelectorAll(".mcW").forEach(c=>c.onchange=()=>{ MC.workers=[...box.querySelectorAll(".mcW:checked")].map(x=>x.value); drawModelCluster(); });
   if($("#mcStart")) $("#mcStart").onclick=async()=>{
+    const model=MC.model, head=MC.head, workers=MC.workers.slice();
+    box.mcSaving=true;
     $("#mcStart").disabled=true;
-    if(await saveSettings(st=>{ st.modelCluster={enabled:true,model:MC.model,head:MC.head,workers:MC.workers}; st.defaultModel=MC.model; })){
+    if(await saveSettings(st=>{ st.modelCluster={enabled:true,model,head,workers}; st.defaultModel=model; })){
       toast("Ładuję model na urządzenia… pierwsze uruchomienie przesyła części modelu przez Wi‑Fi (potem są w pamięci podręcznej pomocników)", 8000);
-      fetch("/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY},body:JSON.stringify({model:MC.model,messages:[{role:"user",content:"ok"}],max_tokens:1})}).catch(()=>{});
+      fetch("/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY,"X-Swarm-Warmup":"1"},body:JSON.stringify({model,messages:[{role:"user",content:"ok"}],max_tokens:1})}).catch(()=>{});
+    }
+    box.mcSaving=false;
+    if(box===$("#mcBox")){
+      if($("#mcStart")) $("#mcStart").disabled=!plan?.ok;
       drawModelCluster();
     }
   };
@@ -2611,7 +2762,7 @@ function wizDraw(){
   if(s===3) body=`<h3>Silnik modeli językowych</h3>
     ${(W.det.hints||[]).map(h=>`<div class="banner warn" style="font-weight:500"><div class="dot"></div>${esc(h)}</div>`).join("")}
     <label>Ścieżka llama-server ${W.det.llamaServer==="@wbudowany"?"(@wbudowany = silnik dołączony do aplikacji)":W.det.llamaServer?"(wykryto)":""}</label><input id="w_ls" value="${esc(c.llama.serverPath||W.det.llamaServer||"")}">
-    <label>Kontekst (tokeny)</label><input id="w_ctx" type="number" value="${c.llama.ctxSize||16384}">
+    <label>Kontekst (tokeny)</label><input id="w_ctx" type="number" min="0" max="2147483647" step="1" value="${c.llama.ctxSize||16384}">
     <label class="check"><input type="checkbox" id="w_share" ${c.llama.shareRam?"checked":""}> Udostępniaj RAM do dzielenia dużych modeli (rpc-server)</label>
     <label>Ścieżka rpc-server ${W.det.rpcServer==="@wbudowany"?"(wbudowany w aplikację)":W.det.rpcServer?"(wykryto)":""}</label><input id="w_rp" value="${esc(c.llama.rpcPath||W.det.rpcServer||"")}">
     <label>Zewnętrzne serwery (jeden na linię: nazwa = adres)</label><textarea id="w_ext">${esc(c.externals.map(x=>x.name+" = "+x.url).join("\n"))}</textarea>`;
@@ -2627,7 +2778,7 @@ function wizDraw(){
      ${s===0?`<button class="b2" id="w_next">Ustawienia zaawansowane →</button><button class="b" id="w_fin">Start</button>`:
        last?`<button class="b" id="w_fin">Zakończ</button>`:`<button class="b" id="w_next">Dalej →</button>`}</div></div></div>`;
   if($("#w_back")) $("#w_back").onclick=()=>{ wizSave(); W.step--; wizDraw(); };
-  if($("#w_next")) $("#w_next").onclick=()=>{ wizSave(); W.step++; wizDraw(); };
+  if($("#w_next")) $("#w_next").onclick=()=>{ if($("#w_ctx")&&!$("#w_ctx").reportValidity())return; wizSave(); W.step++; wizDraw(); };
   if($("#w_runb")) $("#w_runb").onclick=async()=>{ $("#w_runb").disabled=true; $("#w_bench").textContent="Test w toku…"; try{ W.bench=await api("/api/local/bench",{json:{}}); $("#w_bench").innerHTML=benchTxt(W.bench); }catch(e){ $("#w_bench").textContent=e.message; } $("#w_runb").disabled=false; };
   if($("#w_fin")) $("#w_fin").onclick=wizFinish;
   bindAuto();
@@ -2648,6 +2799,7 @@ function wizSave(){
     c.externals=v("#w_ext").split("\n").map(l=>l.split("=")).filter(p=>p.length>=2&&p[1].trim()).map(p=>({name:p[0].trim(),url:p.slice(1).join("=").trim()})); }
 }
 async function wizFinish(){
+  if($("#w_ctx")&&!$("#w_ctx").reportValidity())return;
   wizSave(); const c=W.cfg, dcs=decision();
   if(dcs==="searching"){ toast("Chwila – jeszcze szukam roju w sieci…"); return; }
   if(dcs==="needcode"){ toast("W sieci jest rój – zeskanuj jego kod QR albo wklej kod dołączenia", 6000); return; }

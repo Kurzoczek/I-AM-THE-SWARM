@@ -2458,5 +2458,22 @@
 "＋ Nowy dokument": "＋ Новий документ",
 "＋ Nowy obraz": "＋ Нове зображення",
 "＋ Nowy projekt": "＋ Новий проєкт",
-"＋ Nowy utwór": "＋ Новий трек"
+"＋ Nowy utwór": "＋ Новий трек",
+"Moc obliczeniowa": "Обчислювальна потужність",
+"Tryb podziału obliczeń": "Режим розподілу роботи",
+"Maksymalna wydajność": "Максимальна продуктивність",
+"Równomierne obciążenie": "Збалансоване навантаження",
+"Oszczędzanie energii": "Енергозбереження",
+"Ręczny podział modelu": "Ручний розподіл моделі",
+"Przyjmują zadania": "Приймають завдання",
+"Dostępny RAM": "Доступна оперативна пам’ять",
+"Zadania w toku": "Активні завдання",
+"Ostatnie pomiary": "Останні вимірювання",
+"Szacowana szybkość": "Орієнтовна швидкість",
+"Nie przyjmuje zadań": "Не приймає завдань",
+"Nowy podział modelu obowiązuje od następnego wczytania. Aktywne zadania zachowują swój przydział.": "Новий розподіл діятиме з наступного завантаження моделі. Поточні завдання збережуть свій розподіл.",
+"Brakuje urządzenia z ręcznego podziału": "Вибраний вручну пристрій недоступний",
+"Za mało RAM na urządzeniu {0}": "Замало оперативної пам’яті на {0}",
+"Zbyt mały fragment modelu": "Замала частина моделі",
+"Suma udziałów musi wynosić 100%": "Сума часток має становити 100%"
 }

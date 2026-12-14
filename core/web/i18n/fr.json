@@ -2471,5 +2471,22 @@
 "＋ Nowy dokument": "＋ Nouveau document",
 "＋ Nowy obraz": "＋ Nouvelle image",
 "＋ Nowy projekt": "＋ Nouveau projet",
-"＋ Nowy utwór": "＋ Nouveau morceau"
+"＋ Nowy utwór": "＋ Nouveau morceau",
+"Moc obliczeniowa": "Puissance de calcul",
+"Tryb podziału obliczeń": "Mode de répartition du travail",
+"Maksymalna wydajność": "Performances maximales",
+"Równomierne obciążenie": "Charge équilibrée",
+"Oszczędzanie energii": "Économie d’énergie",
+"Ręczny podział modelu": "Répartition manuelle du modèle",
+"Przyjmują zadania": "Acceptent des tâches",
+"Dostępny RAM": "RAM disponible",
+"Zadania w toku": "Tâches en cours",
+"Ostatnie pomiary": "Mesures récentes",
+"Szacowana szybkość": "Vitesse estimée",
+"Nie przyjmuje zadań": "N’accepte pas de tâches",
+"Nowy podział modelu obowiązuje od następnego wczytania. Aktywne zadania zachowują swój przydział.": "La nouvelle répartition prendra effet au prochain chargement du modèle. Les tâches en cours conservent leur affectation.",
+"Brakuje urządzenia z ręcznego podziału": "Un appareil choisi manuellement est indisponible",
+"Za mało RAM na urządzeniu {0}": "RAM insuffisante sur {0}",
+"Zbyt mały fragment modelu": "La part du modèle est trop petite",
+"Suma udziałów musi wynosić 100%": "Le total doit être de 100 %"
 }

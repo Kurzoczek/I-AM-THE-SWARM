@@ -291,7 +291,7 @@ func (b *Backend) ensureFull(ctx context.Context, model string, rpc []string, sp
 	port := freePort()
 	lvl := b.tune.level(model)
 	_, kv := tuneArgs(&cfg, minInt(lvl, tuneCache), emb, nil)
-	ctxSize, ctxNote := b.pickCtx(m, cfg.Llama.CtxSize, len(rpc), kvBytesFactor(kv))
+	ctxSize, ctxNote := b.pickCtx(m, cfg, rpc, split, kvBytesFactor(kv))
 	if ctxNote != "" {
 		logf("%s: %s", model, ctxNote)
 		if status != nil {
@@ -434,6 +434,16 @@ func (b *Backend) stopLocked() {
 	b.proc, b.ready, b.model = nil, false, ""
 }
 
+// Do not keep a broken RPC process and its allocations alive while the
+// coordinator is waiting for enough RAM to make the next plan.
+func (b *Backend) dropSplit(model string, endpoints []string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(endpoints) > 0 && b.model == model && sameRPC(b.rpcKey, strings.Join(endpoints, ",")) {
+		b.stopLocked()
+	}
+}
+
 func (b *Backend) Stop() {
 	b.mu.Lock()
 	b.stopLocked()
@@ -508,30 +518,73 @@ func (b *Backend) Current() string {
 
 // pickCtx – kontekst dla modelu: ustawiony w urządzeniu, ale nie większy niż ten, na którym model
 // uczono, i taki, żeby pamięć podręczna kontekstu (KV cache) zmieściła się obok modelu w RAM.
-func (b *Backend) pickCtx(m ModelInfo, want, rpcParts int, kvFactor float64) (int, string) {
-	if want <= 0 {
-		want = defaultCtx()
+func (b *Backend) pickCtx(m ModelInfo, cfg Config, rpc []string, split []float64, kvFactor float64) (int, string) {
+	requested := cfg.Llama.CtxSize
+	g, _ := readGGUFCached(m.path)
+	// The forced limit can include gigabytes currently used by Android.
+	// Recheck after the previous server was stopped, before allocating KV.
+	budget := b.ramBudget
+	if total, available := sysMemory(); total > 0 && (budget == 0 || available < budget) {
+		budget = available
 	}
-	g, err := readGGUFCached(m.path)
-	if err != nil {
-		return want, ""
+	local := m.Size
+	if len(rpc) > 0 {
+		local = localModelBytes(m.Size, rpc, split, rpcEndpoint(cfg))
 	}
-	asked := want
-	if g.CtxTrain > 0 && want > g.CtxTrain {
-		want = g.CtxTrain
+	ctx := fitModelContext(requested, g, kvFactor, local, budget, len(rpc) > 0 && isAndroid())
+	if ctx != requested {
+		return ctx, fmt.Sprintf("kontekst %d tokenów (ustawiono %d, po uwzględnieniu limitu modelu i pamięci)", ctx, requested)
 	}
-	per := int64(float64(g.kvPerToken()) * kvFactor) // an 8-bit cache takes about half
-	if per > 0 && b.ramBudget > 0 {
-		modelHere := m.Size / int64(rpcParts+1) // przy podziale większość modelu leży na innych urządzeniach
-		free := int64(b.ramBudget) - modelHere - 512<<20
-		for want > 2048 && per*int64(want) > free {
-			want /= 2
+	return ctx, ""
+}
+
+// Explicit RPC endpoints can include this machine. Counting the host a
+// second time underestimates the local weights, especially with a single RPC.
+func localModelBytes(size int64, rpc []string, split []float64, self string) int64 {
+	if len(rpc) == 0 || len(split) != len(rpc) {
+		return size
+	}
+	var here, total float64
+	for i, ep := range rpc {
+		f := split[i]
+		if !(f > 0 && f <= 1) {
+			return size
+		}
+		total += f
+		if ep == self {
+			here += f
 		}
 	}
-	if want < asked {
-		return want, fmt.Sprintf("kontekst %d tokenów (ustawiono %d – tyle mieści model i wolna pamięć)", want, asked)
+	if total < 0.999 || total > 1.001 {
+		return size
 	}
-	return want, ""
+	return int64(math.Ceil(float64(size) * here / total))
+}
+
+func fitModelContext(want int, g ggufInfo, kvFactor float64, local int64, budget uint64, mobileRPC bool) int {
+	// llama.cpp accepts a signed 32-bit context. Never forward an invalid
+	// legacy setting even when GGUF metadata is absent.
+	if want <= 0 || want > math.MaxInt32 {
+		want = defaultCtx()
+	}
+	if g.CtxTrain > 0 {
+		want = min(want, g.CtxTrain)
+	}
+	per := int64(math.Ceil(float64(g.kvPerToken()) * kvFactor))
+	if per <= 0 {
+		return min(want, defaultCtx())
+	}
+	free := int64(budget) - local - (512 << 20)
+	if mobileRPC {
+		// Keep 256 MiB of the 768 MiB cluster reserve for other buffers.
+		free = min(free, int64(clusterHeadReserve-(256<<20)))
+	}
+	// Division avoids overflowing even for a very large requested context.
+	limit := max(int64(2048), free/per)
+	for int64(want) > limit {
+		want = max(2048, want/2)
+	}
+	return want
 }
 
 func (b *Backend) SetRAMBudget(v uint64) {

@@ -107,3 +107,17 @@ body.has-rail .grid{grid-template-columns:repeat(auto-fit,minmax(min(345px,100%)
   #chatCard .workbar{margin-top:0}
   #chatCard .chatSettings{padding:7px 0}
 }
+
+/* Power panel: keep percentages and model names readable on narrow displays. */
+#compute .powerGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:12px;margin:12px 0}
+#compute .powerGrid[hidden]{display:none}
+#compute .powerGrid>*{margin:0;min-width:0;overflow-wrap:anywhere}
+#compute #powerSummary{grid-template-columns:repeat(auto-fit,minmax(min(100%,148px),1fr))}
+#compute .powerTop{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;padding:5px 0}
+#compute .powerTop>*{min-width:0;overflow-wrap:anywhere}
+#compute #powerSpeeds .powerTop+.powerTop{border-top:1px solid var(--line)}
+#compute .powerHistory{display:flex;align-items:flex-end;justify-content:flex-end;gap:2px;height:40px;border-bottom:1px solid var(--line);margin:0 0 8px}
+#compute .powerHistory:empty{display:none}
+#compute .powerHistory i{width:calc((100% - 70px) / 36);background:var(--acc2);border-radius:2px 2px 0 0}
+#compute .powerAssignment{padding:9px 0 0;border-top:1px solid var(--line);font-size:13px;margin-top:8px}
+#compute #powerSum{flex:1;font-variant-numeric:tabular-nums}

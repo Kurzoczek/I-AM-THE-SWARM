@@ -2471,5 +2471,22 @@
 "＋ Nowy dokument": "＋ Nuevo documento",
 "＋ Nowy obraz": "＋ Nueva imagen",
 "＋ Nowy projekt": "＋ Nuevo proyecto",
-"＋ Nowy utwór": "＋ Nueva canción"
+"＋ Nowy utwór": "＋ Nueva canción",
+"Moc obliczeniowa": "Potencia de cálculo",
+"Tryb podziału obliczeń": "Modo de reparto del trabajo",
+"Maksymalna wydajność": "Máximo rendimiento",
+"Równomierne obciążenie": "Carga equilibrada",
+"Oszczędzanie energii": "Ahorro de energía",
+"Ręczny podział modelu": "Reparto manual del modelo",
+"Przyjmują zadania": "Aceptan tareas",
+"Dostępny RAM": "RAM disponible",
+"Zadania w toku": "Tareas en curso",
+"Ostatnie pomiary": "Mediciones recientes",
+"Szacowana szybkość": "Velocidad estimada",
+"Nie przyjmuje zadań": "No acepta tareas",
+"Nowy podział modelu obowiązuje od następnego wczytania. Aktywne zadania zachowują swój przydział.": "El nuevo reparto se aplicará al volver a cargar el modelo. Las tareas actuales conservan su asignación.",
+"Brakuje urządzenia z ręcznego podziału": "Falta un dispositivo seleccionado manualmente",
+"Za mało RAM na urządzeniu {0}": "RAM insuficiente en {0}",
+"Zbyt mały fragment modelu": "La parte del modelo es demasiado pequeña",
+"Suma udziałów musi wynosić 100%": "Los porcentajes deben sumar el 100%"
 }

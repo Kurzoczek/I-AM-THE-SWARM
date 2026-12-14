@@ -2458,5 +2458,22 @@
 "＋ Nowy dokument": "＋ नया दस्तावेज़",
 "＋ Nowy obraz": "＋ नया चित्र",
 "＋ Nowy projekt": "＋ नया प्रोजेक्ट",
-"＋ Nowy utwór": "＋ नया गाना"
+"＋ Nowy utwór": "＋ नया गाना",
+"Moc obliczeniowa": "गणना क्षमता",
+"Tryb podziału obliczeń": "काम बाँटने का मोड",
+"Maksymalna wydajność": "अधिकतम प्रदर्शन",
+"Równomierne obciążenie": "संतुलित भार",
+"Oszczędzanie energii": "ऊर्जा की बचत",
+"Ręczny podział modelu": "मॉडल का मैन्युअल विभाजन",
+"Przyjmują zadania": "काम स्वीकार कर रहे हैं",
+"Dostępny RAM": "उपलब्ध RAM",
+"Zadania w toku": "चल रहे काम",
+"Ostatnie pomiary": "हाल के माप",
+"Szacowana szybkość": "अनुमानित गति",
+"Nie przyjmuje zadań": "काम स्वीकार नहीं कर रहा",
+"Nowy podział modelu obowiązuje od następnego wczytania. Aktywne zadania zachowują swój przydział.": "मॉडल अगली बार लोड होने पर नया विभाजन लागू होगा। चालू काम पहले की तरह बाँटे रहेंगे।",
+"Brakuje urządzenia z ręcznego podziału": "मैन्युअल रूप से चुना गया डिवाइस उपलब्ध नहीं है",
+"Za mało RAM na urządzeniu {0}": "{0} पर RAM कम है",
+"Zbyt mały fragment modelu": "मॉडल का हिस्सा बहुत छोटा है",
+"Suma udziałów musi wynosić 100%": "कुल हिस्सा 100% होना चाहिए"
 }
