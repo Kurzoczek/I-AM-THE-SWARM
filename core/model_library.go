@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -184,6 +186,7 @@ func copyModelPart(ctx context.Context, path, dest string, info os.FileInfo) err
 	}
 	defer out.Close()
 	buf := make([]byte, 1<<20)
+	digest := sha256.New()
 	for left := info.Size(); left > 0; {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -192,15 +195,67 @@ func copyModelPart(ctx context.Context, path, dest string, info os.FileInfo) err
 		if err != nil {
 			return err
 		}
-		if _, err = out.Write(buf[:n]); err != nil {
+		written, err := out.Write(buf[:n])
+		if err != nil {
 			return err
 		}
+		if written != n {
+			return io.ErrShortWrite
+		}
+		digest.Write(buf[:n])
 		left -= int64(n)
 	}
 	if err = out.Sync(); err != nil {
 		return err
 	}
-	return out.Close()
+	if err = out.Close(); err != nil {
+		return err
+	}
+	// Verify the temporary copy by reading it independently, before publication.
+	// This detects damaged copies of the correct length as well as truncation.
+	return checkImportedPart(ctx, dest, info.Size(), digest.Sum(nil))
+}
+
+func checkImportedPart(ctx context.Context, path string, size int64, want []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !st.Mode().IsRegular() || st.Size() != size {
+		return fmt.Errorf("Nieprawidłowy rozmiar skopiowanego modelu")
+	}
+	h := sha256.New()
+	buf := make([]byte, 1<<20)
+	for left := size; left > 0; {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		n, err := io.ReadFull(f, buf[:min(int64(len(buf)), left)])
+		if err != nil {
+			return err
+		}
+		h.Write(buf[:n])
+		left -= int64(n)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	var end [1]byte
+	if n, err := f.Read(end[:]); n != 0 || err != io.EOF {
+		return fmt.Errorf("Rozmiar kopii zmienił się podczas weryfikacji")
+	}
+	if !bytes.Equal(h.Sum(nil), want) {
+		return fmt.Errorf("Suma SHA256 skopiowanego modelu nie zgadza się ze źródłem")
+	}
+	return nil
 }
 
 func (m diskModel) importInto(ctx context.Context, dir string) error {

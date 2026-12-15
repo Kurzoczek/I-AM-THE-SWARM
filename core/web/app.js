@@ -2337,6 +2337,35 @@ async function nodeAct(id,action){
 // Device log: app (dated file with rotation), model engine, rpc-server.
 const DLOG={};
 let logRequest=0;
+// Use an authenticated request, not a credential in the download URL.
+// A bounded stream avoids unbounded memory use on phones.
+async function downloadDeviceLog(id,source,button){
+  if(button.disabled)return;
+  button.disabled=true;
+  const controller=new AbortController(),limit=32*1024*1024;
+  let reader=null;
+  try{
+    const headers=KEY?{Authorization:"Bearer "+KEY}:{};
+    const url=`/api/node/${encodeURIComponent(id)}/local/logs?source=${encodeURIComponent(source)}&download=1`;
+    const response=await fetch(url,{headers,signal:controller.signal,credentials:"same-origin",redirect:"error",cache:"no-store"});
+    if(!response.ok)throw Error("HTTP "+response.status);
+    if(Number(response.headers.get("content-length"))>limit)throw Error("Dziennik przekracza limit 32 MiB. Otwórz pełny plik na urządzeniu.");
+    if(!response.body)throw Error("Brak strumienia dziennika");
+    reader=response.body.getReader();
+    const chunks=[];let total=0;
+    for(;;){
+      const {done,value}=await reader.read();if(done)break;
+      total+=value.byteLength;
+      if(total>limit)throw Error("Dziennik przekracza limit 32 MiB. Otwórz pełny plik na urządzeniu.");
+      chunks.push(value);
+    }
+    const objectURL=URL.createObjectURL(new Blob(chunks,{type:"text/plain;charset=utf-8"}));
+    const link=document.createElement("a");
+    link.href=objectURL;link.download="swarm-"+String(source).replace(/[^a-z0-9_-]/gi,"_")+".log";
+    try{document.body.append(link);link.click();}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(objectURL),30000);}
+  }catch(e){controller.abort();toast(e.message);}
+  finally{if(reader)reader.releaseLock();button.disabled=false;}
+}
 async function showDevLog(id,keep){
   const st=DLOG[id]||(DLOG[id]={source:"app",lines:500,q:""});
   const req=++logRequest;
@@ -2363,11 +2392,12 @@ async function showDevLog(id,keep){
    <div class="row" style="margin-top:8px">
      ${!d.old?'<button class="b2" id="dlCreate">Utwórz wpis diagnostyczny</button>':""}
      ${d.sources&&d.sources.length?`<button class="b2" onclick="showDevLog('${id}',true)">↻ Odśwież</button>
-     <a class="b2" style="text-decoration:none;color:var(--text);padding:7px 12px;border-radius:8px;border:1px solid var(--line)" href="/api/node/${id}/local/logs?source=${encodeURIComponent(st.source)}&download=1&key=${encodeURIComponent(KEY)}">⬇ Pobierz cały dziennik</a>`:""}
+     <button class="b2" id="dlDownload">⬇ Pobierz cały dziennik</button>`:""}
      <button class="b2" onclick="closeModal()">Zamknij</button></div>`;
   modal(html);
   cancelModalWork=()=>{logRequest++;};
   const activeLog=logRequest;
+  const download=$("#dlDownload");if(download)download.onclick=()=>downloadDeviceLog(id,st.source,download);
   if($("#dlCreate"))$("#dlCreate").onclick=async()=>{
     try{
       const data=await api(`/api/node/${id}/local/logs`,{json:{action:"checkpoint"}});

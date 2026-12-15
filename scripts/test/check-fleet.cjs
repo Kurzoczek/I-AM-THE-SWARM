@@ -1,3 +1,35 @@
+// The download regression can be run with plain Node.js, without jsdom.
+async function checkLogDownload(){
+ const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm"),assert=require("node:assert/strict");
+ const js=fs.readFileSync(path.resolve(__dirname,"../../core/web/app.js"),"utf8");
+ const start=js.indexOf("async function downloadDeviceLog("),end=js.indexOf("async function showDevLog(",start);
+ assert(start>=0&&end>start,"log download implementation missing");
+ let request,downloaded,clicked=0,revoked=0,reply,notices=[];
+ const fakeLink={click(){clicked++},remove(){}};
+ const context={KEY:"test-secret",AbortController,Blob,
+   fetch:async(url,options)=>{request={url,options};return reply;},
+   toast:msg=>notices.push(msg),document:{body:{append(){}},createElement:()=>fakeLink},
+   URL:{createObjectURL(blob){downloaded=blob;return "blob:mock";},revokeObjectURL(){revoked++;}},
+   setTimeout:fn=>{fn();},};
+ vm.createContext(context);vm.runInContext(js.slice(start,end),context);
+ const button={disabled:false};
+ reply=new Response("sample log\n",{headers:{"Content-Type":"text/plain"}});
+ await context.downloadDeviceLog("node/one","app",button);
+ assert.equal(request.url,"/api/node/node%2Fone/local/logs?source=app&download=1");
+ assert(!request.url.includes("test-secret"));assert.equal(request.options.headers.Authorization,"Bearer test-secret");
+ assert.equal(request.options.redirect,"error");assert.equal(await downloaded.text(),"sample log\n");
+ assert.equal(fakeLink.download,"swarm-app.log");assert.equal(clicked,1);assert.equal(revoked,1);assert(!button.disabled);
+ reply=new Response("too big",{headers:{"Content-Length":String(32*1024*1024+1)}});
+ await context.downloadDeviceLog("node","app",button);assert.match(notices.at(-1),/32 MiB/);assert.equal(clicked,1);
+ let released=false;
+ reply={ok:true,headers:new Headers(),body:{getReader:()=>({read:async()=>({done:false,value:{byteLength:32*1024*1024+1}}),releaseLock(){released=true;}})}};
+ await context.downloadDeviceLog("node","app",button);assert(released);assert(request.options.signal.aborted);assert.equal(clicked,1);
+ reply=new Response("denied",{status:403});await context.downloadDeviceLog("node","app",button);assert.match(notices.at(-1),/403/);assert(!button.disabled);
+ console.log("OK authenticated log download, exact bytes, size limits, HTTP errors");
+}
+if(process.argv.includes("--log-only")){
+ checkLogDownload().catch(e=>{console.error(e);process.exitCode=1;});return;
+}
 const {JSDOM,VirtualConsole}=require("jsdom"),fs=require("fs"),assert=require("node:assert/strict");
 process.chdir(require("path").resolve(__dirname,"../.."));
 const read=n=>fs.readFileSync("core/web/"+n,"utf8");
@@ -47,6 +79,7 @@ for(const file of ["i18n.js","help.js","workspace.js","app.js"]){
  const script=doc.createElement("script");script.textContent=read(file);doc.body.append(script);
 }
 (async()=>{
+ await checkLogDownload();
  await wait();assert($("#nav [data-t=urzadzenia]"),$("#main").textContent.slice(0,150));
  $('[aria-controls="branch-urzadzenia"]').click();
  for(const id of ["b","a","b"]){

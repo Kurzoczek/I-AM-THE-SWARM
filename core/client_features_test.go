@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
@@ -216,5 +217,35 @@ func TestDiskModelsRegisterImportAndCancel(t *testing.T) {
 	}
 	if len(scanModelFiles(dir)) != 2 {
 		t.Fatal("tool model missing")
+	}
+}
+
+func TestImportedModelChecksum(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "copy.part")
+	original := []byte("0123456789")
+	want := sha256.Sum256(original)
+	put := func(b []byte) {
+		t.Helper()
+		if err := os.WriteFile(path, b, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(original)
+	if err := checkImportedPart(context.Background(), path, int64(len(original)), want[:]); err != nil {
+		t.Fatal(err)
+	}
+	put([]byte("0123456788"))
+	if err := checkImportedPart(context.Background(), path, int64(len(original)), want[:]); err == nil || !strings.Contains(err.Error(), "SHA256") {
+		t.Fatalf("same-length corruption accepted: %v", err)
+	}
+	put(original[:5])
+	if err := checkImportedPart(context.Background(), path, int64(len(original)), want[:]); err == nil {
+		t.Fatal("truncated file accepted")
+	}
+	put(original)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := checkImportedPart(ctx, path, int64(len(original)), want[:]); err != context.Canceled {
+		t.Fatalf("cancellation ignored: %v", err)
 	}
 }
