@@ -20,8 +20,9 @@ type Metrics struct {
 	RAMAvail     uint64            `json:"ramAvail"`
 	SwapFree     uint64            `json:"swapFree"`
 	SwapTotal    uint64            `json:"swapTotal"`
-	CPUPercent   float64           `json:"cpuPercent"` // -1 = nieznane
-	Battery      int               `json:"battery"`    // -1 = brak baterii
+	CPUScope     string            `json:"cpuScope,omitempty"` // empty = device, swarm = backend and workers, core = backend only
+	CPUPercent   float64           `json:"cpuPercent"`         // -1 = nieznane
+	Battery      int               `json:"battery"`            // -1 = brak baterii
 	Charging     bool              `json:"charging"`
 	OnAC         bool              `json:"onAC"`
 	TempC        float64           `json:"tempC"`      // -1 = nieznane
@@ -42,10 +43,17 @@ type metricsCollector struct {
 		charging                bool
 		temp                    float64
 	}
-	cpuPrev cpuSample
+	cpuPrev       cpuSample
+	backend       *Backend
+	processSample processSample
+	coreSample    processSample
 }
 
-type cpuSample struct{ idle, total uint64 }
+type cpuSample struct {
+	idle, total uint64
+	percent     float64
+	direct      bool
+}
 
 func newMetricsCollector() *metricsCollector {
 	m := &metricsCollector{started: time.Now()}
@@ -60,15 +68,36 @@ func (m *metricsCollector) Collect(dirs Dirs) Metrics {
 	out.RAMTotal, out.RAMAvail = sysMemory()
 	out.SwapFree, out.SwapTotal = sysSwap()
 	if s, ok := sysCPUSample(); ok {
-		if m.cpuPrev.total > 0 && s.total > m.cpuPrev.total {
-			dt := float64(s.total - m.cpuPrev.total)
-			di := float64(s.idle - m.cpuPrev.idle)
-			out.CPUPercent = 100 * (1 - di/dt)
+		if s.direct {
+			out.CPUPercent = s.percent
+		} else if m.cpuPrev.total > 0 && s.total > m.cpuPrev.total && s.idle >= m.cpuPrev.idle {
+			dt, di := s.total-m.cpuPrev.total, s.idle-m.cpuPrev.idle
+			if di <= dt {
+				out.CPUPercent = 100 * float64(dt-di) / float64(dt)
+			}
+		} else if s == m.cpuPrev && m.last.Cores > 0 && m.last.CPUScope == "" {
+			out.CPUPercent = m.last.CPUPercent
 		}
 		m.cpuPrev = s
+	} else if sample, ok := swarmCPUSample(m.backend); ok {
+		m.cpuPrev = cpuSample{}
+		core := processSample{at: sample.at, clocks: map[string]time.Duration{"core": sample.clocks["core"]}}
+		// Track the service independently. A worker restart or denied child read
+		// must not erase the only counter available on a restricted device.
+		out.CPUScope = "core"
+		out.CPUPercent = m.coreSample.percent(core, out.Cores, m.last, "core")
+		if len(sample.clocks) > 1 {
+			if pct := m.processSample.percent(sample, out.Cores, m.last, "swarm"); pct >= 0 {
+				out.CPUScope = "swarm"
+				out.CPUPercent = pct
+			}
+		} else {
+			m.processSample = processSample{}
+		}
 	}
 	// wolniejsze odczyty (bateria, Wi‑Fi, temperatura) co 10 s
 	if st, ok := appStatus(); ok {
+		st.applyCPU(&out, time.Now())
 		out.Battery, out.Charging, out.TempC = st.Battery, st.Charging, st.TempC
 		out.WifiSignal, out.WifiLinkMbps, out.Thermal = rssiToPercent(st.WifiRSSI), st.WifiLinkMbps, st.Thermal
 		if st.WifiRSSI == 0 {
@@ -176,13 +205,23 @@ func atoiSafe(s string) int {
 
 // appStatus – plik stanu zapisywany co kilka sekund przez aplikację Android (APK).
 type androidStatus struct {
-	Battery      int     `json:"battery"`
-	Charging     bool    `json:"charging"`
-	TempC        float64 `json:"tempC"`
-	WifiRSSI     int     `json:"wifiRssi"`
-	WifiLinkMbps int     `json:"wifiLinkMbps"`
-	Thermal      int     `json:"thermal"`
-	Time         int64   `json:"time"` // ms
+	DeviceCPU    *float64 `json:"deviceCpu"`
+	Battery      int      `json:"battery"`
+	Charging     bool     `json:"charging"`
+	TempC        float64  `json:"tempC"`
+	WifiRSSI     int      `json:"wifiRssi"`
+	WifiLinkMbps int      `json:"wifiLinkMbps"`
+	Thermal      int      `json:"thermal"`
+	Time         int64    `json:"time"` // ms
+}
+
+func (st androidStatus) applyCPU(m *Metrics, now time.Time) {
+	age := now.Sub(time.UnixMilli(st.Time))
+	// An old APK has no deviceCpu field. A blocked Android service returns null.
+	// Preserve the Go process measurement for both cases and stale samples.
+	if p := st.DeviceCPU; p != nil && *p >= 0 && *p <= 100 && age >= 0 && age < 12*time.Second && (m.CPUScope != "" || m.CPUPercent < 0) {
+		m.CPUPercent, m.CPUScope = *p, ""
+	}
 }
 
 func appStatus() (androidStatus, bool) {
@@ -199,4 +238,36 @@ func appStatus() (androidStatus, bool) {
 		return androidStatus{}, false
 	}
 	return st, true
+}
+
+// Process clocks are cumulative. A new process must first establish a baseline.
+// The start time in the key avoids counting a reused PID as the same process.
+type processSample struct {
+	at     time.Time
+	clocks map[string]time.Duration
+}
+
+func (prev *processSample) percent(next processSample, cores int, last Metrics, scope string) float64 {
+	dt := next.at.Sub(prev.at)
+	if prev.at.IsZero() || dt <= 0 || dt > 30*time.Second || cores < 1 || len(prev.clocks) != len(next.clocks) {
+		*prev = next
+		return -1
+	}
+	if dt < 250*time.Millisecond {
+		if last.CPUScope == scope {
+			return last.CPUPercent
+		}
+		return -1
+	}
+	var busy time.Duration
+	for key, v := range next.clocks {
+		old, ok := prev.clocks[key]
+		if !ok || v < old {
+			*prev = next
+			return -1
+		}
+		busy += v - old
+	}
+	*prev = next
+	return min(100.0, 100*float64(busy)/float64(dt)/float64(cores))
 }

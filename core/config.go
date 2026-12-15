@@ -81,6 +81,7 @@ type Tool struct {
 }
 
 type Config struct {
+	LinkedModels      []string    `json:"linkedModels,omitempty"`
 	NodeID            string      `json:"nodeId"`
 	Name              string      `json:"name"`
 	Lang              string      `json:"lang,omitempty"` // application language ("" = system language)
@@ -97,6 +98,7 @@ type Config struct {
 	RAGEnabled        bool        `json:"ragEnabled"`
 	RAGPrivate        bool        `json:"ragPrivate"` // private mode: new conversations are not saved in the swarm memory
 	LoRAEnabled       bool        `json:"loraEnabled"`
+	LoRAExact         bool        `json:"loraExact,omitempty"`
 	LoRAModel         string      `json:"loraModel,omitempty"`
 	LoRATrainer       string      `json:"loraTrainer,omitempty"` // no longer used (kept so old configs load)
 	LoRAAdapter       string      `json:"loraAdapter,omitempty"` // LoRA adapter (.gguf) loaded with the model named in LoRAModel
@@ -296,6 +298,10 @@ func loadConfig(dataDir string) (*Config, error) {
 func (c *Config) Save() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.saveLocked()
+}
+
+func (c *Config) saveLocked() error {
 	b, _ := json.MarshalIndent(c, "", "  ")
 	tmp := c.path + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {

@@ -177,19 +177,24 @@ pre{background:rgba(0,0,0,.4);padding:10px;border-radius:8px;overflow:auto;max-h
 body.inapp .lname{display:none}
 body.inapp .logo small{font-size:12px}
 </style>
+<link rel="stylesheet" href="/workspace.css">
 </head>
 <body>
 <div id="bg" class="hive"></div><div id="shade"></div>
 <header>
   <div class="logo"><span class="lname">I am <b>THE SWARM</b></span><small id="hdrSub">…</small></div>
-  <nav id="nav"></nav>
+  <div id="profile"></div>
 </header>
+<div id="railMask" hidden></div>
+<nav id="nav" hidden aria-label="Menu"></nav>
+<button id="railGrip" hidden aria-controls="nav" aria-label="Panel boczny" title="Panel boczny"><span>›</span></button>
 <div id="wakeBar"></div>
 <main id="main"></main>
 <div id="modalRoot"></div>
 
 <script src="/i18n.js"></script>
 <script src="/help.js"></script>
+<script src="/workspace.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

@@ -35,6 +35,7 @@ type ToolInfo struct {
 }
 
 type Report struct {
+	LeaseAware   bool               `json:"leaseAware,omitempty"`
 	ID           string             `json:"id"`
 	Name         string             `json:"name"`
 	HTTP         string             `json:"http"`
@@ -71,6 +72,7 @@ type Report struct {
 	Suitability  float64            `json:"suitability"`
 	Caps         []string           `json:"caps"`
 	Web          WebStatus          `json:"web"`
+	LinkedModels []ModelFile        `json:"linkedModels,omitempty"`
 	ModelFiles   []ModelFile        `json:"modelFiles"`
 	ReceivedAt   time.Time          `json:"receivedAt"`
 }
@@ -89,7 +91,7 @@ type Agent struct {
 	draining atomic.Bool // przed aktualizacją: nie przyjmuje nowych zadań
 
 	mu             sync.Mutex
-	active         map[string]context.CancelFunc
+	active         map[string]activeRun
 	threads        int
 	accepting      bool
 	reason         string
@@ -105,7 +107,8 @@ type Agent struct {
 
 func newAgent(cfg *Config, cl *Cluster, self NodeInfo) *Agent {
 	a := &Agent{cfg: cfg, cl: cl, self: self, mc: newMetricsCollector(), be: newBackend(cfg), upd: newUpdater(),
-		active: map[string]context.CancelFunc{}, rtt: map[string]float64{}, pulling: map[string]bool{}, accepting: true}
+		active: map[string]activeRun{}, rtt: map[string]float64{}, pulling: map[string]bool{}, accepting: true}
+	a.mc.backend = a.be
 	a.dl = newDownloader(cfg, a.be)
 	a.dl.hfToken = func() string {
 		var t string
@@ -246,7 +249,7 @@ func (a *Agent) adapt() {
 		busy := len(a.active) > 0
 		a.mu.Unlock()
 		// obciążenie od własnego silnika albo rpc-servera liczącego dla innych urządzeń to nie „inne programy”
-		if !busy && m.CPUPercent > 85 && !a.rpcNeeded(cfg) && !a.be.UsedWithin(time.Minute) {
+		if !busy && m.CPUScope == "" && m.CPUPercent > 85 && !a.rpcNeeded(cfg) && !a.be.UsedWithin(time.Minute) {
 			threads, reason = maxInt(1, threads/2), "urządzenie zajęte przez inne programy"
 		}
 	}
@@ -278,13 +281,13 @@ func swapBudget(L Limits, m Metrics) uint64 {
 	return m.SwapFree / 5 * 4
 }
 
-func (a *Agent) rpcEndpoint(cfg Config) string {
+func rpcEndpoint(cfg Config) string {
 	return net.JoinHostPort(strings.Split(selfHTTP(), ":")[0], strconv.Itoa(cfg.Llama.RPCPort))
 }
 
 // rpcNeeded – czy któreś urządzenie ma wczytany model z częścią w rpc-serverze tego urządzenia.
 func (a *Agent) rpcNeeded(cfg Config) bool {
-	me := a.rpcEndpoint(cfg)
+	me := rpcEndpoint(cfg)
 	if containsStr(a.be.RPCInUse(), me) { // model prowadzony przez to urządzenie trzyma część we własnym rpc-serverze
 		return true
 	}
@@ -362,7 +365,7 @@ func (a *Agent) electionPenalty() time.Duration {
 func (a *Agent) buildReport() *Report {
 	cfg := a.cfg.Snapshot()
 	a.mu.Lock()
-	r := &Report{ID: a.self.ID, Name: cfg.Name, HTTP: selfHTTP(), MAC: localMAC(), AppVersion: appVersion, Metrics: a.lastM,
+	r := &Report{LeaseAware: true, ID: a.self.ID, Name: cfg.Name, HTTP: selfHTTP(), MAC: localMAC(), AppVersion: appVersion, Metrics: a.lastM,
 		Accepting: a.accepting, Reason: a.reason, Threads: a.threads, RAMBudget: a.ramBudget, RAMLimit: a.ramLimit, RAMNote: a.ramNote,
 		ForceStep: forceStep(cfg.Limits), SwapBudget: swapBudget(cfg.Limits, a.lastM),
 		Slots: maxInt(1, cfg.Limits.Slots), RTT: map[string]float64{}, Limits: cfg.Limits, Dirs: cfg.Dirs, Bench: cfg.Bench}
@@ -387,7 +390,7 @@ func (a *Agent) buildReport() *Report {
 	}
 	r.RPCUse, r.RPCSplit = a.be.RPCInUse(), a.be.RPCShares()
 	if a.be.RPCRunning() {
-		r.RPC = a.rpcEndpoint(cfg)
+		r.RPC = rpcEndpoint(cfg)
 		r.RPCMemMB = cfg.Llama.ShareRAMMB
 		if r.RPCMemMB == 0 {
 			r.RPCMemMB = int(a.ramBudget >> 20)
@@ -401,6 +404,11 @@ func (a *Agent) buildReport() *Report {
 	r.Caps = a.caps.Get()
 	r.Web = a.web.Status()
 	r.ModelFiles = scanModelFiles(cfg.Dirs.Models)
+	for _, path := range cfg.LinkedModels {
+		if m, err := diskModelAt(path, false); err == nil {
+			r.LinkedModels = append(r.LinkedModels, m.ModelFile)
+		}
+	}
 	r.Suitability = a.suitability()
 	return r
 }
@@ -460,6 +468,11 @@ func (a *Agent) measureRTT() {
 
 // ---------- zadania ----------
 
+type activeRun struct {
+	cancel context.CancelFunc
+	lease  string
+}
+
 func (a *Agent) reconcileJobs(ctx context.Context) {
 	var start []*Job
 	a.mu.Lock()
@@ -468,11 +481,11 @@ func (a *Agent) reconcileJobs(ctx context.Context) {
 		activeIDs[id] = true
 	}
 	a.mu.Unlock()
-	keep := map[string]bool{}
+	keep := map[string]string{}
 	a.cl.View(func(s *State) {
 		for _, j := range s.Jobs {
 			if j.Node == a.self.ID && j.Status == "running" {
-				keep[j.ID] = true
+				keep[j.ID] = j.Lease
 				if !activeIDs[j.ID] {
 					b, _ := json.Marshal(j)
 					var cp Job
@@ -483,21 +496,22 @@ func (a *Agent) reconcileJobs(ctx context.Context) {
 		}
 	})
 	a.mu.Lock()
-	for id, cancel := range a.active {
-		if !keep[id] {
-			cancel() // zadanie anulowane lub przeniesione
-			delete(a.active, id)
+	for id, run := range a.active {
+		if lease, ok := keep[id]; !ok || lease != run.lease {
+			// Let the old goroutine wind down before starting the next attempt.
+			run.cancel()
 		}
 	}
 	for _, j := range start {
 		jctx, cancel := context.WithCancel(ctx)
-		a.active[j.ID] = cancel
+		a.active[j.ID] = activeRun{cancel, j.Lease}
 		go a.runJob(jctx, j)
 	}
 	a.mu.Unlock()
 }
 
 type progressReq struct {
+	Lease    string  `json:"lease,omitempty"`
 	Job      string  `json:"job"`
 	Node     string  `json:"node"`
 	Partial  string  `json:"partial,omitempty"`
@@ -508,6 +522,7 @@ type progressReq struct {
 }
 
 type doneReq struct {
+	Lease    string     `json:"lease,omitempty"`
 	Job      string     `json:"job"`
 	Node     string     `json:"node"`
 	Result   string     `json:"result"`
@@ -528,10 +543,10 @@ type doneFile struct {
 	Size int64  `json:"size"`
 }
 
-func (a *Agent) finishJob(id string) {
+func (a *Agent) finishJob(id, lease string) {
 	a.mu.Lock()
-	if c, ok := a.active[id]; ok {
-		c()
+	if c, ok := a.active[id]; ok && c.lease == lease {
+		c.cancel()
 		delete(a.active, id)
 	}
 	a.mu.Unlock()
@@ -574,7 +589,7 @@ func (a *Agent) sendDone(d doneReq) {
 }
 
 func (a *Agent) runJob(ctx context.Context, j *Job) {
-	defer a.finishJob(j.ID)
+	defer a.finishJob(j.ID, j.Lease)
 	started := time.Now()
 	what := j.RunModel
 	if j.Kind == "tool" {
@@ -587,6 +602,15 @@ func (a *Agent) runJob(ctx context.Context, j *Job) {
 	logf("Zadanie %s „%s” – start (%s%s)", j.ID[:6], shorten(j.Title, 80), what, extra)
 	defer func() {
 		if ctx.Err() != nil {
+			// A coordinator update can cancel the lease after accepting /internal/done.
+			completed := false
+			a.cl.View(func(st *State) {
+				cur := st.Jobs[j.ID]
+				completed = cur != nil && cur.Lease == j.Lease && (cur.Status == "done" || cur.Status == "failed")
+			})
+			if completed {
+				return
+			}
 			logf("Zadanie %s – przerwane po %s (anulowane albo przejęte przez inne urządzenie)", j.ID[:6], time.Since(started).Round(time.Second))
 		}
 	}()
@@ -616,33 +640,53 @@ const (
 // runChat – loads the model (reporting load progress), streams the answer from the engine and
 // sends partial text and "thinking" to the coordinator until done.
 func (a *Agent) runChat(ctx context.Context, j *Job) {
+	// Cleanup also runs when the coordinator cancels a stale generation
+	// because an RPC helper vanished. Leave a successful cached model alone.
+	if len(j.RPC) > 0 {
+		defer func() {
+			if ctx.Err() == nil {
+				return
+			}
+			release := false
+			a.cl.View(func(st *State) {
+				current := st.Jobs[j.ID]
+				release = current != nil && (current.Lease != j.Lease || current.Status == "queued" || current.Status == "paused" || current.Status == "failed")
+			})
+			if release {
+				a.be.dropSplit(j.RunModel, j.RPC)
+			}
+		}()
+	}
 	a.mu.Lock()
 	threads := a.threads
 	a.mu.Unlock()
-	statusMsg := func(s string) { a.progress(ctx, progressReq{Job: j.ID, Partial: j.Partial, Log: s}) }
+	statusMsg := func(s string) { a.progress(ctx, progressReq{Lease: j.Lease, Job: j.ID, Partial: j.Partial, Log: s}) }
 	stopLoad, loadedModel := a.reportModelLoading(ctx, j)
 	loadStart := time.Now()
 	base, key, err := a.be.EnsureFull(ctx, j.RunModel, j.RPC, j.Split, threads, false, statusMsg)
 	stopLoad()
 	if m := loadedModel(); m != "" && err == nil {
 		note := fmt.Sprintf("wczytano model %s w %s", m, time.Since(loadStart).Round(time.Second))
-		a.progress(ctx, progressReq{Job: j.ID, Partial: j.Partial, Note: note, Log: note, Progress: 100})
+		a.progress(ctx, progressReq{Lease: j.Lease, Job: j.ID, Partial: j.Partial, Note: note, Log: note, Progress: 100})
 	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return
 		}
-		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: retryable(err)})
+		if retryable(err) {
+			a.be.dropSplit(j.RunModel, j.RPC)
+		}
+		a.sendDone(doneReq{Lease: j.Lease, Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: retryable(err)})
 		return
 	}
 	body, err := chatRequestBody(j, base)
 	if err != nil {
-		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: "złe zapytanie: " + err.Error()})
+		a.sendDone(doneReq{Lease: j.Lease, Job: j.ID, Node: a.self.ID, Error: "złe zapytanie: " + err.Error()})
 		return
 	}
 	ans := newChatAnswer(j.Partial, j.Thinking)
 	stop := make(chan struct{})
-	go a.reportAnswer(ctx, j.ID, ans, stop)
+	go a.reportAnswer(ctx, j, ans, stop)
 	var usage chatUsage
 	finish, err := streamChat(ctx, base, key, body, ans.addText, ans.addThink, &usage)
 	close(stop)
@@ -651,15 +695,18 @@ func (a *Agent) runChat(ctx context.Context, j *Job) {
 	}
 	final, finalThink := ans.snapshot()
 	if err != nil {
-		a.progress(ctx, progressReq{Job: j.ID, Partial: final, Thinking: finalThink})
-		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: retryable(err)})
+		a.progress(ctx, progressReq{Lease: j.Lease, Job: j.ID, Partial: final, Thinking: finalThink})
+		if retryable(err) {
+			a.be.dropSplit(j.RunModel, j.RPC)
+		}
+		a.sendDone(doneReq{Lease: j.Lease, Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: retryable(err)})
 		return
 	}
 	var speed *genSpeed
 	if usage.Speed.valid() {
 		speed = &usage.Speed
 	}
-	a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Result: final, Thinking: finalThink, Finish: finish, Files: a.saveRoutineFile(j, final),
+	a.sendDone(doneReq{Lease: j.Lease, Job: j.ID, Node: a.self.ID, Result: final, Thinking: finalThink, Finish: finish, Files: a.saveRoutineFile(j, final),
 		Ctx: a.be.Ctx(), Tokens: usage.Prompt + usage.Completion, Speed: speed})
 }
 
@@ -694,7 +741,7 @@ func (a *Agent) reportModelLoading(ctx context.Context, j *Job) (stop func(), se
 					note = fmt.Sprintf("wczytuję model %s do pamięci – %d%% (%s)", m, int(frac*100), took.Round(time.Second))
 				}
 				loadSeen.Store(m)
-				a.progress(ctx, progressReq{Job: j.ID, Partial: j.Partial, Note: note, Log: note, Progress: math.Max(1, frac*100)})
+				a.progress(ctx, progressReq{Lease: j.Lease, Job: j.ID, Partial: j.Partial, Note: note, Log: note, Progress: math.Max(1, frac*100)})
 			}
 		}
 	}()
@@ -756,7 +803,7 @@ func (c *chatAnswer) snapshot() (string, string) {
 
 // reportAnswer – sends the partial answer periodically; stops the job when the coordinator says
 // it is no longer ours.
-func (a *Agent) reportAnswer(ctx context.Context, jobID string, ans *chatAnswer, stop <-chan struct{}) {
+func (a *Agent) reportAnswer(ctx context.Context, j *Job, ans *chatAnswer, stop <-chan struct{}) {
 	t := time.NewTicker(chatReportEvery)
 	defer t.Stop()
 	for {
@@ -767,8 +814,12 @@ func (a *Agent) reportAnswer(ctx context.Context, jobID string, ans *chatAnswer,
 			return
 		case <-t.C:
 			cur, curThink := ans.snapshot()
-			if !a.progress(ctx, progressReq{Job: jobID, Partial: cur, Thinking: curThink}) {
-				a.finishJob(jobID)
+			if !a.progress(ctx, progressReq{Lease: j.Lease, Job: j.ID, Partial: cur, Thinking: curThink}) {
+				a.mu.Lock()
+				if run, ok := a.active[j.ID]; ok && run.lease == j.Lease {
+					run.cancel()
+				}
+				a.mu.Unlock()
 				return
 			}
 		}
@@ -791,7 +842,7 @@ func (a *Agent) runTool(ctx context.Context, j *Job) {
 	cfg := a.cfg.Snapshot()
 	tool := findTool(cfg.Tools, j.Tool)
 	if tool == nil {
-		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: "brak narzędzia " + j.Tool + " na tym urządzeniu", Retry: true})
+		a.sendDone(doneReq{Lease: j.Lease, Job: j.ID, Node: a.self.ID, Error: "brak narzędzia " + j.Tool + " na tym urządzeniu", Retry: true})
 		return
 	}
 	outDir := filepath.Join(cfg.Dirs.Outputs, safeName(tool.Title), j.Created.Local().Format("2006-01-02_15-04")+"_"+j.ID[:6])
@@ -805,7 +856,7 @@ func (a *Agent) runTool(ctx context.Context, j *Job) {
 	vals := map[string]string{"out": outDir, "threads": fmt.Sprint(threads), "job": j.ID, "rpc": strings.Join(pool, ","),
 		"models": cfg.Dirs.Models, "tools": toolsRoot(cfg)}
 	if err := a.resolveToolParams(ctx, j, tool, vals); err != nil {
-		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: true})
+		a.sendDone(doneReq{Lease: j.Lease, Job: j.ID, Node: a.self.ID, Error: err.Error(), Retry: true})
 		return
 	}
 	subst := placeholderReplacer(vals)
@@ -817,7 +868,7 @@ func (a *Agent) runTool(ctx context.Context, j *Job) {
 	defer cancel()
 	bin, ok := toolCommand(*tool)
 	if !ok {
-		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Retry: true,
+		a.sendDone(doneReq{Lease: j.Lease, Job: j.ID, Node: a.self.ID, Retry: true,
 			Error: "na urządzeniu " + cfg.Name + " brakuje programu „" + tool.Command + "” – zainstaluj " + missingName(*tool) + " (Narzędzia → Programy)"})
 		return
 	}
@@ -835,7 +886,7 @@ func (a *Agent) runTool(ctx context.Context, j *Job) {
 	cmd.Stdout, cmd.Stderr = pw, pw
 	hideWindow(cmd)
 	if err := cmd.Start(); err != nil {
-		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: "nie można uruchomić: " + err.Error()})
+		a.sendDone(doneReq{Lease: j.Lease, Job: j.ID, Node: a.self.ID, Error: "nie można uruchomić: " + err.Error()})
 		return
 	}
 	out := &toolOutput{}
@@ -846,7 +897,7 @@ func (a *Agent) runTool(ctx context.Context, j *Job) {
 	if resume {
 		note = "wznowiono w tym samym folderze"
 	}
-	err := a.watchTool(ctx, j.ID, out, waitErr, note, cancel)
+	err := a.watchTool(ctx, j, out, waitErr, note, cancel)
 	lg := out.log()
 	if ctx.Err() != nil {
 		return
@@ -863,11 +914,11 @@ func (a *Agent) runTool(ctx context.Context, j *Job) {
 		if lg != "" {
 			logf("Zadanie %s – narzędzie „%s” zakończyło się błędem (%s). Wyjście programu:\n%s", j.ID, tool.Title, err.Error(), lg)
 		}
-		a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Error: msg, Log: lg, Retry: retry})
+		a.sendDone(doneReq{Lease: j.Lease, Job: j.ID, Node: a.self.ID, Error: msg, Log: lg, Retry: retry})
 		return
 	}
 	files := toolOutputFiles(outDir, tool.OutputGlob)
-	a.sendDone(doneReq{Job: j.ID, Node: a.self.ID, Result: fmt.Sprintf("Gotowe: %d plik(ów) w %s", len(files), outDir), Finish: "stop", Log: lg, Files: files})
+	a.sendDone(doneReq{Lease: j.Lease, Job: j.ID, Node: a.self.ID, Result: fmt.Sprintf("Gotowe: %d plik(ów) w %s", len(files), outDir), Finish: "stop", Log: lg, Files: files})
 }
 
 // findTool – the tool with this name (the last definition wins, as before).
@@ -896,7 +947,7 @@ func (a *Agent) resolveToolParams(ctx context.Context, j *Job, tool *Tool, vals 
 			v = p.Default
 		}
 		if p.Type == "model" && v != "" {
-			path, err := a.ensureModelArg(ctx, v, func(msg string) { a.progress(ctx, progressReq{Job: j.ID, Log: msg}) })
+			path, err := a.ensureModelArg(ctx, v, func(msg string) { a.progress(ctx, progressReq{Lease: j.Lease, Job: j.ID, Log: msg}) })
 			if err != nil {
 				return fmt.Errorf("model: %w", err)
 			}
@@ -929,7 +980,7 @@ func placeholderReplacer(vals map[string]string) func(string) string {
 
 // watchTool – reports log and progress until the program ends; stops it when the coordinator no
 // longer wants the job.
-func (a *Agent) watchTool(ctx context.Context, jobID string, out *toolOutput, waitErr <-chan error, note string, cancel func()) error {
+func (a *Agent) watchTool(ctx context.Context, j *Job, out *toolOutput, waitErr <-chan error, note string, cancel func()) error {
 	t := time.NewTicker(toolProgressEvery)
 	defer t.Stop()
 	for {
@@ -938,7 +989,7 @@ func (a *Agent) watchTool(ctx context.Context, jobID string, out *toolOutput, wa
 			return err
 		case <-t.C:
 			lg, p := out.snapshot()
-			if !a.progress(ctx, progressReq{Job: jobID, Log: tail(lg, toolLogChars), Progress: p, Note: note}) {
+			if !a.progress(ctx, progressReq{Lease: j.Lease, Job: j.ID, Log: tail(lg, toolLogChars), Progress: p, Note: note}) {
 				cancel()
 			}
 		}

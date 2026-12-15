@@ -139,16 +139,16 @@ func (s *Scheduler) nodeEvents(st *State, reports map[string]*Report, alive func
 
 // busyCounts – how many running jobs use each device (as the main device or as an RPC helper).
 // Computed once per scheduler round instead of scanning all jobs for every comparison.
-func busyCounts(st *State) map[string]int {
+func busyCounts(st *State, reports map[string]*Report) map[string]int {
 	busy := map[string]int{}
 	for _, j := range st.Jobs {
 		if j.Status != "running" {
 			continue
 		}
 		busy[j.Node]++
-		for i, r := range j.RPC {
-			if r != j.Node && !containsStr(j.RPC[:i], r) {
-				busy[r]++
+		for i, id := range rpcOwners(j, reports) {
+			if id != "" && id != j.Node && !containsStr(j.RPC[:i], j.RPC[i]) {
+				busy[id]++
 			}
 		}
 	}
@@ -201,6 +201,7 @@ type pickResult struct {
 
 // pickCtx – everything pick() needs about the current round; built once per round.
 type pickCtx struct {
+	samples  map[sampleKey]speedSample
 	st       *State
 	reports  map[string]*Report // reports with the reservations of this round applied
 	alive    func(string) bool
@@ -209,7 +210,7 @@ type pickCtx struct {
 }
 
 func newPickCtx(st *State, reports map[string]*Report, alive func(string) bool) *pickCtx {
-	return &pickCtx{st: st, reports: reports, alive: alive, busy: busyCounts(st), purposes: map[string][]string{}}
+	return &pickCtx{st: st, reports: reports, alive: alive, busy: busyCounts(st, reports), purposes: map[string][]string{}}
 }
 
 func (c *pickCtx) purposesOf(model string) []string {
@@ -234,6 +235,7 @@ func (c *pickCtx) candidates() []candRef {
 		}
 		cands = append(cands, candRef{id, r})
 	}
+	sort.Slice(cands, func(i, j int) bool { return cands[i].id < cands[j].id })
 	return cands
 }
 
@@ -273,7 +275,7 @@ func (c *pickCtx) pickTool(cands []candRef, j *Job, degradeOK bool) (pickResult,
 				continue
 			}
 			if t.Name == j.Tool && (t.MinRAMMB == 0 || cd.r.RAMBudget>>20 >= uint64(t.MinRAMMB)) {
-				if sc := nodeScore(cd.r, false, c.busy[cd.id]); sc > bs {
+				if sc := c.score(cd.id, ModelInfo{}, false); sc > bs {
 					best, bs = cd.id, sc
 				}
 			}
@@ -286,7 +288,7 @@ func (c *pickCtx) pickTool(cands []candRef, j *Job, degradeOK bool) (pickResult,
 	for _, cd := range cands {
 		for _, t := range cd.r.Tools {
 			if t.Name == j.Tool && t.Missing == "" && t.MinRAMMB > 0 && (cd.r.RAMBudget+cd.r.SwapBudget)>>20 >= uint64(t.MinRAMMB) {
-				if sc := nodeScore(cd.r, false, c.busy[cd.id]); sc > bs {
+				if sc := c.score(cd.id, ModelInfo{}, false); sc > bs {
 					best, bs = cd.id, sc
 				}
 			}
@@ -383,7 +385,7 @@ func (s *Scheduler) pickChat(c *pickCtx, cands []candRef, j *Job, degradeOK bool
 }
 
 func (s *Scheduler) pickModelCluster(c *pickCtx, cands []candRef, mc ModelCluster, purpose string, degradeOK bool) (pickResult, string) {
-	plan := planCluster(c.st, c.reports, c.alive, mc.Model, mc.Head, mc.Workers)
+	plan := planCluster(c.st, availableReports(c.reports, c.busy), c.alive, mc.Model, mc.Head, mc.Workers)
 	if plan.OK {
 		if r := c.reports[plan.Head]; r != nil && r.Accepting && c.busy[plan.Head] < maxInt(1, r.Slots) {
 			return pickResult{node: plan.Head, model: mc.Model, rpc: plan.Endpoints, split: plan.Split,
@@ -393,10 +395,17 @@ func (s *Scheduler) pickModelCluster(c *pickCtx, cands []candRef, mc ModelCluste
 			return pickResult{}, "urządzenie główne klastra jest zajęte"
 		}
 	}
+	if c.st.Settings.Compute.Mode == "manual" {
+		return pickResult{}, "ręczny podział: " + firstNonEmpty(plan.Reason, "urządzenie zajęte")
+	}
 	if !degradeOK {
 		return pickResult{}, "czekam na mocniejsze urządzenia (klaster modelu: " + plan.Reason + "), potem mniejszy model"
 	}
-	return s.ladder(c, cands, mc.Model, purpose)
+	fallback, reason := s.ladder(c, cands, mc.Model, purpose)
+	if fallback.node == "" && plan.Reason != "" {
+		reason = "klaster modelu: " + plan.Reason
+	}
+	return fallback, reason
 }
 
 // autoMinTokS – "auto" prefers models expected to answer at least this fast (from the device test).
@@ -496,6 +505,9 @@ func (c *pickCtx) placeModel(cands []candRef, model, note string) (pickResult, b
 	for i := range cands {
 		cd := &cands[i]
 		inMem := cd.r.LoadedModel == model || cd.r.LoadingModel == model
+		if inMem && len(cd.r.RPCUse) > 0 && !c.validLayout(cd.id, cd.r.RPCUse) {
+			continue
+		}
 		if inMem && len(cd.r.RPCUse) > 0 && (reuse == nil || cd.r.LoadedModel == model) {
 			reuse = cd
 		}
@@ -505,7 +517,7 @@ func (c *pickCtx) placeModel(cands []candRef, model, note string) (pickResult, b
 			}
 			here := (m.Loaded || cd.r.LoadingModel == model) && len(cd.r.RPCUse) == 0 // cały model w pamięci tego urządzenia
 			if m.Source != "local" || here || modelFits(m.Size, cd.r.RAMBudget) {
-				if sc := nodeScore(cd.r, here, c.busy[cd.id]); sc > bs {
+				if sc := c.score(cd.id, m, here); sc > bs {
 					best, bs = cd.id, sc
 				}
 			} else if m.Source == "local" && (headForShard == nil || cd.r.RAMBudget > headForShard.r.RAMBudget) {
@@ -521,7 +533,7 @@ func (c *pickCtx) placeModel(cands []candRef, model, note string) (pickResult, b
 		if reuse.r.LoadingModel == model {
 			extra = fmt.Sprintf("czeka na wczytanie modelu na %s (%d%%)", reuse.r.Name, reuse.r.LoadingPct)
 		}
-		return pickResult{node: reuse.id, model: model, rpc: append([]string(nil), reuse.r.RPCUse...), note: withNote(note, extra)}, true
+		return pickResult{node: reuse.id, model: model, rpc: append([]string(nil), reuse.r.RPCUse...), split: append([]float64(nil), reuse.r.RPCSplit...), note: withNote(note, extra)}, true
 	}
 	if best != "" {
 		return pickResult{node: best, model: model, note: note}, true
@@ -538,7 +550,7 @@ func (c *pickCtx) placeModel(cands []candRef, model, note string) (pickResult, b
 	for _, cd := range cands {
 		for _, m := range cd.r.Models {
 			if m.Name == model && m.Source == "local" && cd.r.SwapBudget > 0 && modelFits(m.Size, cd.r.RAMBudget+cd.r.SwapBudget) {
-				if sc := nodeScore(cd.r, false, c.busy[cd.id]) + float64(cd.r.RAMBudget>>30); sc > swapScore {
+				if sc := c.score(cd.id, m, false) + float64(cd.r.RAMBudget>>30); sc > swapScore {
 					swapBest, swapScore = cd.id, sc
 				}
 			}
@@ -561,20 +573,22 @@ func (c *pickCtx) shardHelpers(cands []candRef, head *candRef, size int64) []str
 		id   string
 	}
 	var helpers []helper
-	listed := map[string]bool{}
 	for _, cd := range cands {
-		if cd.id != head.id && cd.r.RPC != "" {
-			helpers = append(helpers, helper{cd.r.RPC, uint64(cd.r.RPCMemMB) << 20, cd.id})
-			listed[cd.id] = true
+		if cd.id == head.id || cd.r.RPC == "" || cd.r.RPCMemMB <= 0 {
+			continue
+		}
+		mem := min(cd.r.RAMBudget, uint64(cd.r.RPCMemMB)<<20)
+		if cd.r.Metrics.RAMTotal > 0 || cd.r.Metrics.RAMAvail > 0 {
+			mem = min(mem, cd.r.Metrics.RAMAvail)
+		}
+		if mem > clusterPerDevice {
+			helpers = append(helpers, helper{cd.r.RPC, mem - clusterPerDevice, cd.id})
 		}
 	}
-	// także urządzenia zajęte innymi zadaniami mogą użyczyć RAM, jeśli rpc-server działa
-	for id, r := range c.reports {
-		if c.alive(id) && r.RPC != "" && id != head.id && !listed[id] && r.Accepting {
-			helpers = append(helpers, helper{r.RPC, uint64(r.RPCMemMB) << 20, id})
-		}
-	}
-	sort.Slice(helpers, func(a, b int) bool { return helpers[a].mem > helpers[b].mem })
+	sort.SliceStable(helpers, func(i, j int) bool {
+		a, b := helpers[i], helpers[j]
+		return c.score(a.id, ModelInfo{Name: "rpc"}, false)/(1+head.r.RTT[a.id]/50) > c.score(b.id, ModelInfo{Name: "rpc"}, false)/(1+head.r.RTT[b.id]/50)
+	})
 	var chosen []string
 	for _, h := range helpers {
 		if have >= need {
@@ -645,7 +659,7 @@ func (c *pickCtx) bestFit(cands []candRef, model string) string {
 			}
 			here := (m.Loaded || cd.r.LoadingModel == model) && len(cd.r.RPCUse) == 0
 			if m.Source != "local" || here || modelFits(m.Size, cd.r.RAMBudget) {
-				if sc := nodeScore(cd.r, here, c.busy[cd.id]); sc > bs {
+				if sc := c.score(cd.id, m, here); sc > bs {
 					best, bs = cd.id, sc
 				}
 			}
@@ -674,7 +688,7 @@ func (s *Scheduler) jobs(st *State, reports map[string]*Report, alive func(strin
 		var a schedAction
 		switch j.Status {
 		case "running":
-			a = s.checkLease(st, j, alive, grace, now)
+			a = s.checkLease(st, j, alive, grace, now, reports)
 		case "queued", "paused":
 			if grace {
 				continue
@@ -723,8 +737,8 @@ func (r *round) reserve(node string) {
 }
 
 // checkLease – requeue a running job whose device is gone or silent for longer than its lease.
-func (s *Scheduler) checkLease(st *State, j *Job, alive func(string) bool, grace bool, now time.Time) schedAction {
-	id := j.ID
+func (s *Scheduler) checkLease(st *State, j *Job, alive func(string) bool, grace bool, now time.Time, snapshots ...map[string]*Report) schedAction {
+	id, assignment := j.ID, j.Lease
 	lp, ok := s.lastProgress[id]
 	if !ok {
 		s.lastProgress[id] = now
@@ -740,24 +754,32 @@ func (s *Scheduler) checkLease(st *State, j *Job, alive func(string) bool, grace
 	} else if now.Sub(lp) > lease {
 		reason = "brak postępu od " + st.nodeName(j.Node)
 	}
-	// utrata węzła RAM (j.RPC) wychodzi jako błąd silnika → ponowienie
+	if !grace && reason == "" && len(snapshots) > 0 && len(j.RPC) > 0 {
+		reason = lostHelper(st, j, snapshots[0], alive)
+	}
 	if reason == "" {
 		return nil
 	}
 	delete(s.lastProgress, id)
 	return func(st *State) {
 		x := st.Jobs[id]
-		if x == nil || x.Status != "running" {
+		if x == nil || x.Status != "running" || x.Lease != assignment {
 			return
 		}
 		x.Attempts++
 		x.Updated = time.Now()
+		if x.Warmup {
+			x.Status, x.Error, x.Finished = "failed", reason, now
+			st.addEvent("warn", "Przerwano ładowanie modelu "+x.Model+" bez ponawiania: "+reason)
+			return
+		}
 		if x.Attempts > maxJobAttempts {
+			x.Finished = now
 			x.Status, x.Error = "failed", "zbyt wiele prób: "+reason
 			st.addEvent("error", "Zadanie „"+x.Title+"” przerwane: "+reason)
 			return
 		}
-		x.Status, x.Node, x.RPC, x.Split = "queued", "", nil, nil
+		x.Status, x.Node, x.RPC, x.Split, x.RPCNodes = "queued", "", nil, nil, nil
 		x.Note = "przeniesione: " + reason
 		st.addEvent("warn", "Zadanie „"+x.Title+"” przenoszone ("+reason+"), postęp zachowany")
 	}
@@ -798,13 +820,24 @@ func (s *Scheduler) assign(r *round, j *Job, now time.Time) schedAction {
 	}
 	delete(s.pausedNoted, id)
 	delete(s.blockedSince, id)
+	owners := rpcOwners(&Job{RPC: res.rpc}, r.orig)
+	lease := ""
+	if host := r.orig[res.node]; host != nil && host.LeaseAware {
+		lease = newID()
+	}
 	r.reserve(res.node)
+	for i, owner := range owners {
+		if owner != "" && owner != res.node && !containsStr(owners[:i], owner) {
+			r.reserve(owner)
+		}
+	}
 	s.lastProgress[id] = now
 	return func(st *State) {
 		x := st.Jobs[id]
 		if x == nil || (x.Status != "queued" && x.Status != "paused") {
 			return
 		}
+		x.Lease, x.RPCNodes = lease, owners
 		x.Status, x.Node, x.RPC, x.Split = "running", res.node, res.rpc, res.split
 		if res.model != "" {
 			x.RunModel = res.model
@@ -954,7 +987,7 @@ func (s *Scheduler) onProgress(p progressReq) int {
 	code := 200
 	s.cl.View(func(st *State) {
 		j := st.Jobs[p.Job]
-		if j == nil || j.Node != p.Node || j.Status != "running" {
+		if j == nil || j.Node != p.Node || j.Status != "running" || j.Lease != p.Lease {
 			code = 409
 		}
 	})
@@ -964,7 +997,7 @@ func (s *Scheduler) onProgress(p progressReq) int {
 	s.touch(p.Job)
 	s.cl.Apply(func(st *State) {
 		j := st.Jobs[p.Job]
-		if j == nil || j.Node != p.Node || j.Status != "running" {
+		if j == nil || j.Node != p.Node || j.Status != "running" || j.Lease != p.Lease {
 			return
 		}
 		if j.Kind == "chat" && len(p.Partial) >= len(j.Partial) {
@@ -998,7 +1031,7 @@ func (s *Scheduler) onDone(d doneReq) (int, uint64) {
 	code := 200
 	s.cl.View(func(st *State) {
 		j := st.Jobs[d.Job]
-		if j == nil || j.Node != d.Node || j.Status != "running" {
+		if j == nil || j.Node != d.Node || j.Status != "running" || j.Lease != d.Lease {
 			code = 409
 		}
 	})
@@ -1010,7 +1043,7 @@ func (s *Scheduler) onDone(d doneReq) (int, uint64) {
 	s.mu.Unlock()
 	v, _ := s.cl.Apply(func(st *State) {
 		j := st.Jobs[d.Job]
-		if j == nil || j.Node != d.Node || j.Status != "running" {
+		if j == nil || j.Node != d.Node || j.Status != "running" || j.Lease != d.Lease {
 			return
 		}
 		j.Updated = time.Now()
@@ -1019,9 +1052,9 @@ func (s *Scheduler) onDone(d doneReq) (int, uint64) {
 		}
 		if d.Error != "" {
 			j.Attempts++
-			if d.Retry && j.Attempts <= 6 {
+			if d.Retry && !j.Warmup && j.Attempts <= maxJobAttempts {
 				st.addEvent("warn", "Zadanie „"+j.Title+"” – błąd na "+st.nodeName(d.Node)+", ponawiam: "+shorten(d.Error, 160))
-				j.Status, j.Node, j.RPC, j.Split, j.Note = "queued", "", nil, nil, "ponowienie po błędzie: "+shorten(d.Error, 200)
+				j.Status, j.Node, j.RPC, j.Split, j.RPCNodes, j.Note = "queued", "", nil, nil, nil, "ponowienie po błędzie: "+shorten(d.Error, 200)
 				return
 			}
 			j.Status, j.Error, j.Finished = "failed", d.Error, time.Now()
@@ -1207,6 +1240,10 @@ type ModelCluster struct {
 }
 
 type PlanDev struct {
+	Weight   float64 `json:"-"`
+	Rate     float64 `json:"effectiveGBs"`
+	Samples  int     `json:"samples,omitempty"`
+	Latency  float64 `json:"rttMs,omitempty"`
 	Node     string  `json:"node"`
 	Name     string  `json:"name"`
 	Endpoint string  `json:"endpoint"`
@@ -1218,6 +1255,9 @@ type PlanDev struct {
 }
 
 type ClusterPlan struct {
+	Mode  string `json:"mode"`
+	Reuse string `json:"reuse,omitempty"` // "loaded" or "loading": no second allocation
+
 	OK        bool      `json:"ok"`
 	Reason    string    `json:"reason,omitempty"`
 	Model     string    `json:"model"`
@@ -1244,43 +1284,71 @@ const (
 
 // planCluster – podział modelu wg wolnej pamięci i szybkości (szybsze urządzenia dostają więcej).
 func planCluster(st *State, reports map[string]*Report, alive func(string) bool, model, head string, workers []string) ClusterPlan {
-	p := ClusterPlan{Model: model}
+	policy := st.Settings.Compute
+	p := ClusterPlan{Model: model, Mode: firstNonEmpty(policy.Mode, "auto")}
 	size, headID := clusterHead(st, reports, alive, model, head)
 	if headID == "" {
 		p.Reason = "żadne dostępne urządzenie nie ma pliku modelu " + model
 		return p
 	}
 	p.Head, p.ModelSize = headID, size
+	if !reports[headID].Accepting {
+		p.Reason = "urządzenie główne nie przyjmuje zadań"
+		if reason := reports[headID].Reason; reason != "" {
+			p.Reason += ": " + reason
+		}
+		return p
+	}
 	devs := clusterDevices(st, reports, alive, headID, workers)
 	if len(devs) == 0 {
 		p.Reason = "brak urządzeń udostępniających pamięć (rpc-server) – włącz „Udostępniaj RAM” albo dołącz pomocników kodem QR"
 		return p
 	}
-	need := uint64(float64(size)*clusterSizeFactor) + uint64(len(devs))*clusterPerDevice
-	p.Need = need
 	for _, d := range devs {
-		p.Total += d.Mem
+		if d.Mem >= clusterPerDevice+clusterMinShare {
+			p.Total += d.Mem
+		}
 	}
-	if p.Total < need {
-		p.Devices = devs
-		p.Reason = fmt.Sprintf("za mało pamięci: model potrzebuje ok. %s, urządzenia mają %s – dołącz więcej urządzeń albo wybierz mniejszy model", humanBytes(need), humanBytes(p.Total))
-		return p
+	prepareRates(st, reports, headID, model, size, devs)
+	// EnsureFull keeps a model when the RPC endpoints (including their order)
+	// match. Its occupied pages are no longer in MemAvailable. Do not try to
+	// reserve the same model a second time or credit its size to other models.
+	if active, state := activeClusterLayout(reports[headID], model, devs); state != "" {
+		p.Reuse = state
+		for i := range active {
+			active[i].Bytes = uint64(float64(size) * active[i].Share)
+		}
+		devs = active
+	} else {
+		weights := uint64(float64(size) * clusterSizeFactor)
+		assigned, need, why := assignClusterBytes(devs, weights, reports[headID].Metrics.Platform == "android", policy)
+		if why != "" {
+			p.Reason = why
+			p.Devices = devs
+			return p
+		}
+		p.Need = need
+		if len(assigned) == 0 {
+			p.Devices = devs
+			p.Reason = fmt.Sprintf("za mało pamięci: model potrzebuje ok. %s, urządzenia mają %s – dołącz więcej urządzeń albo wybierz mniejszy model", humanBytes(need), humanBytes(p.Total))
+			return p
+		}
+		devs = assigned
 	}
-	devs = assignClusterBytes(devs, need)
 	var weightSum float64
 	for _, d := range devs {
 		weightSum += float64(d.Bytes)
 	}
 	// wolniejsze urządzenie spowalnia całość: czas ≈ suma(bajty/prędkość)
-	tPerTok := 0.0
 	for i := range devs {
-		devs[i].Share = float64(devs[i].Bytes) / weightSum
+		if p.Reuse == "" {
+			devs[i].Share = float64(devs[i].Bytes) / weightSum
+		}
 		p.Split = append(p.Split, devs[i].Share)
 		p.Endpoints = append(p.Endpoints, devs[i].Endpoint)
-		tPerTok += float64(devs[i].Bytes) / (devs[i].Speed * clusterSpeedUse * 1e9)
 	}
-	if tPerTok > 0 {
-		p.EstTokS = 1 / (tPerTok + clusterHopDelay*float64(len(devs))) // + opóźnienia Wi‑Fi
+	if seconds := tokenTime(devs); seconds > 0 {
+		p.EstTokS = 1 / seconds
 	}
 	p.Devices = devs
 	p.OK = true
@@ -1309,10 +1377,25 @@ func clusterHead(st *State, reports map[string]*Report, alive func(string) bool,
 	}
 	var size int64
 	headID := ""
-	var best uint64
+	// Prefer a usable copy, then a live split, then the largest budget.
+	// Keep an unavailable owner only to report its actual block reason.
+	rank := func(r *Report) int {
+		if !r.Accepting {
+			return 0
+		}
+		if (r.LoadedModel == model || r.LoadingModel == model) && len(r.RPCUse) > 0 && len(r.RPCUse) == len(r.RPCSplit) {
+			return 2
+		}
+		return 1
+	}
 	for id := range st.Nodes {
-		if sz, ok := hasModel(id); ok && reports[id].RAMBudget >= best {
-			size, headID, best = sz, id, reports[id].RAMBudget
+		sz, ok := hasModel(id)
+		if !ok {
+			continue
+		}
+		r, best := reports[id], reports[headID]
+		if best == nil || rank(r) > rank(best) || (rank(r) == rank(best) && (r.RAMBudget > best.RAMBudget || r.RAMBudget == best.RAMBudget && id < headID)) {
+			size, headID = sz, id
 		}
 	}
 	return size, headID
@@ -1335,11 +1418,15 @@ func clusterDevices(st *State, reports map[string]*Report, alive func(string) bo
 			continue
 		}
 		mem := r.RAMBudget
-		if r.Metrics.RAMAvail > 0 && r.Metrics.RAMAvail < mem {
+		if (r.Metrics.RAMTotal > 0 || r.Metrics.RAMAvail > 0) && r.Metrics.RAMAvail < mem {
 			mem = r.Metrics.RAMAvail
 		}
-		if id == head && mem > clusterHeadReserve {
-			mem -= clusterHeadReserve
+		if id == head {
+			mem -= min(mem, uint64(clusterHeadReserve))
+		}
+		// A non-default sharing limit is an upper bound, even in force mode.
+		if r.RPCMemMB > 0 && uint64(r.RPCMemMB) < r.RAMBudget>>20 {
+			mem = min(mem, uint64(r.RPCMemMB)<<20)
 		}
 		speed := clusterDefaultSpeed
 		if r.Bench != nil && r.Bench.MemGBs > 0 {
@@ -1351,40 +1438,48 @@ func clusterDevices(st *State, reports map[string]*Report, alive func(string) bo
 		if devs[a].Head != devs[b].Head {
 			return devs[a].Head
 		}
+		if devs[a].Speed == devs[b].Speed {
+			return devs[a].Node < devs[b].Node
+		}
 		return devs[a].Speed > devs[b].Speed
 	})
 	return devs
 }
 
-// assignClusterBytes – Liczenie idzie warstwa po warstwie przez kolejne urządzenia, więc czas
-// tokenu to SUMA czasów części. Najszybciej: najpierw zapełnić najszybsze urządzenia, wolniejsze
-// dokładać tylko wtedy, gdy brakuje pamięci (mniej urządzeń = też mniej przeskoków przez Wi‑Fi).
-// Urządzenia bez przydziału nie biorą udziału.
-func assignClusterBytes(devs []PlanDev, need uint64) []PlanDev {
-	order := make([]int, len(devs))
-	for i := range order {
-		order[i] = i
+// A running split can be reused only if every endpoint still belongs to
+// a live, accepting, selected device. Never add file sizes to free RAM.
+func activeClusterLayout(r *Report, model string, devs []PlanDev) ([]PlanDev, string) {
+	if !r.Accepting || len(r.RPCUse) == 0 || len(r.RPCUse) != len(r.RPCSplit) {
+		return nil, ""
 	}
-	sort.SliceStable(order, func(a, b int) bool { return devs[order[a]].Speed > devs[order[b]].Speed })
-	rest := need
-	for _, i := range order {
-		if rest == 0 {
-			break
+	state := "loaded"
+	if r.LoadedModel != model {
+		if r.LoadingModel != model {
+			return nil, ""
 		}
-		take := devs[i].Mem
-		if take > rest {
-			take = rest
-		}
-		devs[i].Bytes = take
-		rest -= take
+		state = "loading"
 	}
-	var used []PlanDev
+	byEndpoint := make(map[string]PlanDev, len(devs))
 	for _, d := range devs {
-		if d.Bytes > clusterMinShare {
-			used = append(used, d)
-		}
+		byEndpoint[d.Endpoint] = d
 	}
-	return used
+	var active []PlanDev
+	var sum float64
+	for i, ep := range r.RPCUse {
+		d, ok := byEndpoint[ep]
+		share := r.RPCSplit[i]
+		if !ok || !(share > 0 && share <= 1) {
+			return nil, ""
+		}
+		delete(byEndpoint, ep)
+		d.Share = share
+		sum += share
+		active = append(active, d)
+	}
+	if sum < 0.999 || sum > 1.001 {
+		return nil, ""
+	}
+	return active, state
 }
 
 type candRef struct {

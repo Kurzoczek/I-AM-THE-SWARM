@@ -19,6 +19,10 @@ type NodeInfo struct {
 }
 
 type Job struct {
+	Lease    string   `json:"lease,omitempty"`    // Uniquely identifies this assignment, even on the same host.
+	RPCNodes []string `json:"rpcNodes,omitempty"` // Node IDs aligned with RPC endpoints.
+
+	Warmup   bool              `json:"warmup,omitempty"` // one-shot model preload, never retry after loss of the device
 	ID       string            `json:"id"`
 	Kind     string            `json:"kind"` // chat | tool
 	Title    string            `json:"title"`
@@ -76,6 +80,7 @@ type Event struct {
 }
 
 type Settings struct {
+	Compute           ComputePolicy       `json:"compute"`
 	ClusterName       string              `json:"clusterName"`
 	DefaultModel      string              `json:"defaultModel"`
 	Fallbacks         map[string][]string `json:"fallbacks"`    // model → zapasowe

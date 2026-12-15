@@ -135,8 +135,13 @@ func scanModels(dir string) []ModelInfo {
 	for root, p := range firsts {
 		out = append(out, ModelInfo{Name: root, Size: sizes[root], Source: "local", path: p})
 	}
+	models := out[:0]
 	for i := range out {
-		if g, err := readGGUFCached(out[i].path); err == nil && g.Experts > 1 && g.ExpertsUsed > 0 {
+		g, err := readGGUFCached(out[i].path)
+		if err == nil && g.isAdapter() {
+			continue
+		}
+		if err == nil && g.Experts > 1 && g.ExpertsUsed > 0 {
 			out[i].MoE, out[i].Active = true, moeActiveBytes(out[i].Size, g.Experts, g.ExpertsUsed)
 		}
 		// projektor tylko dla modeli we własnym folderze (pobrane całe repozytorium), nie w głównym folderze
@@ -145,7 +150,9 @@ func scanModels(dir string) []ModelInfo {
 				out[i].mmproj, out[i].Vision = mp, true
 			}
 		}
+		models = append(models, out[i])
 	}
+	out = models
 	sort.Slice(out, func(a, b int) bool { return out[a].Name < out[b].Name })
 	return out
 }
@@ -157,6 +164,31 @@ func (b *Backend) Models() []ModelInfo {
 	if time.Since(b.scannedAt) > 20*time.Second {
 		b.mu.Unlock()
 		local := scanModels(cfg.Dirs.Models)
+		for _, path := range cfg.LinkedModels {
+			m, err := diskModelAt(path, false)
+			if err != nil || m.Kind != "gguf" {
+				continue
+			}
+			duplicate := false
+			for _, cur := range local {
+				if strings.EqualFold(cur.Name, m.Name) {
+					duplicate = true
+					break
+				}
+			}
+			if duplicate {
+				continue
+			}
+			model := ModelInfo{Name: m.Name, Size: m.Size, Source: "local", path: path}
+			g, e := readGGUFCached(path)
+			if e == nil && g.isAdapter() {
+				continue
+			}
+			if e == nil && g.Experts > 1 && g.ExpertsUsed > 0 {
+				model.MoE, model.Active = true, moeActiveBytes(m.Size, g.Experts, g.ExpertsUsed)
+			}
+			local = append(local, model)
+		}
 		var ext []ModelInfo
 		for _, e := range cfg.Externals {
 			ext = append(ext, fetchExternalModels(e)...)
@@ -270,14 +302,28 @@ func (b *Backend) ensureFull(ctx context.Context, model string, rpc []string, sp
 	if len(ts) > 0 && len(ts) == len(rpc) {
 		rpcKey += "|ts=" + strings.Join(ts, ",")
 	}
+	adapter := loraFor(cfg, model)
+	if cfg.LoRAEnabled && cfg.LoRAExact && cfg.LoRAModel == model {
+		if adapter == "" {
+			return "", "", 0, fmt.Errorf("Brak pliku nakładki LoRA")
+		}
+		if err := checkLoRAPair(m.path, adapter); err != nil {
+			return "", "", 0, err
+		}
+	}
 	b.mu.Lock()
 	// ten sam model na tych samych urządzeniach – zostaje (inna liczba wątków albo proporcje podziału
 	// nie są powodem, żeby od nowa wczytywać kilkanaście GB, np. z pamięci USB albo przez Wi‑Fi)
 	ek := engineSettingsKey(cfg.Llama)
+	if adapter != "" {
+		if st, err := os.Stat(adapter); err == nil {
+			ek += fmt.Sprintf("|lora=%s:%d:%d", adapter, st.Size(), st.ModTime().UnixNano())
+		}
+	}
 	if ek != b.engineKey && b.engineKey != "" {
 		b.tune.reset() // new settings – try the speed-ups again
 	}
-	if b.proc != nil && b.model == model && sameRPC(b.rpcKey, rpcKey) && (b.engineKey == "" || b.engineKey == ek) {
+	if b.proc != nil && b.model == model && sameRPC(b.rpcKey, rpcKey) && ((b.engineKey == "" && adapter == "") || b.engineKey == ek) {
 		port, ready, exited, lvl := b.port, b.ready, b.exited, b.tuneLvl
 		b.lastUse = time.Now()
 		b.mu.Unlock()
@@ -291,7 +337,7 @@ func (b *Backend) ensureFull(ctx context.Context, model string, rpc []string, sp
 	port := freePort()
 	lvl := b.tune.level(model)
 	_, kv := tuneArgs(&cfg, minInt(lvl, tuneCache), emb, nil)
-	ctxSize, ctxNote := b.pickCtx(m, cfg.Llama.CtxSize, len(rpc), kvBytesFactor(kv))
+	ctxSize, ctxNote := b.pickCtx(m, cfg, rpc, split, kvBytesFactor(kv))
 	if ctxNote != "" {
 		logf("%s: %s", model, ctxNote)
 		if status != nil {
@@ -304,7 +350,11 @@ func (b *Backend) ensureFull(ctx context.Context, model string, rpc []string, sp
 		args = append(args, "--mmproj", m.mmproj) // obrazy w czacie (model multimodalny)
 	}
 	if len(rpc) > 0 {
-		args = append(args, "--rpc", strings.Join(mapRPC(rpc), ","), "-ngl", "999") // przez szyfrowane tunele, gdy włączone
+		mappedRPC, err := mapRPC(rpc)
+		if err != nil {
+			return "", "", 0, err
+		}
+		args = append(args, "--rpc", strings.Join(mappedRPC, ","), "-ngl", "999") // przez szyfrowane tunele, gdy włączone
 	}
 	if emb {
 		args = append(args, "--embeddings")
@@ -315,7 +365,7 @@ func (b *Backend) ensureFull(ctx context.Context, model string, rpc []string, sp
 	if cfg.Llama.ExtraArgs != "" {
 		args = append(args, strings.Fields(cfg.Llama.ExtraArgs)...)
 	}
-	if ad := loraFor(cfg, model); ad != "" { // a LoRA adapter fits only the model it was trained for
+	if ad := adapter; ad != "" { // a LoRA adapter fits only the model it was trained for
 		args = append(args, "--lora", ad)
 	}
 	var draft *ModelInfo
@@ -434,6 +484,16 @@ func (b *Backend) stopLocked() {
 	b.proc, b.ready, b.model = nil, false, ""
 }
 
+// Do not keep a broken RPC process and its allocations alive while the
+// coordinator is waiting for enough RAM to make the next plan.
+func (b *Backend) dropSplit(model string, endpoints []string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(endpoints) > 0 && b.model == model && sameRPC(b.rpcKey, strings.Join(endpoints, ",")) {
+		b.stopLocked()
+	}
+}
+
 func (b *Backend) Stop() {
 	b.mu.Lock()
 	b.stopLocked()
@@ -508,30 +568,73 @@ func (b *Backend) Current() string {
 
 // pickCtx – kontekst dla modelu: ustawiony w urządzeniu, ale nie większy niż ten, na którym model
 // uczono, i taki, żeby pamięć podręczna kontekstu (KV cache) zmieściła się obok modelu w RAM.
-func (b *Backend) pickCtx(m ModelInfo, want, rpcParts int, kvFactor float64) (int, string) {
-	if want <= 0 {
-		want = defaultCtx()
+func (b *Backend) pickCtx(m ModelInfo, cfg Config, rpc []string, split []float64, kvFactor float64) (int, string) {
+	requested := cfg.Llama.CtxSize
+	g, _ := readGGUFCached(m.path)
+	// The forced limit can include gigabytes currently used by Android.
+	// Recheck after the previous server was stopped, before allocating KV.
+	budget := b.ramBudget
+	if total, available := sysMemory(); total > 0 && (budget == 0 || available < budget) {
+		budget = available
 	}
-	g, err := readGGUFCached(m.path)
-	if err != nil {
-		return want, ""
+	local := m.Size
+	if len(rpc) > 0 {
+		local = localModelBytes(m.Size, rpc, split, rpcEndpoint(cfg))
 	}
-	asked := want
-	if g.CtxTrain > 0 && want > g.CtxTrain {
-		want = g.CtxTrain
+	ctx := fitModelContext(requested, g, kvFactor, local, budget, len(rpc) > 0 && isAndroid())
+	if ctx != requested {
+		return ctx, fmt.Sprintf("kontekst %d tokenów (ustawiono %d, po uwzględnieniu limitu modelu i pamięci)", ctx, requested)
 	}
-	per := int64(float64(g.kvPerToken()) * kvFactor) // an 8-bit cache takes about half
-	if per > 0 && b.ramBudget > 0 {
-		modelHere := m.Size / int64(rpcParts+1) // przy podziale większość modelu leży na innych urządzeniach
-		free := int64(b.ramBudget) - modelHere - 512<<20
-		for want > 2048 && per*int64(want) > free {
-			want /= 2
+	return ctx, ""
+}
+
+// Explicit RPC endpoints can include this machine. Counting the host a
+// second time underestimates the local weights, especially with a single RPC.
+func localModelBytes(size int64, rpc []string, split []float64, self string) int64 {
+	if len(rpc) == 0 || len(split) != len(rpc) {
+		return size
+	}
+	var here, total float64
+	for i, ep := range rpc {
+		f := split[i]
+		if !(f > 0 && f <= 1) {
+			return size
+		}
+		total += f
+		if ep == self {
+			here += f
 		}
 	}
-	if want < asked {
-		return want, fmt.Sprintf("kontekst %d tokenów (ustawiono %d – tyle mieści model i wolna pamięć)", want, asked)
+	if total < 0.999 || total > 1.001 {
+		return size
 	}
-	return want, ""
+	return int64(math.Ceil(float64(size) * here / total))
+}
+
+func fitModelContext(want int, g ggufInfo, kvFactor float64, local int64, budget uint64, mobileRPC bool) int {
+	// llama.cpp accepts a signed 32-bit context. Never forward an invalid
+	// legacy setting even when GGUF metadata is absent.
+	if want <= 0 || want > math.MaxInt32 {
+		want = defaultCtx()
+	}
+	if g.CtxTrain > 0 {
+		want = min(want, g.CtxTrain)
+	}
+	per := int64(math.Ceil(float64(g.kvPerToken()) * kvFactor))
+	if per <= 0 {
+		return min(want, defaultCtx())
+	}
+	free := int64(budget) - local - (512 << 20)
+	if mobileRPC {
+		// Keep 256 MiB of the 768 MiB cluster reserve for other buffers.
+		free = min(free, int64(clusterHeadReserve-(256<<20)))
+	}
+	// Division avoids overflowing even for a very large requested context.
+	limit := max(int64(2048), free/per)
+	for int64(want) > limit {
+		want = max(2048, want/2)
+	}
+	return want
 }
 
 func (b *Backend) SetRAMBudget(v uint64) {
@@ -604,7 +707,7 @@ func (b *Backend) RPCShares() []float64 {
 func (b *Backend) RPCRunning() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.rpcProc != nil
+	return b.rpcProc != nil && (!encRPC.Load() || rpcTunnelReady())
 }
 
 func (b *Backend) EnsureRPC(enabled bool) {
@@ -615,7 +718,7 @@ func (b *Backend) EnsureRPC(enabled bool) {
 	want := enabled && cfg.Llama.ShareRAM && rp != ""
 	// szyfrowanie: rpc-server słucha tylko lokalnie, z sieci wchodzi się tunelem TLS (port RPC + 1)
 	bind := "0.0.0.0"
-	if encRPC.Load() {
+	if encRPC.Load() || localLab() {
 		bind = "127.0.0.1"
 	}
 	if b.rpcProc != nil && (!want || b.rpcBind != bind) {
@@ -624,7 +727,18 @@ func (b *Backend) EnsureRPC(enabled bool) {
 		p.Kill()
 		logf("rpc-server zatrzymany (%s)", map[bool]string{true: "zmiana szyfrowania", false: "urządzenie nie udostępnia teraz pamięci"}[want])
 	}
-	ensureRPCTunnelServer(want && bind == "127.0.0.1", cfg.Llama.RPCPort)
+	if err := ensureRPCTunnelServer(want && encRPC.Load(), cfg.Llama.RPCPort); err != nil {
+		if b.rpcProc != nil {
+			p := b.rpcProc
+			b.rpcProc = nil
+			p.Kill()
+		}
+		if time.Since(b.rpcFailAt) >= 30*time.Second {
+			logf("RPC TLS unavailable: %v", err)
+			b.rpcFailAt = time.Now()
+		}
+		return
+	}
 	if !want || b.rpcProc != nil || time.Since(b.rpcFailAt) < 30*time.Second {
 		return
 	}

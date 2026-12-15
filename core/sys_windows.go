@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -138,4 +139,16 @@ func sysSwap() (free, total uint64) {
 		free = m.AvailPageFile - m.AvailPhys
 	}
 	return
+}
+
+func swarmCPUSample(*Backend) (processSample, bool) {
+	h, err := syscall.GetCurrentProcess()
+	if err != nil {
+		return processSample{}, false
+	}
+	var start, end, kernel, user syscall.Filetime
+	if syscall.GetProcessTimes(h, &start, &end, &kernel, &user) != nil {
+		return processSample{}, false
+	}
+	return processSample{at: time.Now(), clocks: map[string]time.Duration{"core": time.Duration(ft(kernel)+ft(user)) * 100 * time.Nanosecond}}, true
 }

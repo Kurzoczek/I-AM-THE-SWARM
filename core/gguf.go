@@ -18,14 +18,15 @@ import (
 )
 
 type ggufInfo struct {
-	Arch     string
-	Layers   int
-	Heads    int
-	KVHeads  int
-	Embd     int
-	KeyLen   int
-	ValLen   int
-	CtxTrain int
+	Name, FileType, Adapter, BaseName, BaseRepo string
+	Arch                                        string
+	Layers                                      int
+	Heads                                       int
+	KVHeads                                     int
+	Embd                                        int
+	KeyLen                                      int
+	ValLen                                      int
+	CtxTrain                                    int
 
 	Embedding   bool // has a pooling type – an embedding/reranking model
 	Experts     int  // MoE: experts per layer (0 – a dense model)
@@ -119,14 +120,21 @@ func (g ggufInfo) kvPerToken() int64 {
 	return int64(g.Layers) * int64(kv) * int64(kl+vl) * 2
 }
 
-func readGGUF(path string) (ggufInfo, error) {
+func readGGUF(path string) (ggufInfo, error) { return readGGUFFields(path, false) }
+
+// During directory searches do not retain tokenizer vocabularies for hundreds of files.
+func readGGUFFields(path string, metadataOnly bool) (ggufInfo, error) {
 	g := ggufInfo{BOS: -1, EOS: -1, AddBOS: -1, AddEOS: -1}
 	f, err := os.Open(path)
 	if err != nil {
 		return g, err
 	}
 	defer f.Close()
-	r := bufio.NewReaderSize(f, 1<<16)
+	var source io.Reader = f
+	if metadataOnly {
+		source = io.LimitReader(f, 64<<20)
+	}
+	r := bufio.NewReaderSize(source, 1<<16)
 	var magic [4]byte
 	if _, err := io.ReadFull(r, magic[:]); err != nil || string(magic[:]) != "GGUF" {
 		return g, fmt.Errorf("to nie jest plik GGUF")
@@ -146,7 +154,7 @@ func readGGUF(path string) (ggufInfo, error) {
 		if err := binary.Read(r, binary.LittleEndian, &n); err != nil {
 			return "", err
 		}
-		if n > 1<<26 {
+		if n > 1<<26 || (metadataOnly && n > 1<<20) {
 			return "", fmt.Errorf("za długi tekst w GGUF")
 		}
 		b := make([]byte, n)
@@ -207,6 +215,16 @@ func readGGUF(path string) (ggufInfo, error) {
 				return g, err
 			}
 			switch key {
+			case "general.name":
+				g.Name = s
+			case "general.type":
+				g.FileType = s
+			case "adapter.type":
+				g.Adapter = s
+			case "general.base_model.0.name":
+				g.BaseName = s
+			case "general.base_model.0.repo_url":
+				g.BaseRepo = s
 			case "general.architecture":
 				g.Arch = s
 			case "tokenizer.ggml.model":
@@ -218,6 +236,30 @@ func readGGUF(path string) (ggufInfo, error) {
 			binary.Read(r, binary.LittleEndian, &et)
 			if err := binary.Read(r, binary.LittleEndian, &n); err != nil {
 				return g, err
+			}
+			if metadataOnly && strings.HasPrefix(key, "tokenizer.") {
+				// Tokenizer data is irrelevant here. Skip it without hashing or allocating token strings.
+				if n > 1<<24 {
+					return g, fmt.Errorf("zbyt długa tablica")
+				}
+				if et == 8 {
+					for k := uint64(0); k < n; k++ {
+						var length uint64
+						if binary.Read(r, binary.LittleEndian, &length) != nil || length > 1<<24 {
+							return g, fmt.Errorf("zły token")
+						}
+						if _, err := r.Discard(int(length)); err != nil {
+							return g, err
+						}
+					}
+				} else if width, ok := size[et]; ok {
+					if _, err := r.Discard(int(n) * width); err != nil {
+						return g, err
+					}
+				} else {
+					return g, fmt.Errorf("zły typ tokenów")
+				}
+				continue
 			}
 			hashTokens := key == "tokenizer.ggml.tokens" && et == 8 && n < 1<<22
 			if hashTokens {

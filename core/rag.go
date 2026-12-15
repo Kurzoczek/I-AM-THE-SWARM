@@ -206,7 +206,8 @@ func (a *App) handleLoRA(w http.ResponseWriter, r *http.Request) {
 			n++
 		}
 		f.Close()
-		if q.Model != "" {
+		// Dataset export must not silently retarget an enabled adapter.
+		if q.Model != "" && !cfg.LoRAEnabled {
 			a.cfg.Update(func(c *Config) { c.LoRAModel = q.Model })
 		}
 		logf("LoRA: przygotowano dane do douczania (%d wpisów) – %s", n, dataset)
@@ -221,7 +222,11 @@ func loraFor(cfg Config, model string) string {
 	if !cfg.LoRAEnabled || cfg.LoRAAdapter == "" || cfg.LoRAModel == "" {
 		return ""
 	}
-	if !strings.Contains(strings.ToLower(model), strings.ToLower(cfg.LoRAModel)) {
+	if cfg.LoRAExact {
+		if model != cfg.LoRAModel {
+			return ""
+		}
+	} else if !strings.Contains(strings.ToLower(model), strings.ToLower(cfg.LoRAModel)) {
 		return ""
 	}
 	if st, err := os.Stat(cfg.LoRAAdapter); err != nil || st.IsDir() {

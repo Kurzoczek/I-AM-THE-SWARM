@@ -108,11 +108,15 @@ func main() {
 	app.disc = newDiscovery(app)
 	app.adoptProcs() // models from the previous run keep running
 	go app.procWatch()
-	go app.disc.Run(ctx)
+	if !localLab() {
+		go app.disc.Run(ctx)
+	}
 	app.cl.resolve = app.disc.AddrOf
 	go app.watchIP()
 	go ensureLinger()
-	go app.updateLoop()
+	if !localLab() {
+		go app.updateLoop()
+	}
 	go app.watchBinary()
 	go app.desktopUpdateAsk()
 	go app.watchInstallResult()
@@ -122,7 +126,7 @@ func main() {
 	go app.securityLoop()
 	handler := app.routes()
 	go app.serveTLS(handler) // szyfrowany port: urządzenia roju (mTLS) i panel przez HTTPS
-	srv := &http.Server{Addr: fmt.Sprintf(":%d", snap.HTTPPort), Handler: handler, ReadHeaderTimeout: 15 * time.Second}
+	srv := &http.Server{Addr: listenAddr(fmt.Sprintf(":%d", snap.HTTPPort)), Handler: handler, ReadHeaderTimeout: 15 * time.Second}
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Nie można otworzyć portu %d: %v", snap.HTTPPort, err)
@@ -173,7 +177,9 @@ func (a *App) startServices() {
 		go a.ag.Run(a.ctx)
 		go a.sch.Run()
 		go a.rejoinLoop()
-		go a.ollamaServerLoop()
+		if !localLab() {
+			go a.ollamaServerLoop()
+		}
 		logf("Urządzenie %s działa w klastrze „%s”", a.cfg.Snapshot().Name, a.cfg.Snapshot().ClusterName)
 	})
 }

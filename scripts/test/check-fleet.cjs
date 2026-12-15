@@ -1,0 +1,142 @@
+// The download regression can be run with plain Node.js, without jsdom.
+async function checkLogDownload(){
+ const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm"),assert=require("node:assert/strict");
+ const js=fs.readFileSync(path.resolve(__dirname,"../../core/web/app.js"),"utf8");
+ const start=js.indexOf("async function downloadDeviceLog("),end=js.indexOf("async function showDevLog(",start);
+ assert(start>=0&&end>start,"log download implementation missing");
+ let request,downloaded,clicked=0,revoked=0,reply,notices=[];
+ const fakeLink={click(){clicked++},remove(){}};
+ const context={KEY:"test-secret",AbortController,Blob,
+   fetch:async(url,options)=>{request={url,options};return reply;},
+   toast:msg=>notices.push(msg),document:{body:{append(){}},createElement:()=>fakeLink},
+   URL:{createObjectURL(blob){downloaded=blob;return "blob:mock";},revokeObjectURL(){revoked++;}},
+   setTimeout:fn=>{fn();},};
+ vm.createContext(context);vm.runInContext(js.slice(start,end),context);
+ const button={disabled:false};
+ reply=new Response("sample log\n",{headers:{"Content-Type":"text/plain"}});
+ await context.downloadDeviceLog("node/one","app",button);
+ assert.equal(request.url,"/api/node/node%2Fone/local/logs?source=app&download=1");
+ assert(!request.url.includes("test-secret"));assert.equal(request.options.headers.Authorization,"Bearer test-secret");
+ assert.equal(request.options.redirect,"error");assert.equal(await downloaded.text(),"sample log\n");
+ assert.equal(fakeLink.download,"swarm-app.log");assert.equal(clicked,1);assert.equal(revoked,1);assert(!button.disabled);
+ reply=new Response("too big",{headers:{"Content-Length":String(32*1024*1024+1)}});
+ await context.downloadDeviceLog("node","app",button);assert.match(notices.at(-1),/32 MiB/);assert.equal(clicked,1);
+ let released=false;
+ reply={ok:true,headers:new Headers(),body:{getReader:()=>({read:async()=>({done:false,value:{byteLength:32*1024*1024+1}}),releaseLock(){released=true;}})}};
+ await context.downloadDeviceLog("node","app",button);assert(released);assert(request.options.signal.aborted);assert.equal(clicked,1);
+ reply=new Response("denied",{status:403});await context.downloadDeviceLog("node","app",button);assert.match(notices.at(-1),/403/);assert(!button.disabled);
+ console.log("OK authenticated log download, exact bytes, size limits, HTTP errors");
+}
+if(process.argv.includes("--log-only")){
+ checkLogDownload().catch(e=>{console.error(e);process.exitCode=1;});return;
+}
+const {JSDOM,VirtualConsole}=require("jsdom"),fs=require("fs"),assert=require("node:assert/strict");
+process.chdir(require("path").resolve(__dirname,"../.."));
+const read=n=>fs.readFileSync("core/web/"+n,"utf8");
+const time = new Date().toISOString();
+const device = {id:"a", name:"Winda", platform:"windows", http:"127.0.0.1:7777"};
+const job = {id:"one",kind:"tool",title:"Generowanie muzyki z wokalem",tool:"YuE2-Studio",
+  status:"running",attempts:1,node:"a",created:time,progress:35};
+const data = {
+  self:"a",me:{role:"admin",name:"qa"},now:time,info:{leaderAlive:true,leaderId:"a",role:"leader"},
+  state:{nodes:{a:device},settings:{clusterName:"Test"},jobs:{one:job},files:{},events:[]},
+  reports:{a:{metrics:{},limits:{mode:"auto"},models:[],tools:[],platform:"windows",appVersion:"1.0",receivedAt:time}}
+};
+
+const phone={id:"b",name:"Motorola",platform:"android",http:"192.168.10.2:7777"};
+data.state.nodes.b=phone;
+data.reports.b={...data.reports.a,platform:"android",metrics:{cores:6,cpuScope:"swarm",cpuPercent:26.3}};
+const events=[],errors=[],vc=new VirtualConsole();
+vc.on("jsdomError",e=>errors.push(String(e.cause?.stack||e.stack).slice(0,540)));
+const win=new JSDOM(read("index.html"),{url:"http://localhost/urzadzenia",pretendToBeVisual:true,runScripts:"dangerously",virtualConsole:vc}).window;
+const doc=win.document,$=sel=>doc.querySelector(sel);
+win.matchMedia=()=>({matches:false,addEventListener(){}});
+win.HTMLElement.prototype.scrollIntoView=()=>{};
+win.TextEncoder=TextEncoder;win.TextDecoder=TextDecoder;
+win.fetch=async(path,o={})=>{
+ events.push(path);let d={};
+ if(path==="/api/hello")d={setupDone:true,local:true,key:"test",langSetting:"pl"};
+ if(path==="/api/state")d=data;
+ if(path.startsWith("/api/node/")&&path.endsWith("config")){
+   const id=path.split("/")[3];d={config:{name:data.state.nodes[id].name,nodeId:id,limits:{},llama:{},dirs:{}},report:{id},metrics:{}};
+ }
+ if(path.startsWith("/i18n/"))d=JSON.parse(read(path.slice(1)));
+ if(path==="/api/local/config")d={config:{}};
+ if(path==="/api/local/model-library")d={linked:[],directory:"dir"};
+ if(path==="/api/local/model-library"&&o.body){
+  const q=JSON.parse(o.body);
+  const items=[{name:"Base",path:"/Base.gguf",meta:{arch:"llama"}},{name:"Wrong",path:"/Wrong.gguf",meta:{arch:"qwen2"}},
+   {name:"Tune",path:"/Tune.gguf",meta:{adapter:true}}];
+  if(q.action==="lora")d={items,adapter:q.path?{arch:"llama",base:"Base"}:null};
+  if(q.action==="scan"){assert(q.lora);d={items};}
+ }
+ if(path.startsWith("/api/hf/models?"))d=[{id:"example/Base",gguf:true,updated:time}];
+ if(path.includes("/local/logs"))d={version:"test",sources:[{id:"app",size:5,title:"test"}],source:"app",lines:["ok"]};
+ return Response.json(d);
+};
+const wait=()=>new Promise(r=>setTimeout(r,140));
+for(const file of ["i18n.js","help.js","workspace.js","app.js"]){
+ const script=doc.createElement("script");script.textContent=read(file);doc.body.append(script);
+}
+(async()=>{
+ await checkLogDownload();
+ await wait();assert($("#nav [data-t=urzadzenia]"),$("#main").textContent.slice(0,150));
+ $('[aria-controls="branch-urzadzenia"]').click();
+ for(const id of ["b","a","b"]){
+   events.length=0;$('#branch-urzadzenia [data-dev="'+id+'"]').click();await wait();
+   assert.deepEqual(events.filter(x=>x.startsWith("/api/node/")&&x.endsWith("config")),["/api/node/"+id+"/local/config"]);
+   assert.equal($("#e_name").value,data.state.nodes[id].name);
+ }
+ assert.match($("#devCPU").textContent,/CPU SWARM · 26.3%/);
+ data.reports.b.metrics={cores:6,cpuScope:"core",cpuPercent:0.1};await win.refresh();
+ assert.match($("#devCPU").textContent,/CPU SWARM Core · 0.1%/);
+ assert.equal($("#devCPU").textContent,$("#devList [data-row=b] [data-cpu]").textContent);
+ console.log("OK sidebar A/B, one config request per selection, live CPU scope");
+ $('[data-row=b] [data-action=logs]').click();await wait();
+ assert($("#dlCreate"));$("#dlCreate").click();await wait();assert.equal($("#dl_pre").textContent,"ok");win.closeModal();
+ delete data.reports.b;await win.refresh();$('[data-action=forget]').click();$("#removeCancel").click();await wait();
+ assert(!events.includes("/api/nodes/b"));console.log("OK log and offline cancel");
+ events.length=0;
+ const removeJob=win.jobAct("one","delete");$("#removeCancel").click();await removeJob;assert(!events.includes("/api/jobs/one"));
+ console.log("OK cancel job deletion");
+ win.goTab("siec");await wait();assert($("#ntPing"));
+ win.goTab("moc");$("#powerBench").click();assert($("#cpuThreads"));win.closeModal();
+ win.goTab("modele");await wait();assert($("#diskScan"));assert.equal($("#diskDir").textContent,"dir");
+ data.reports.a.downloads=[{id:"test",name:"Base.gguf",status:"pobieranie",done:5,total:10}];
+ await win.refresh();
+ assert.match($("#dlList").textContent,/50%/);
+ win.goTab("pamiec");await wait();
+ assert.match($("#dlList").textContent,/50%/);
+ $("#lora_adapter").value="/Tune.gguf";$("#loraCheck").click();await wait();
+ assert.equal($("#lora_model").value,"Base");assert($("#lora_model option[value=Wrong]").disabled);
+ assert.equal($("#loraQuery").value,"Base");$("#loraSearch").click();await wait();
+ assert.match($("#loraSearchResults").textContent,/example\/Base/);
+ $("#diskPath").value="/";$("#diskScan").click();await wait();
+ assert.equal($("#diskFound .diskModel:nth-of-type(2)").querySelectorAll("button").length,0);
+ assert.equal($("#diskFound .diskModel:nth-of-type(3)").querySelectorAll("button").length,1);
+ data.reports.a.downloads[0].done=8;await win.refresh();
+ assert.match($("#dlList").textContent,/80%/);
+ assert.equal($("#lora_adapter").value,"/Tune.gguf");
+ console.log("OK LoRA metadata, incompatible model, search, scan, shared monitor");
+ Object.assign(job,{rpc:["one","two"],rpcNodes:["a","b"],split:[.7,.3],runModel:"Base"});
+ Object.assign(data.reports.a,{rpcUse:["one","two"],rpcSplit:[.6,.4],loadedModel:"Base",metrics:{cpuPercent:93}});
+ for(let i=2;i<1000;i++){
+   const id="id"+i;
+   data.state.nodes[id]={...device,id,name:"Test "+i};
+   data.reports[id]={...data.reports.a,metrics:{cpuPercent:i===2?-1:12,cpuScope:"swarm"},downloads:[]};
+ }
+ await win.refresh();win.goTab("moc");await wait();
+ const cards=()=>doc.querySelectorAll("#powerClients article").length;
+ assert.equal(cards(),24);assert.match($("#fleetCount").textContent,/1000/);
+ assert.match($("#powerBalance").textContent,/60.0%/);assert.match($("#powerBalance").textContent,/40.0%/);
+ $("#fleetNext").click();assert.match($("#fleetCount").textContent,/25–48/);
+ for(const [filter,count] of [["offline",1],["high",1],["missing",1],["issues",3],["app",24]]){
+   $("#fleetFilter").value=filter;$("#fleetFilter").onchange();assert.equal(cards(),count,filter);
+ }
+ $("#fleetQuery").value="Test 999";$("#fleetQuery").oninput();assert.equal(cards(),1);
+ assert.match($("#powerClients").textContent,/CPU SWARM/);
+ data.reports.a.loadedModel="Other";await win.refresh();assert.match($("#powerBalance").textContent,/70.0%/);
+ assert.equal($("#fleetQuery").value,"Test 999");
+ console.log("OK 1000 simulated nodes, filtering, loaded vs planned split");
+ assert.deepEqual(errors,[]);console.log("OK full panel boot and navigation to network, compute, models");
+})().catch(err=>{console.error(err.message,err.stack.slice(0,400),errors.slice(0,2));process.exitCode=1;}).finally(()=>win.close());
