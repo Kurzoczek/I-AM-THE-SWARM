@@ -18,3 +18,12 @@ __pycache__/
 core/iamtheswarm
 core/swarm
 dist/
+# Local application state and test builds
+/dane/
+/Dane-testowe/
+/--test-*.exe
+/--testing-*.exe
+/I-AM-THE-SWARM-test.exe
+/I-AM-THE-SWARM--testing-*.exe
+/Monitor-Swarm.ps1
+/SWARM-MODELE-TESTING.ps1

@@ -4,6 +4,11 @@
 
 Les modifications les plus récentes en haut. La première section est ajoutée automatiquement à la description de chaque version sur GitHub.
 
+## 2026-12-19 – Dossiers des modèles et importation d’outils
+- Modèles et Appareils partagent le dossier par défaut. Le changer ne déplace aucun fichier et préserve les dossiers de recherche et de téléchargement.
+- Amélioration des chemins Unicode et de la validation ZIP/JSON. Vérification des copies, affichage des conflits de noms et déplacement individuel des modèles Whisper GGML depuis l’ancien dossier.
+- **Après un import ou un déplacement, vérifiez l’ancien dossier de chaque modèle.** L’import conserve l’original. Un conflit de noms peut empêcher le déplacement. Avant toute suppression, vérifiez que le modèle à destination est complet et fonctionne. **Amélioration prévue :** détecter et signaler automatiquement les fichiers restés dans l’ancien dossier.
+
 ## 2026-12-10 – Qualité, mises à jour, journal (revue senior)
 - **Les tests verrouillent les publications :** la CI lance `go vet` et les tests (avec détecteur de concurrence) avant de compiler – un test en échec n’atteint plus les appareils. Ajout d’un scan de sécurité (govulncheck, staticcheck, gosec).
 - **Mises à jour plus sûres :** signature ed25519 indépendante de GitHub (vérifiée avant l’installation ; activée avec une clé – voir docs/AKTUALIZACJE.md), déploiement par étapes avec « canari » (un mauvais build ne se propage pas à tout l’essaim) et retour à la version précédente quand une nouvelle boucle au redémarrage.

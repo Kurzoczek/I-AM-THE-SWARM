@@ -4,6 +4,11 @@
 
 Newest changes first. The first section goes automatically into every GitHub release description.
 
+## 2026-12-19 – Model folders and tool imports
+- Models and Devices share one default model store. Switching folders moves no files. Search and download folders remain independent.
+- Improved Unicode paths and ZIP/JSON validation. Added copy verification, name conflict details and moves for individual Whisper GGML models from the previous store.
+- **Check each model’s previous folder after importing or moving it.** Import keeps the original by design. A move can leave the source in place, for example after a name conflict. Verify the new model is complete and works before deleting anything. **Planned fix:** automatically check for and clearly report files left in the previous folder.
+
 ## 2026-12-10 – Quality, updates, logging (senior review)
 - **Tests gate releases:** CI runs `go vet` and tests (with the race detector) before building – a failing test no longer reaches devices. Added a security scan (govulncheck, staticcheck, gosec).
 - **Safer updates:** ed25519 signing independent of GitHub (verified before install; enabled with a key – see docs/AKTUALIZACJE.md), staged rollout with a “canary” (one bad build can’t cascade across the swarm) and a rollback to the previous version when a new one crash-loops.

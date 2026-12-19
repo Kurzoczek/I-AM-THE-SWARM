@@ -1450,6 +1450,11 @@ function allModelFiles(){
   for(const n of nodes())if(alive(n.id))for(const f of reportedFiles(rep(n.id)))m.set(f.name,f);
   return [...m.values()].sort((a,b)=>a.name.localeCompare(b.name));
 }
+function modelTransferLabel(phase){
+  if(phase==="source")return t("Sprawdzanie źródła SHA-256");
+  if(phase==="verify")return t("Sprawdzanie kopii SHA-256");
+  return t("Kopiowanie…");
+}
 function drawDiskModels(lora=null){
   const box=$("#diskModels"),url="/api/local/model-library";
   box.innerHTML=`<h3>Modele z dysku</h3>
@@ -1457,12 +1462,100 @@ function drawDiskModels(lora=null){
     <div class="row"><input id="diskPath" aria-label="Ścieżka na tym urządzeniu" placeholder="Ścieżka na tym urządzeniu">
     <button class="b2" id="diskPick" hidden>Wybierz folder</button><button class="b" id="diskScan">Wyszukaj</button></div>
     <p class="small">Dodaj ze ścieżki, aby używać oryginału. Importuj, aby utworzyć osobną kopię w folderze aplikacji.</p>
-    <code data-notr id="diskDir"></code>
+    <div class="row" style="margin-top:8px">
+      <button class="b2" id="diskRemember">Zapamiętaj folder wyszukiwania</button><button class="b2" id="diskSetDefault">Ustaw jako domyślny bez przenoszenia</button>
+      <button class="b2" id="diskResetDefault">Przywróć ustawienie fabryczne</button>
+    </div>
+    <p class="small">
+      <span>Folder domyślny</span>:
+      <code data-notr id="diskScanDefault" style="overflow-wrap:anywhere"></code>
+    </p>
+    <code hidden data-notr id="diskDir"></code><button class="b2" id="diskPrevious" hidden>Wyszukaj w poprzednim folderze</button>
     <div class="row"><p role="status" id="diskStatus"></p><button class="b2" id="diskCancel" hidden>Anuluj</button></div>
+    <progress id="diskProgress" hidden style="width:100%" aria-labelledby="diskStatus"></progress>
     <div id="diskFound"></div><div id="diskLinked"></div>`;
   const path=$("#diskPath"),cancel=$("#diskCancel"),status=$("#diskStatus"),scan=$("#diskScan"),pick=$("#diskPick"),
     dir=$("#diskDir"),found=$("#diskFound"),linked=$("#diskLinked");
-  let items=[],links=[],running=false;
+  let items=[],links=[],running=false,watch=0;
+  const progress=$("#diskProgress");
+  function displayTransfer(info){
+    progress.hidden=false;
+    const known=info.phase!=="copy"&&info.total>0;
+    if(known){progress.max=info.total;progress.value=info.done;}else progress.removeAttribute("value");
+    status.textContent=modelTransferLabel(info.phase)+" · "+info.name+" · "+
+      (known?Math.floor(100*info.done/info.total)+"% · "+fmtB(info.done)+" / ":"")+fmtB(info.total);
+  }
+  function stopWatching(){watch++;progress.hidden=true;}
+  function watchTransfer(resumed){
+    const token=++watch;
+    const poll=async()=>{
+      if(token!==watch||!box.isConnected)return;
+      try{
+        const data=await api(url+"?progress=1",{cache:"no-store"});
+        if(token!==watch||!box.isConnected)return;
+        if(data.active)displayTransfer(data);
+        else if(resumed){
+          stopWatching();running=false;
+          await run("");refresh();return;
+        }
+      }catch(e){if(token!==watch)return;}
+      if(token===watch&&box.isConnected)setTimeout(poll,900);
+    };
+    setTimeout(poll,450);
+  }
+
+  const setDefault=$("#diskSetDefault");
+  const resetDefault=$("#diskResetDefault");
+  const defaultLabel=$("#diskScanDefault");
+
+  let preferenceBusy=false;
+
+  function showScanDefault(data,fillPath=false){
+    defaultLabel.textContent=data.default||data.directory||"";
+    const prev=$("#diskPrevious");
+    prev.hidden=!data.previous;
+    prev.title=data.previous||"";
+    prev.onclick=()=>{path.value=data.previous;scan.click();};
+    if(fillPath && !path.value){
+      path.value=data.scanDefault||"";
+    }
+  }
+
+  async function changeScanDefault(reset,scanOnly=false){
+    if(running||preferenceBusy)return;
+
+    preferenceBusy=true;
+    setDefault.disabled=true;
+    resetDefault.disabled=true;
+
+    try{
+      const data=await api(url,{
+        method:"POST",
+        json:{
+          action:scanOnly?"setScanDefault":reset?"resetModelDefault":"setModelDefault",
+          path:reset?"":path.value
+        }
+      });
+
+      if(scanOnly){toast(t("Zapisano"));return;}
+      showScanDefault(data);
+      items=[];found.replaceChildren();dir.textContent=data.directory;
+      if(STOR[S.self])await storLoad(S.self);
+      storRedraw();refresh();
+      toast("Zapisano");
+    }catch(e){
+      toast(e.message);
+    }finally{
+      preferenceBusy=false;
+      setDefault.disabled=false;
+      resetDefault.disabled=false;
+    }
+  }
+
+  $("#diskRemember").onclick=()=>changeScanDefault(false,true);
+  setDefault.onclick=()=>changeScanDefault(false);
+  resetDefault.onclick=()=>changeScanDefault(true);
+
   box.repaint=()=>rows(found,items,false);
   function rows(el,models,saved){
     el.replaceChildren();
@@ -1472,12 +1565,25 @@ function drawDiskModels(lora=null){
       const row=document.createElement("div");row.className="diskModel";
       row.innerHTML=`<div><b data-notr>${esc(m.name)}</b> · ${m.missing?t("Brak pliku"):fmtB(m.size)}<br><small data-notr>${esc(m.path)}</small></div>`;
       const match=lora&&compareLoRA(lora.adapter,m);
+      if(m.conflicts?.length){
+        const note=document.createElement("div");
+        note.className="small";
+        note.style.cssText="color:var(--warn);white-space:pre-line;overflow-wrap:anywhere";
+        note.setAttribute("data-notr","");
+        note.textContent=t("Ta nazwa jest już zajęta w magazynie. Plik źródłowy pozostaje na miejscu.")+"\n"+m.conflicts.join("\n");
+        row.firstElementChild.append(note);
+      }
       if(lora&&!saved){
         const note=document.createElement("div");note.className="small";note.textContent=t(matchLabels[match]);row.firstElementChild.append(note);
       }
       const button=(label,action)=>{
         const btn=document.createElement("button");btn.className="b2"+(action==="unlink"?" danger":"");btn.textContent=t(label);
+        if(m.conflicts?.length && ["move","import","link"].includes(action)){
+          btn.dataset.conflict="1";
+          btn.disabled=true;
+        }
         btn.onclick=async()=>{
+          if(action==="move"&&!await confirmRemoval(m.path,t("Przenieś")+" → "+defaultLabel.textContent,t(label)))return;
           if(action==="adapter"){lora.pick(m);return;}
           if(action==="unlink"&&!await confirmRemoval(m.path,t("Usunięte zostanie tylko powiązanie. Plik pozostanie na dysku."),t(label)))return;
           run(action,m);
@@ -1489,7 +1595,7 @@ function drawDiskModels(lora=null){
       else if(match==="conflict"){el.append(row);continue;}
       else{
         if(!links.some(x=>x.path===m.path))button("Dodaj ze ścieżki","link");
-        button("Importuj","import");
+        button("Importuj","import");if(m.movable)button("Przenieś","move");
       }
       el.append(row);
     }
@@ -1499,9 +1605,11 @@ function drawDiskModels(lora=null){
     running=true;
     const ctrl=new AbortController();
     cancel.onclick=()=>ctrl.abort();
-    cancel.hidden=!["scan","import"].includes(action);
+    cancel.hidden=!["scan","import","move"].includes(action);
     box.querySelectorAll("button,input").forEach(el=>el.disabled=el!==cancel);
-    status.textContent=t(action==="import"?"Kopiowanie…":"Wczytywanie…");
+    let resume=false;
+    status.textContent=t((action==="import"||action==="move")?"Kopiowanie…":"Wczytywanie…");
+    if((action==="import"||action==="move")){progress.hidden=false;progress.removeAttribute("value");watchTransfer(false);}
     try{
       const data=await api(url,{signal:ctrl.signal,json:action?{action,path:m.path||path.value.trim(),id:m.id,lora:!!lora}:undefined});
       if(!box.isConnected)return;
@@ -1511,13 +1619,20 @@ function drawDiskModels(lora=null){
         items=data.items;
         status.textContent=t("Znaleziono")+" "+items.length+" · "+t("Pominięto")+" "+data.skipped+(data.limited?" · "+t("Osiągnięto limit. Wybierz mniejszy folder."):"");
       }else{
-        dir.textContent=data.directory;pick.hidden=!data.picker;links=data.linked;
-        if(action==="import")items=items.filter(x=>x.id!==m.id);
-        if(action){status.textContent=t("Zapisano");refresh();if(lora)await lora.inspect(action==="unlink"?"":m.name);}
+        dir.textContent=data.directory;showScanDefault(data,!action);pick.hidden=!data.picker;links=data.linked;
+        if(!action&&data.transfer?.active){
+          resume=true;displayTransfer(data.transfer);watchTransfer(true);
+        }
+        if((action==="import"||action==="move"))items=items.filter(x=>x.id!==m.id);
+        if(action){status.textContent=t("Zapisano")+((action==="import"||action==="move")?" · "+(data.imported||data.directory):"");refresh();if(lora)await lora.inspect(action==="unlink"?"":m.name);}
       }
       rows(found,items,false);rows(linked,links,true);
     }catch(e){status.textContent=ctrl.signal.aborted?t("Anulowano"):e.message;}
-    finally{running=false;cancel.hidden=true;box.querySelectorAll("button,input").forEach(el=>el.disabled=false);}
+    finally{
+      cancel.hidden=true;
+      if(!resume){stopWatching();running=false;box.querySelectorAll("button,input").forEach(el=>el.disabled=!!el.dataset.conflict);}
+      else box.querySelectorAll("button,input").forEach(el=>el.disabled=true);
+    }
   }
   path.oninput=()=>{items=[];found.replaceChildren();};
   path.onkeydown=e=>{if(e.key==="Enter")scan.click();};
@@ -1867,6 +1982,29 @@ async function hfGgufOf(repo){
   let r=[]; try{ r=await api("/api/hf/models?"+new URLSearchParams({search:name,library:"gguf",sort:"downloads",limit:"30"})); }catch(e){ modal(`<h3>Wersje GGUF</h3><p style="color:var(--err)">${esc(e.message)}</p><button class="b2" onclick="closeModal()">Zamknij</button>`); return; }
   modal(`<h3>Wersje GGUF: ${esc(name)}</h3><p class="small muted">Konwersje do formatu GGUF przygotowane przez społeczność – działają w roju (llama.cpp). Sprawdź zaufanie autora.</p>${r.length?hfTable(r):'<div class="muted small">Nie znaleziono wersji GGUF.</div>'}<div style="margin-top:10px"><button class="b2" onclick="closeModal()">Zamknij</button></div>`);
 }
+async function setPreferredModel(name){
+  if(!can("admin")) return;
+
+  if(await saveSettings(st=>{
+    st.defaultModel=st.defaultModel===name?"auto":name;
+  })){
+    toast(t("Zapisano"));
+    updModels();
+  }
+}
+
+function preferredModelButton(name){
+  const active=S.state.settings.defaultModel===name;
+
+  return `<button class="b2"
+    data-model="${esc(name)}"
+    aria-pressed="${active}"
+    ${can("admin")?"":"disabled"}
+    title="${esc(t("Model domyślny dla „auto”"))}"
+    onclick="setPreferredModel(this.dataset.model)"
+    style="padding:2px 8px;color:${active?"var(--acc)":"var(--text)"}">${active?"★":"☆"}</button>`;
+}
+
 function updModels(){
   drawModelCluster(true);
   drawModelFiles();
@@ -1880,7 +2018,7 @@ function updModels(){
     let size=0; const cells=ns.map(n=>{ const r=rep(n.id); const m=r&&(r.models||[]).find(x=>x.name===name); if(!m) return `<td class="muted">·</td>`; if(m.size) size=m.size;
       if(m.loaded) return `<td style="color:var(--acc2)">●</td>`; if(m.source!=="local") return `<td title="${esc(m.source)}">✓ ${esc(m.source)}</td>`;
       const fits = m.size*1.15+268435456 <= r.ramBudget; return `<td style="color:${fits?"var(--text)":"var(--warn)"}">${fits?"✓":"◐"}</td>`; }).join("");
-    return `<tr><td>${esc(name)}</td><td class="small">${size?fmtB(size):"—"}</td>${cells}</tr>`; }).join("")}</table>`:`<div class="muted">Żadne urządzenie nie zgłosiło modeli. Pobierz model poniżej albo ustaw folder modeli / serwer Ollama w zakładce Urządzenia.</div>`);
+    return `<tr><td>${preferredModelButton(name)} ${esc(name)}</td><td class="small">${size?fmtB(size):"—"}</td>${cells}</tr>`; }).join("")}</table>`:`<div class="muted">Żadne urządzenie nie zgłosiło modeli. Pobierz model poniżej albo ustaw folder modeli / serwer Ollama w zakładce Urządzenia.</div>`);
   updateDownloads();
 }
 function updateDownloads(){
@@ -2549,17 +2687,24 @@ function vNarzedzia(){
     <div style="flex:0 0 auto"><button class="b2" onclick="toolDialog(false)">▶ Uruchom narzędzie</button> <button class="b2" onclick="goHelp('narzedzia')">❓ Pomoc</button></div></div>
    <p class="muted small">Narzędzia to programy uruchamiane przez rój: obrazy, muzyka, wideo, mowa, transkrypcja, konwersje. Każde urządzenie ma własną listę – rój zleca zadanie temu, które ma narzędzie o potrzebnym przeznaczeniu i dość pamięci. Tryby czatu 🖼 Obraz, 🎬 Wideo i 🎵 Muzyka korzystają właśnie z nich.</p>
    <div style="overflow:auto"><table id="toolT"><tr><td class="muted">Wczytywanie narzędzi z urządzeń…</td></tr></table></div></div>
-  <div class="grid" style="margin-top:14px;grid-template-columns:repeat(auto-fill,minmax(360px,1fr))">
+  <div class="grid" style="margin-top:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr))">
    <div class="card"><h3>Dodaj narzędzia</h3>
     <label>Urządzenie</label><select id="tnNode">${nodes().map(n=>`<option value="${n.id}" ${n.id===sel?"selected":""}>${esc(n.name)} – ${platIcon(n.platform)}</option>`).join("")}</select>
     <label>Szablon</label><select id="tnPre">${Object.keys(TOOL_PRESETS).map(k=>`<option>${esc(k)}</option>`).join("")}</select>
     <div id="tnNote" class="small muted" style="margin-top:6px"></div>
-    <div class="row" style="margin-top:10px"><button class="b" id="tnAdd">+ Dodaj i dostosuj</button></div></div>
+    <div class="row" style="margin-top:10px"><button class="b" id="tnAdd">+ Dodaj i dostosuj</button></div>
+    <div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="b2" id="tnJson">Wczytaj JSON z dysku</button>
+    <button class="b2" id="tnZip">Wczytaj ZIP z dysku</button></div>
+    <p class="muted small" id="tnLocal">Paczki ZIP wymagają lokalnego panelu administratora na wybranym urządzeniu.</p></div>
    <div class="card" id="progBox"><h3>Programy dla narzędzi i usług</h3><div class="muted small">Wczytywanie…</div></div>
   </div>`;
   const note=()=>{ const t=TOOL_PRESETS[$("#tnPre").value]; $("#tnNote").innerHTML=esc(t.note||"")+(t.needs?` <br>Potrzebny program: <b>${esc(instName(t.needs))}</b> – zainstalujesz go obok, w sekcji „Programy”.`:""); };
   $("#tnPre").onchange=note; note();
-  $("#tnNode").onchange=e=>{ store.set("toolNode",e.target.value); drawPrograms(); };
+  const packageAccess=()=>{ const ok=toolLocal($("#tnNode").value); $("#tnZip").disabled=!ok; $("#tnLocal").hidden=ok; };
+  packageAccess();
+  $("#tnNode").onchange=e=>{ store.set("toolNode",e.target.value); drawPrograms(); packageAccess(); };
+  $("#tnJson").onclick=()=>toolReadJSON($("#tnNode").value,null);
+  $("#tnZip").onclick=()=>toolReadZIP($("#tnNode").value);
   $("#tnAdd").onclick=async()=>{ const nid=$("#tnNode").value; if(!TOOLSETS[nid]) await loadToolsets(); const t=JSON.parse(JSON.stringify(TOOL_PRESETS[$("#tnPre").value]));
     const ts=TOOLSETS[nid]||{}; if(ts.os==="windows"&&t.command==="python3") t.command="python";
     toolEditor(nid,null,t); };
@@ -2576,7 +2721,7 @@ function updToolsTable(){
     ts.tools.forEach((x,i)=>rows.push(`<tr><td><b>${esc(x.title||x.name)}</b><div class="small muted">${esc(x.name)}${x.note?" · "+esc(x.note.slice(0,120)):""}</div></td>
      <td>${PURPOSE_PL[x.purpose]||esc(x.purpose||"—")}</td><td>${esc(n.name)}</td>
      <td class="small">${x.found?`<span style="color:var(--ok)">✓</span> <span class="muted">${esc(x.found)}</span>`:`<span style="color:var(--warn)">✗ nie znaleziono „${esc(x.command)}”</span>${x.needs?` – <a href="#" onclick="installProg('${n.id}','${esc(x.needs)}');return false">zainstaluj ${esc(instName(x.needs))}</a>`:""}`}</td>
-     <td style="white-space:nowrap"><button class="b2" onclick="toolEditor('${n.id}',${i})">Edytuj</button><button class="b2" onclick="toolCopy('${n.id}',${i})">Kopiuj na…</button><button class="b2 danger" onclick="toolDel('${n.id}',${i})">✕</button></td></tr>`));
+     <td style="white-space:nowrap"><button class="b2" onclick="toolEditor('${n.id}',${i})">Edytuj</button><button class="b2" onclick="toolCopy('${n.id}',${i})">Kopiuj na…</button>${toolLocal(n.id)?`<button class="b2" onclick="toolExportZIP(${i})">Eksportuj ZIP</button>`:""}<button class="b2 danger" onclick="toolDel('${n.id}',${i})">✕</button></td></tr>`));
   }
   const off=nodes().filter(n=>!alive(n.id));
   t.innerHTML=`<tr><th>Narzędzie</th><th>Do czego</th><th>Urządzenie</th><th>Program</th><th></th></tr>`+(rows.join("")||`<tr><td colspan="5" class="muted">Żadne urządzenie nie ma jeszcze narzędzi – dodaj pierwsze z szablonu poniżej.</td></tr>`)+
@@ -2600,6 +2745,116 @@ function toolCopy(nid,i){
       const list=ts.tools.map(stripFound).filter(t=>t.name!==x.name).concat([x]); try{ await saveToolset(c.value,list); }catch(e){ toast(nodeName(c.value)+": "+e.message); } }
     closeModal(); toast("Skopiowano"); };
 }
+// Portable tools. Full packages are deliberately limited to the local admin.
+function toolLocal(nid){return nid===S.self && HELLO.local && can("admin");}
+function toolPackage(json,file,headers={}){
+  return api("/api/tool-package",{method:"POST",headers:{"X-Swarm-Package":"1",...(file?{"Content-Type":"application/zip"}:{}),...headers},json,body:file});
+}
+function toolFile(accept,read){
+  const input=document.createElement("input");input.type="file";input.accept=accept;
+  input.onchange=async()=>{const file=input.files[0];if(!file)return;
+    try{await read(file);}catch(e){toast(e.message);}
+  };
+  input.click();
+}
+function toolJSON(text){
+  const o=JSON.parse(text.replace(/^\uFEFF/,""));
+  if(!o || typeof o.name!=="string" || typeof o.command!=="string" || !o.command.trim() ||
+    !/^[\w.-]+$/.test(o.name) || (o.needs && (typeof o.needs!=="string"||!/^[\w.-]+$/.test(o.needs))) ||
+    (o.args!=null&&(!Array.isArray(o.args)||o.args.some(x=>typeof x!=="string"))) ||
+    (o.params!=null&&(!Array.isArray(o.params)||o.params.some(x=>!x||typeof x.name!=="string"))) ||
+    ["timeoutMin","minRamMb"].some(k=>o[k]!=null&&!Number.isSafeInteger(o[k])) ||
+    ["title","workDir","note","purpose","stdin","outputGlob"].some(k=>o[k]!=null&&typeof o[k]!=="string"))throw Error("Nieprawidłowa definicja narzędzia");
+  return stripFound(o);
+}
+function toolReadJSON(nid,idx){
+  toolFile(".json,application/json",async file=>{
+    if(file.size>1048576)throw Error("JSON > 1 MiB");
+    const o=toolJSON(await file.text());
+    if(!TOOLSETS[nid])await loadToolsets();
+    closeModal();toolEditor(nid,idx,o);
+  });
+}
+function toolPreview(p){
+  return `<p class="small">${p.files.length} · ${(p.size/1048576).toFixed(2)} MiB</p>
+  <pre style="max-height:28vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere" dir="ltr">${esc(JSON.stringify(p.tool,null,2))}</pre>
+  <details><summary>Pliki w paczce</summary><pre style="max-height:25vh;overflow:auto" dir="ltr">${esc(p.files.join("\n")||"—")}</pre></details>`;
+}
+function toolReadZIP(nid){
+  if(!toolLocal(nid))return;
+  toolFile(".zip,application/zip",async file=>{
+    const p=await toolPackage(undefined,file);
+    modal(`<h3>Importuj narzędzie</h3><b>${esc(file.name)} → ${esc(nodeName(nid))}</b>
+      <p style="color:var(--warn)">Instaluj tylko z zaufanego źródła. Sprawdź polecenie i argumenty. Rój może uruchomić narzędzie po dodaniu.</p>
+      ${toolPreview(p)}
+      <label>Nazwa (bez spacji)</label><input id="tpName" value="${esc(p.tool.name)}">
+      <p class="small muted" id="tpConflict"></p>
+      <div class="row"><button class="b" id="tpInstall">Dodaj do narzędzi</button><button class="b2" id="tpCancel" onclick="closeModal()">Anuluj</button></div>`);
+    cancelModalWork=()=>{toolPackage({action:"cancel",upload:p.upload}).catch(()=>{});};
+    const install=$("#tpInstall"),input=$("#tpName"),conflict=$("#tpConflict");
+    input.oninput=()=>{
+      const name=input.value.trim();
+      const taken=(TOOLSETS[nid]?.tools||[]).some(t=>t.name.toLowerCase()===name.toLowerCase());
+      conflict.textContent=taken?"Na tym urządzeniu jest już narzędzie o tej nazwie":"";
+      install.disabled=taken||!/^[\w-][\w.-]{0,95}$/.test(name);
+    };input.oninput();
+    install.onclick=async()=>{
+      install.disabled=input.disabled=$("#tpCancel").disabled=true;
+      install.closest(".modal").onclick=null;
+      try{
+        await toolPackage({action:"install",upload:p.upload,digest:p.digest,name:input.value.trim()});
+        if(install.isConnected){cancelModalWork=null;closeModal();}toast("Zapisano narzędzie");
+        await loadToolsets();updToolsTable();
+      }catch(e){toast(e.message);if(install.isConnected){input.disabled=$("#tpCancel").disabled=false;input.oninput();}}
+    };
+  });
+}
+const toolDocument=()=>typeof window.SwarmApp?.saveToolDocument==="function";
+function toolFolderHTML(id,value=""){
+  return `<div class="row"><input id="${id}" style="flex:3;min-width:0" value="${esc(value)}"><button class="b2" id="${id}Pick">Wybierz folder</button></div>`;
+}
+function toolBindFolder(id){
+  const input=$("#"+id),pick=$("#"+id+"Pick");
+  pick.onclick=async()=>{try{
+    pick.disabled=true;const r=await toolPackage({action:"pick",folder:input.value});if(r.folder){input.value=r.folder;input.dispatchEvent(new Event("input"));}
+  }catch(e){toast(e.message);}finally{pick.disabled=false;}};
+}
+async function toolWrite(action,btn,folder){
+  const document=toolDocument();btn.disabled=true;
+  try{
+    const r=await toolPackage({...action,folder,document});
+    if(document)window.SwarmApp.saveToolDocument(r.name);
+    else toast("✓ "+r.path);
+    return true;
+  }catch(e){toast(e.message);return false;}finally{btn.disabled=false;}
+}
+function toolExportZIP(index){
+  const t=TOOLSETS[S.self].tools[index];
+  const src=t.workDir&&!t.workDir.includes("{")?t.workDir:(/^(?:[a-z]:[\\/]|\/)/i.test(t.command)?t.command.replace(/[\\/][^\\/]+$/,""):"");
+  modal(`<h3>Eksportuj ZIP</h3><b>${esc(t.title||t.name)}</b>
+    ${t.found?`<p class="small" style="overflow-wrap:anywhere">${esc(t.found)}</p>`:""}
+    <label>Folder z plikami narzędzia</label>${toolFolderHTML("tpSource",src)}
+    <p class="muted small">ZIP zawiera cały folder, także pliki ukryte. Sprawdź, czy nie ma w nim haseł, kluczy ani prywatnych danych. Puste pole zapisuje samą definicję. Programy i modele spoza folderu trzeba zapewnić oddzielnie.</p>
+    <button class="b2" id="tpScan">Sprawdź zawartość</button><div id="tpPreview"></div>
+    ${toolDocument()?"":'<label>Folder docelowy</label>'+toolFolderHTML("tpDest")}
+    <div class="row" style="margin-top:12px"><button class="b" id="tpSave" disabled>Zapisz ZIP</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
+  if(toolDocument())$("#tpSourcePick").hidden=true;else{toolBindFolder("tpSource");toolBindFolder("tpDest");}
+  const input=$("#tpSource"),save=$("#tpSave"),scan=$("#tpScan"),preview=$("#tpPreview");
+  let plan;
+  input.oninput=()=>{preview.innerHTML="";save.disabled=true;plan=null;};
+  scan.onclick=async()=>{
+    input.oninput();scan.disabled=true;
+    const root=input.value.trim();
+    try{
+      const p=await toolPackage({action:"scan",name:t.name,root});
+      if(root!==input.value.trim())return;
+      preview.innerHTML=(p.files.length?"":'<p style="color:var(--warn)"><b>ZIP zawiera tylko definicję. Brak plików programu.</b></p>')+toolPreview(p);
+      plan={action:"export",name:t.name,root,digest:p.digest};save.disabled=false;
+    }catch(e){toast(e.message);}finally{scan.disabled=false;}
+  };
+  save.onclick=async()=>{if(plan&&await toolWrite(plan,save,$("#tpDest")?.value.trim())&&save.isConnected)closeModal();};
+}
+
 // edytor narzędzia – formularz zamiast JSON (JSON dostępny dla zaawansowanych)
 function toolEditor(nid,idx,preset){
   const ts=TOOLSETS[nid]||{tools:[]};
@@ -2618,8 +2873,10 @@ function toolEditor(nid,idx,preset){
    <h3 style="margin-top:12px">Parametry (pola w oknie uruchamiania)</h3>
    <div style="overflow:auto"><table id="teP"><tr><th>Nazwa</th><th>Etykieta</th><th>Typ</th><th>Domyślnie</th><th>Opcje</th><th></th></tr>${(t.params||[]).map(prow).join("")}</table></div>
    <button class="b2" id="teAddP" style="margin-top:6px">+ Parametr</button>
-   <div class="row"><div><label>Pliki wyników</label><input id="teGlob" value="${esc(t.outputGlob||"*")}"></div><div><label>Min. RAM (MB)</label><input id="teRam" type="number" value="${t.minRamMb||0}"></div><div><label>Limit czasu (min)</label><input id="teTo" type="number" value="${t.timeoutMin||60}"></div></div>
+   <div class="row"><div><label>Pliki wyników</label><input id="teGlob" value="${esc(t.outputGlob||"*")}"></div><div><label>Min. RAM (MB)</label><input id="teRam" type="number" value="${t.minRamMb||0}"></div><div><label>Limit czasu (min)</label><input id="teTo" type="number" value="${t.timeoutMin??60}"></div></div>
    <label class="check"><input type="checkbox" id="teRes" ${t.resumable?"checked":""}> Można wznowić po przerwie (program obsługuje SWARM_RESUME)</label>
+   <div class="row" style="margin-top:8px"><button class="b2" id="teRead">Wczytaj JSON z dysku</button>${toolLocal(nid)?'<button class="b2" id="teWrite">Eksportuj do JSON</button>':""}</div>
+   <div id="teDest" hidden><label>Folder docelowy</label>${toolFolderHTML("teFolder")}<button class="b" id="teWriteGo">Zapisz JSON</button></div>
    <details style="margin-top:8px"><summary class="small">Zaawansowane: definicja JSON</summary><textarea id="teJson" style="min-height:160px;font-family:ui-monospace,Consolas,monospace;font-size:12px"></textarea><button class="b2" id="teFromJson">Wczytaj z JSON</button></details>
    <div class="row" style="margin-top:12px"><button class="b" id="teSave">Zapisz na urządzeniu</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
   const collect=()=>{ const o={...t,name:$("#teName").value.trim(),title:$("#teTitle").value.trim(),purpose:$("#tePur").value,command:$("#teCmd").value.trim(),workDir:$("#teWd").value.trim(),
@@ -2629,11 +2886,18 @@ function toolEditor(nid,idx,preset){
   const sync=()=>{ $("#teJson").value=JSON.stringify(collect(),null,2); };
   document.querySelector(".modal details").ontoggle=sync;
   $("#teAddP").onclick=()=>{ $("#teP").insertAdjacentHTML("beforeend",prow({name:"",label:"",type:"text",default:""})); };
-  $("#teFromJson").onclick=()=>{ let o; try{ o=JSON.parse($("#teJson").value); }catch(e){ toast("Błąd JSON: "+e.message); return; } closeModal(); toolEditor(nid,idx,o); };
+  $("#teRead").onclick=()=>toolReadJSON(nid,idx);
+  if($("#teWrite")){
+    const exportJSON=btn=>toolWrite({action:"json",definition:collect()},btn,$("#teFolder").value.trim());
+    $("#teWrite").onclick=e=>{if(toolDocument())exportJSON(e.target);else $("#teDest").hidden=false;};
+    toolBindFolder("teFolder");$("#teWriteGo").onclick=e=>exportJSON(e.target);
+  }
+  $("#teFromJson").onclick=()=>{ let o; try{ o=toolJSON($("#teJson").value); }catch(e){ toast("Błąd JSON: "+e.message); return; } closeModal(); toolEditor(nid,idx,o); };
   $("#teSave").onclick=async()=>{
     const o=collect(); if(!/^[\w.-]+$/.test(o.name)){ toast("Nazwa: tylko litery, cyfry, - _ ."); return; }
     if(!o.command){ toast("Podaj program"); return; }
     if(!TOOLSETS[nid]) await loadToolsets();
+    if(!TOOLSETS[nid]||TOOLSETS[nid].error){toast("Urządzenie niedostępne");return;}
     const list=(TOOLSETS[nid].tools||[]).map(stripFound);
     if(idx===null||idx===undefined){ if(list.some(x=>x.name===o.name)){ toast("Na tym urządzeniu jest już narzędzie o tej nazwie"); return; } list.push(o); } else list[idx]=o;
     try{ await saveToolset(nid,list); closeModal(); toast("Zapisano narzędzie"); }catch(e){ toast(e.message); }
@@ -2809,7 +3073,7 @@ function storNodeHTML(n){
     <div class="small muted">Wolne ${fmtB(st.free)} z ${fmtB(st.total)} na tym dysku · pobrane modele zajmują ${fmtB(st.used)}</div>`;
   if(mv.running){
     const pct=mv.total>0?Math.round(mv.done/mv.total*100):0;
-    h+=`<div class="row" style="margin-top:6px;justify-content:space-between;flex-wrap:nowrap"><span class="small">⏳ Przenoszę modele: ${fmtB(mv.done)} z ${fmtB(mv.total)}</span>${op?`<button class="b2" onclick="storCancel('${nid}')">Anuluj</button>`:""}</div>
+    h+=`<div class="row" style="margin-top:6px;justify-content:space-between;flex-wrap:nowrap"><span class="small">⏳ ${mv.phase?esc(modelTransferLabel(mv.phase)):"Przenoszę modele"} · ${fmtB(mv.done)} z ${fmtB(mv.total)}</span>${op?`<button class="b2" onclick="storCancel('${nid}')">Anuluj</button>`:""}</div>
       <div class="bar"><i style="width:${pct}%"></i></div>
       <div class="small muted">Silnik jest zatrzymany na czas przenoszenia plików i uruchamia się ponownie przy następnym zadaniu.</div>`;
   } else if(x.picked){
@@ -2817,7 +3081,7 @@ function storNodeHTML(n){
     h+=`<div style="margin-top:6px;border:1px solid var(--acc);border-radius:8px;padding:8px">
       <div class="small" style="overflow-wrap:anywhere">${p.copy>0?`Modele trafią do ${esc(p.directory)}: do skopiowania ${fmtB(p.copy)}, wolne tam ${fmtB(p.free)}.`:`Modele trafią do ${esc(p.directory)}: to ten sam dysk, więc nic nie jest kopiowane.`}</div>
       ${tight?`<div class="small" style="color:var(--err)">Za mało tam miejsca.</div>`:""}
-      <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="b2" onclick="storUnpick('${nid}')">Anuluj</button><button class="b" ${tight?"disabled":""} onclick="storStart('${nid}',STOR['${nid}'].picked.path)">Przenieś</button></div></div>`;
+      <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="b2" onclick="storUnpick('${nid}')">Anuluj</button>${nid===S.self?`<button class="b2" onclick="storSetDefault('${nid}',false,true)">${esc(t("Ustaw jako domyślny"))} · ${esc(p.path)}</button>`:""}<button class="b" ${tight?"disabled":""} onclick="storStart('${nid}',STOR['${nid}'].picked.path)">Przenieś</button></div></div>`;
   } else if(x.typing){
     const d=x.d, sug=d.suggestions||[];
     h+=`<div style="margin-top:6px;border:1px solid var(--line);border-radius:8px;padding:8px">
@@ -2827,8 +3091,32 @@ function storNodeHTML(n){
       <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="b2" onclick="storUntype('${nid}')">Anuluj</button><button class="b" onclick="storPick('${nid}',$('#stp_${nid}').value)">Dalej</button></div></div>`;
   } else if(op){
     h+=`<div class="row" style="margin-top:6px"><button class="b2" ${x.asking?"disabled":""} onclick="storChoose('${nid}')">${x.asking?"⏳":"📁"} Przenieś do innego folderu</button>
-      ${st.chosen?`<button class="b2" onclick="storStart('${nid}',null)">↩ Z powrotem do folderu aplikacji</button>`:""}</div>`;
+      ${st.chosen?`<button class="b2" onclick="storStart('${nid}',null)">↩ Z powrotem do folderu domyślnego</button>`:""}</div>`;
   }
+  if(!mv.running && st.factory!==undefined){
+    h+=`<div class="small muted" style="overflow-wrap:anywhere;margin-top:8px">
+      ${esc(t("Folder domyślny"))}: ${esc(st.default)}
+    </div>`;
+
+    if(op){
+      h+=`<div class="row" style="margin-top:5px">
+        <button class="b2"
+          data-node="${esc(nid)}"
+          ${st.directory===st.default?"disabled":""}
+          onclick="storSetDefault(this.dataset.node)">
+          ${esc(t("Ustaw jako domyślny"))}
+        </button>
+
+        <button class="b2"
+          data-node="${esc(nid)}"
+          ${st.default===st.factory?"disabled":""}
+          onclick="storSetDefault(this.dataset.node,true)">
+          ${esc(t("Przywróć ustawienie fabryczne"))}
+        </button>
+      </div>`;
+    }
+  }
+
   if(!mv.running){
     const went=(mv.moved||[]).filter(f=>!f.error), stayed=(mv.moved||[]).filter(f=>f.error);
     went.forEach(f=>{ h+=`<div class="small" style="color:var(--ok);margin-top:4px">${f.note?"Folder zmieniony: "+esc(f.note)+".":`Przeniesiono: modele (${fmtB(f.bytes)}).`}</div>`; });
@@ -2837,6 +3125,22 @@ function storNodeHTML(n){
   if(x.error) h+=`<div class="small" style="color:var(--err);margin-top:4px;word-break:break-word">${esc(x.error)}</div>`;
   return h+`</div>`;
 }
+function storSetDefault(nid,reset=false,picked=false){
+  storGuard(nid,async x=>{
+    const r=await api(
+      nid===S.self?"/api/local/models/storage":`/api/node/${encodeURIComponent(nid)}/local/models/storage`,
+      {
+        method:"POST",
+        json:reset?{resetDefault:true}:{setDefault:true,directory:picked?x.picked.path:undefined}
+      }
+    );
+
+    x.d.storage=r.storage;x.picked=null;
+
+    toast(t("Zapisano"));
+  });
+}
+
 function storRedraw(){ drawModelDirs(false); }
 async function storGuard(nid,work){ const x=STOR[nid]; x.error=null; try{ await work(x); }catch(e){ x.error=e.message; } storRedraw(); }
 function storChoose(nid){
@@ -2851,7 +3155,9 @@ function storPick(nid,path){
 }
 function storUnpick(nid){ STOR[nid].picked=null; storRedraw(); }
 function storUntype(nid){ STOR[nid].typing=false; storRedraw(); }
-function storStart(nid,directory){
+async function storStart(nid,directory){
+  const state=STOR[nid];
+  if(!await confirmRemoval(state.d.storage.directory,t("Przenieść cały folder wraz z zawartością?")+" → "+(directory?state.picked.directory:state.d.storage.default),t("Przenieś")))return;
   storGuard(nid,async x=>{ const r=await api(`/api/node/${nid}/local/models/storage`,{json:{directory}}); x.picked=null; x.d.move=r.move; });
   setTimeout(()=>drawModelDirs(),400);
 }

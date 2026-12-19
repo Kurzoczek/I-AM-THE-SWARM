@@ -54,7 +54,15 @@ win.matchMedia=()=>({matches:false,addEventListener(){}});
 win.HTMLElement.prototype.scrollIntoView=()=>{};
 win.TextEncoder=TextEncoder;win.TextDecoder=TextDecoder;
 win.fetch=async(path,o={})=>{
- events.push(path);let d={};
+ events.push(path);let d={packages:[]};
+ if(path.endsWith("/local/toolset"))d={tools:[{name:"zip-test",command:"python",args:["demo.py"],workDir:"C:/demo",params:[]}],os:"windows"};
+ if(path==="/api/tool-package"){
+   assert.equal(o.headers["X-Swarm-Package"],"1");
+   const q=o.headers["Content-Type"]==="application/zip"?{}:JSON.parse(o.body);
+   if(q.action==="export"){assert.equal(q.digest,"abcd");assert.equal(q.folder,"C:/Zapis");}
+   if(q.action==="install"){assert.equal(q.digest,"abcd");assert.equal(q.name,"copy");assert.equal(q.upload,"id");}
+   d={tool:{name:"zip-test",command:"python"},files:["demo.py"],size:123,digest:"abcd",upload:"id",path:"archive.zip"};
+ }
  if(path==="/api/hello")d={setupDone:true,local:true,key:"test",langSetting:"pl"};
  if(path==="/api/state")d=data;
  if(path.startsWith("/api/node/")&&path.endsWith("config")){
@@ -63,12 +71,20 @@ win.fetch=async(path,o={})=>{
  if(path.startsWith("/i18n/"))d=JSON.parse(read(path.slice(1)));
  if(path==="/api/local/config")d={config:{}};
  if(path==="/api/local/model-library")d={linked:[],directory:"dir"};
+ if(path==="/api/local/model-library?progress=1")d={active:true,phase:"verify",name:"próba.bin",done:51,total:100};
  if(path==="/api/local/model-library"&&o.body){
   const q=JSON.parse(o.body);
   const items=[{name:"Base",path:"/Base.gguf",meta:{arch:"llama"}},{name:"Wrong",path:"/Wrong.gguf",meta:{arch:"qwen2"}},
    {name:"Tune",path:"/Tune.gguf",meta:{adapter:true}}];
   if(q.action==="lora")d={items,adapter:q.path?{arch:"llama",base:"Base"}:null};
-  if(q.action==="scan"){assert(q.lora);d={items};}
+  if(q.action==="scan"){
+    if(process.argv.includes("--transfer"))d={items:[{id:"sample",name:"próba.bin",path:"/źródło/próba.bin",size:100}],skipped:0};
+    else {assert(q.lora);d={items};}
+  }
+  if(q.action==="import"){
+    assert.equal(q.id,"sample");await new Promise(r=>win.releaseImport=r);
+    d={linked:[],directory:"dir",imported:"/模型/próba.bin"};
+  }
  }
  if(path.startsWith("/api/hf/models?"))d=[{id:"example/Base",gguf:true,updated:time}];
  if(path.includes("/local/logs"))d={version:"test",sources:[{id:"app",size:5,title:"test"}],source:"app",lines:["ok"]};
@@ -80,6 +96,42 @@ for(const file of ["i18n.js","help.js","workspace.js","app.js"]){
 }
 (async()=>{
  await checkLogDownload();
+ if(process.argv.includes("--transfer")){
+  await wait();win.goTab("modele");await wait();
+  $("#diskPath").value="/źródło";$("#diskScan").click();await wait();
+  const button=[...doc.querySelectorAll("#diskFound button")].find(b=>/Importuj/.test(b.textContent));
+  assert(button);button.click();
+  for(let i=0;i<15&&!$("#diskStatus").textContent.includes("51%");i++)await wait();
+  assert($("#diskStatus").textContent.includes("51%"));assert($("#diskScan").disabled);
+  assert.equal($("#diskProgress").value,51);win.releaseImport();await wait();
+  assert($("#diskStatus").textContent.includes("/模型/próba.bin"));assert(!$("#diskScan").disabled);
+  assert($("#diskProgress").hidden);assert.deepEqual(errors,[]);
+  console.log("OK import, verification progress, lockout, Unicode destination");return;
+ }
+ if(process.argv.includes("--tools")){
+   await wait();win.goTab("narzedzia");await wait();
+   assert(!$("#tnZip").disabled);
+   $("#tnNode").value="b";$("#tnNode").dispatchEvent(new win.Event("change"));assert($("#tnZip").disabled);
+   $("#tnNode").value="a";$("#tnNode").dispatchEvent(new win.Event("change"));await wait();
+   const nativeClick=win.HTMLInputElement.prototype.click;
+   win.HTMLInputElement.prototype.click=function(){
+     if(this.type!=="file")return nativeClick.call(this);
+     Object.defineProperty(this,"files",{value:[{size:38,name:"tool.zip",text:async()=>'\uFEFF{"name":"from-json","command":"ffmpeg"}'}]});
+     this.onchange();
+   };
+   $("#tnJson").click();await wait();assert.equal($("#teName").value,"from-json");
+   assert.equal($("#teCmd").value,"ffmpeg");assert($("#teWrite"));win.closeModal();
+   assert.throws(()=>win.toolJSON('{"command":"ok","name":"x","minRamMb":"<script>"}'));
+   $('#toolT [onclick^="toolExportZIP"]').click();
+   assert($("#tpSave").disabled);$("#tpScan").click();await wait();assert(!$("#tpSave").disabled);
+   assert($("#tpPreview").textContent.includes("demo.py"));$("#tpDest").value="C:/Zapis";$("#tpSave").click();await wait();
+   assert(!$("#tpDest"));events.length=0;$("#tnZip").click();await wait();
+   assert($("#tpInstall").disabled);$("#tpCancel").click();assert.equal(events.filter(x=>x==="/api/tool-package").length,2);
+   $("#tnZip").click();await wait();$("#tpName").value="copy";$("#tpName").dispatchEvent(new win.Event("input"));
+   assert(!$("#tpInstall").disabled);$("#tpInstall").click();await wait();
+   assert(!$("#tpName"));assert.equal(events.filter(x=>x==="/api/tool-package").length,4);
+   assert.deepEqual(errors,[]);console.log("OK JSON disk import, local-only ZIP, preview, export, cancel, rename, install");return;
+ }
  await wait();assert($("#nav [data-t=urzadzenia]"),$("#main").textContent.slice(0,150));
  $('[aria-controls="branch-urzadzenia"]').click();
  for(const id of ["b","a","b"]){

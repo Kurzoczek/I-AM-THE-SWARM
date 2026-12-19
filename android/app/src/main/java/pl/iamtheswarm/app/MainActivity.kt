@@ -33,6 +33,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -48,18 +49,23 @@ class MainActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
     private val panel = "http://127.0.0.1:${SwarmService.PORT}/"
     private var pendingJoin: String? = null
+    private var pendingTool: File? = null
     private var pendingPerm: PermissionRequest? = null
 
     companion object {
         const val REQ_FILE = 11
         const val REQ_NOTIF = 12
         const val REQ_CAM = 13
+        const val REQ_TOOL = 14
         const val PREFS = "swarm"
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        savedInstanceState?.getString("toolExport")?.let { name ->
+            if (File(name).name == name) pendingTool = File(filesDir, "swarm/tool-exports/$name")
+        }
         splash = TextView(this).apply {
             text = "I am THE SWARM\n\nUruchamianie roju…"
             textSize = 20f
@@ -112,6 +118,10 @@ class MainActivity : Activity() {
                 fun scanQR() { ui.post { nativeScan() } }
                 @JavascriptInterface
                 fun isApp(): Boolean = true
+                @JavascriptInterface
+                fun saveToolDocument(name: String) {
+                    ui.post { chooseToolDocument(name) }
+                }
             }, "SwarmApp")
             setDownloadListener { url, _, disposition, mime, _ ->
                 downloadToPublic(url, URLUtil.guessFileName(url, disposition, mime), mime)
@@ -262,8 +272,66 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        pendingTool?.let { outState.putString("toolExport", it.name) }
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun chooseToolDocument(name: String) {
+        if (web.url?.startsWith(panel) != true ||
+            !Regex("""swarm-[A-Za-z0-9_.-]{1,96}-[0-9]+\.(zip|json)""").matches(name)) return
+        val source = File(filesDir, "swarm/tool-exports/$name")
+        if (!source.isFile) return
+        if (pendingTool != null) {
+            Toast.makeText(this, "Dokończ poprzedni zapis", Toast.LENGTH_LONG).show()
+            return
+        }
+        pendingTool = source
+        try {
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = if (name.endsWith(".zip")) "application/zip" else "application/json"
+                putExtra(Intent.EXTRA_TITLE, name)
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_TOOL)
+        } catch (e: Exception) {
+            pendingTool = null
+            source.delete()
+            Toast.makeText(this, e.message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun finishToolDocument(uri: Uri?) {
+        val source = pendingTool ?: return
+        pendingTool = null
+        if (uri == null) {
+            source.delete()
+            return
+        }
+        Thread {
+            val result = try {
+                source.inputStream().use { input ->
+                    checkNotNull(contentResolver.openOutputStream(uri, "wt")).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                "✓ " + source.name
+            } catch (e: Exception) {
+                "Błąd zapisu: " + e.message
+            } finally {
+                source.delete()
+            }
+            ui.post { Toast.makeText(this, result, Toast.LENGTH_LONG).show() }
+        }.start()
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == REQ_TOOL) {
+            finishToolDocument(if (resultCode == RESULT_OK) data?.data else null)
+            return
+        }
         if (requestCode == REQ_FILE) {
             fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
             fileCallback = null
