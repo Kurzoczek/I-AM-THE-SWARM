@@ -6,16 +6,17 @@ package main
 //   • pliki naprawdę tam są – aplikacja zapisuje nowe miejsce w konfiguracji, bez dowiązań;
 //   • na tym samym dysku folder jest tylko przemianowany, na inny – kopiowany obok (.arriving),
 //     sprawdzany plik po pliku i dopiero potem publikowany; aplikacja przełącza się na niego,
-//     a stara kopia znika na końcu (.leaving). Przerwane lub nieudane przenosiny zostawiają folder
+//     dopiero wtedy usuwa zweryfikowane oryginały. Przerwane lub nieudane przenosiny zostawiają folder
 //     tam, gdzie był, nadal w użyciu;
 //   • na czas przenosin silnik jest zatrzymany; urządzenie nie bierze zadań;
 //   • „Z powrotem do folderu aplikacji” przenosi modele do domyślnego folderu.
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -26,12 +27,13 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
 const (
 	modelsHome = "IamTheSwarm Modele" // własny folder aplikacji w folderze wybranym przez użytkownika
 	stagedSfx  = ".arriving"
-	leavingSfx = ".leaving"
 )
 
 var modelsMoving atomic.Bool
@@ -45,6 +47,7 @@ type movedFolder struct {
 
 // modelsMove – stan przenosin (jak w studiu: running, folder, postęp, wynik).
 type modelsMove struct {
+	Phase   string        `json:"phase,omitempty"`
 	Running bool          `json:"running"`
 	Folder  string        `json:"folder,omitempty"`
 	Done    int64         `json:"done"`
@@ -130,12 +133,14 @@ func bytesToCopy(cur, home string) int64 {
 // storageInfo – gdzie są modele, ile jest miejsca i ile zajmują.
 func (a *App) storageInfo() map[string]any {
 	cur := filepath.Clean(a.cfg.Snapshot().Dirs.Models)
-	def := filepath.Clean(defaultModelsDir())
+	cfg := a.cfg.Snapshot()
+	factory := filepath.Clean(defaultModelsDir())
+	def := modelDefault(cfg)
 	chosen := ""
 	if cur != def {
 		chosen = cur
 	}
-	return map[string]any{"directory": cur, "chosen": chosen, "default": def,
+	return map[string]any{"directory": cur, "chosen": chosen, "default": def, "factory": factory,
 		"free": freeAt(cur), "total": sysDiskTotal(existing(cur)), "used": dirSize(cur)}
 }
 
@@ -152,13 +157,53 @@ func (a *App) handleModelsStorage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var q struct {
-		Directory *string `json:"directory"`
-		Cancel    bool    `json:"cancel"`
+		Directory    *string `json:"directory"`
+		SetDefault   bool    `json:"setDefault"`
+		ResetDefault bool    `json:"resetDefault"`
+		Cancel       bool    `json:"cancel"`
 	}
 	if err := readJSON(r, &q); err != nil {
 		httpErr(w, 400, err.Error())
 		return
 	}
+	if q.SetDefault || q.ResetDefault {
+		if r.Method != http.MethodPost || q.Cancel ||
+			(q.Directory != nil && q.ResetDefault) || (q.SetDefault && q.ResetDefault) {
+			httpErr(w, 400, "Invalid default folder request")
+			return
+		}
+
+		if !a.library.mu.TryLock() {
+			httpErr(w, 409, "Trwa operacja na modelach")
+			return
+		}
+		defer a.library.mu.Unlock()
+
+		if moveNow().Running {
+			httpErr(w, 409, "modele sa juz przenoszone")
+			return
+		}
+
+		next := a.cfg.Snapshot().Dirs.Models
+		if q.Directory != nil {
+			if !fromThisDevice(r) || r.Header.Get("X-Swarm-Node") != "" || a.callerLevel(r) < lvlAdmin {
+				httpErr(w, 403, "Local administrator required")
+				return
+			}
+			next = *q.Directory
+		}
+		if err := a.selectModelDefault(next, q.ResetDefault); err != nil {
+			httpErr(w, 409, err.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]any{
+			"storage": a.storageInfo(),
+			"move":    moveNow(),
+		})
+
+		return
+	}
+
 	if q.Cancel {
 		moveCancel.Store(true)
 		writeJSON(w, 200, map[string]any{"move": moveNow()})
@@ -189,7 +234,11 @@ func (a *App) handleModelsStorage(w http.ResponseWriter, r *http.Request) {
 	cur := filepath.Clean(a.cfg.Snapshot().Dirs.Models)
 	var target string
 	if q.Directory == nil || strings.TrimSpace(*q.Directory) == "" {
-		target = filepath.Clean(defaultModelsDir()) // z powrotem do folderu aplikacji
+		target = filepath.Clean(defaultModelsDir())
+
+		if preferred := a.cfg.Snapshot().Dirs.DefaultModels; preferred != "" {
+			target = filepath.Clean(preferred)
+		} // z powrotem do folderu aplikacji
 	} else {
 		home, err := checkPlace(cur, strings.TrimSpace(*q.Directory))
 		if err != nil {
@@ -230,17 +279,23 @@ func checkPlace(cur, picked string) (string, error) {
 		return "", fmt.Errorf("podaj pełną ścieżkę folderu (np. /mnt/dysk albo D:\\)")
 	}
 	home := filepath.Clean(homeIn(filepath.Clean(picked)))
-	if strings.HasPrefix(home, cur+string(os.PathSeparator)) {
+	if insideModelTree(cur, home) || insideModelTree(home, cur) {
 		return "", fmt.Errorf("ten folder leży wewnątrz obecnego folderu modeli")
 	}
 	if err := os.MkdirAll(home, 0o755); err != nil {
 		return "", fmt.Errorf("nie można utworzyć %s: %v%s", home, err, androidHint())
 	}
-	probe := filepath.Join(home, ".zapis-test")
-	if err := os.WriteFile(probe, []byte("ok"), 0o644); err != nil {
+	probe, err := os.CreateTemp(home, ".zapis-test-*")
+	if err != nil {
 		return "", fmt.Errorf("nie można zapisywać w %s: %v%s", home, err, androidHint())
 	}
-	os.Remove(probe)
+	if err := probe.Close(); err != nil {
+		os.Remove(probe.Name())
+		return "", err
+	}
+	if err := os.Remove(probe.Name()); err != nil {
+		return "", err
+	}
 	return home, nil
 }
 
@@ -273,13 +328,11 @@ func (a *App) runModelsMove(cur, target string) {
 		logf("Modele przeniesione do %s", target)
 		a.event("ok", a.cfg.Snapshot().Name+": modele przeniesione do "+target)
 	} else {
-		logf("Modele zostały na miejscu: %v", err)
+		logf("Przenoszenie modeli: %v", err)
 	}
 }
 
-// Dziennik przenosin (przenosiny.json w danych aplikacji): ścieżki kopii w toku (.arriving) i starej
-// kopii do usunięcia (.leaving). Po przerwaniu (restart, aktualizacja, wyłączenie) porządek przy starcie
-// robi się według niego – folder modeli w konfiguracji może już wskazywać inne miejsce.
+// Dziennik pozwala rozpoznać przerwane przenoszenie po restarcie.
 type moveJournal struct {
 	Staged  string `json:"staged,omitempty"`
 	Leaving string `json:"leaving,omitempty"`
@@ -299,144 +352,193 @@ func (a *App) journal(j moveJournal) {
 	}
 }
 
-// moveModelsTo – najpierw cały folder w nowym miejscu, potem przełączenie, na końcu usunięcie starego.
-func (a *App) moveModelsTo(cur, target string) error {
-	if st, err := os.Stat(target); err == nil && st.IsDir() {
-		if ents, _ := os.ReadDir(target); len(ents) > 0 {
-			return fmt.Errorf("%s już istnieje i nie jest pusty (zostawiły go przerwane przenosiny albo inna instalacja) – usuń go albo wybierz inny folder", target)
-		}
-		os.Remove(target)
+// Persist the new path before retiring a verified source. A failed
+// config write must not leave the live configuration pointing elsewhere.
+func (a *App) commitModelFolder(cur, target string) error {
+	c := a.cfg
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	prev := c.Dirs.Models
+	if filepath.Clean(prev) != cur {
+		return fmt.Errorf("zmieniono folder modeli podczas operacji")
 	}
-	os.MkdirAll(filepath.Dir(target), 0o755)
-	if _, err := os.Stat(cur); os.IsNotExist(err) { // nie ma jeszcze żadnych modeli – samo przełączenie
-		if err := os.MkdirAll(target, 0o755); err != nil {
-			return err
-		}
-		a.cfg.Update(func(c *Config) { c.Dirs.Models = target })
-		return nil
+	old := c.Dirs
+	c.Dirs.Models = target
+	if old.DefaultModels == prev {
+		c.Dirs.DefaultModels = target
 	}
-	if os.Rename(cur, target) == nil { // ten sam dysk
-		a.cfg.Update(func(c *Config) { c.Dirs.Models = target })
-		return nil
-	}
-	staged := target + stagedSfx
-	os.RemoveAll(staged)
-	a.journal(moveJournal{Staged: staged})
-	var done int64
-	if err := copyVerified(cur, staged, &done); err != nil {
-		os.RemoveAll(staged)
-		a.journal(moveJournal{})
-		if moveCancel.Load() {
-			return fmt.Errorf("przerwano na twoje życzenie")
-		}
-		return err
-	}
-	if err := os.Rename(staged, target); err != nil {
-		os.RemoveAll(staged)
-		a.journal(moveJournal{})
-		return fmt.Errorf("nie można opublikować %s: %v", target, err)
-	}
-	aside := cur + leavingSfx
-	a.journal(moveJournal{Leaving: aside})
-	a.cfg.Update(func(c *Config) { c.Dirs.Models = target })
-	if err := os.Rename(cur, aside); err != nil {
-		a.journal(moveJournal{})
-		return fmt.Errorf("modele przeniesione, ale starej kopii w %s nie udało się usunąć – usuń ją sam", cur)
-	}
-	err := os.RemoveAll(aside)
-	a.journal(moveJournal{})
-	if err != nil {
-		return fmt.Errorf("modele przeniesione, ale starej kopii w %s nie udało się usunąć – usuń ją sam", aside)
+	if e := c.saveLocked(); e != nil {
+		c.Dirs = old
+		return e
 	}
 	return nil
 }
 
-// copyVerified – kopia drzewa plik po pliku z postępem; każdy plik sprawdzany co do rozmiaru.
-// Dowiązanie w środku zatrzymuje kopiowanie (taki folder nie jest przenoszony).
-func copyVerified(src, dst string, done *int64) error {
-	return filepath.Walk(src, func(p string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
+func (a *App) moveModelsTo(cur, target string) error {
+	if !filepath.IsAbs(cur) || !filepath.IsAbs(target) || insideModelTree(cur, target) || insideModelTree(target, cur) {
+		return fmt.Errorf("wybierz oddzielne foldery modeli")
+	}
+	if moveCancel.Load() {
+		return context.Canceled
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+		return err
+	}
+	if st, e := os.Lstat(target); e == nil {
+		if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("zajęty cel: %s", target)
 		}
-		if moveCancel.Load() {
-			return fmt.Errorf("przerwano")
+		if err := os.Remove(target); err != nil {
+			return fmt.Errorf("folder docelowy musi być pusty: %w", err)
 		}
-		rel, _ := filepath.Rel(src, p)
-		t := filepath.Join(dst, rel)
-		if info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("%s jest dowiązaniem do innego miejsca – folder z dowiązaniem nie jest przenoszony", p)
+	} else if !os.IsNotExist(e) {
+		return e
+	}
+	st, err := os.Lstat(cur)
+	if os.IsNotExist(err) {
+		if e := os.Mkdir(target, 0755); e != nil {
+			return e
 		}
-		if info.IsDir() {
-			return os.MkdirAll(t, 0o755)
+		if e := a.commitModelFolder(cur, target); e != nil {
+			os.Remove(target)
+			return e
 		}
-		in, err := os.Open(p)
-		if err != nil {
-			return err
-		}
-		defer in.Close()
-		out, err := os.Create(t)
-		if err != nil {
-			return err
-		}
-		buf := make([]byte, 4<<20)
-		for {
-			if moveCancel.Load() {
-				out.Close()
-				return fmt.Errorf("przerwano")
-			}
-			n, rerr := in.Read(buf)
-			if n > 0 {
-				if _, werr := out.Write(buf[:n]); werr != nil {
-					out.Close()
-					return fmt.Errorf("zapis %s: %v", t, werr)
-				}
-				*done += int64(n)
-				moveMu.Lock()
-				moveState.Done = *done
-				moveMu.Unlock()
-			}
-			if rerr == io.EOF {
-				break
-			}
-			if rerr != nil {
-				out.Close()
-				return fmt.Errorf("odczyt %s: %v", p, rerr)
-			}
-		}
-		out.Sync()
-		if err := out.Close(); err != nil {
-			return err
-		}
-		if st, err := os.Stat(t); err != nil || st.Size() != info.Size() {
-			return fmt.Errorf("%s skopiował się niepełny", t)
-		}
-		os.Chtimes(t, info.ModTime(), info.ModTime())
 		return nil
-	})
+	}
+	if err != nil {
+		return err
+	}
+	if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("nieprawidłowy folder źródłowy")
+	}
+	parent, err := filepath.EvalSymlinks(filepath.Dir(target))
+	if err != nil {
+		return err
+	}
+	real, err := filepath.EvalSymlinks(cur)
+	if err != nil {
+		return err
+	}
+	if insideModelTree(real, parent) {
+		return fmt.Errorf("cel wewnątrz folderu źródłowego")
+	}
+	// A native rename on the same filesystem leaves the file data untouched.
+	if os.Rename(cur, target) == nil {
+		if err := a.commitModelFolder(cur, target); err != nil {
+			if undo := os.Rename(target, cur); undo != nil {
+				return fmt.Errorf("zapis: %v, modele pozostają w %s: %w", err, target, undo)
+			}
+			return err
+		}
+		return nil
+	}
+	return a.copyModelTree(cur, target)
 }
 
-// sweepModelsMove – przy starcie: porządek po przerwanych przenosinach według dziennika
-// (.leaving – stara kopia folderu, który już się przeniósł; .arriving – niedokończona kopia,
-// nigdy nieużywana). Usuwa tylko ścieżki z tymi końcówkami i nigdy obecnego folderu modeli.
+func (a *App) copyModelTree(cur, target string) error {
+	if n, free := dirSize(cur), freeAt(filepath.Dir(target)); free > 0 && uint64(n) > free {
+		return fmt.Errorf("za mało miejsca na kopię modeli")
+	}
+	staged, err := os.MkdirTemp(filepath.Dir(target), ".swarm-*"+stagedSfx)
+	if err != nil {
+		return err
+	}
+	a.journal(moveJournal{Staged: staged})
+	defer a.journal(moveJournal{})
+	published := false
+	defer func() {
+		if !published {
+			os.RemoveAll(staged)
+		}
+	}()
+	ctx, cancel := moveContext()
+	defer cancel()
+	var done int64
+	type sourceEntry struct {
+		path string
+		info os.FileInfo
+	}
+	var entries []sourceEntry
+	err = filepath.Walk(cur, func(p string, info os.FileInfo, e error) error {
+		if e != nil {
+			return e
+		}
+		if moveCancel.Load() {
+			return context.Canceled
+		}
+		rel, e := filepath.Rel(cur, p)
+		if e != nil {
+			return e
+		}
+		dst := filepath.Join(staged, rel)
+		if info.Mode()&os.ModeSymlink != 0 || (!info.IsDir() && !info.Mode().IsRegular()) {
+			return fmt.Errorf("dowiązanie lub plik specjalny: %s", p)
+		}
+		entries = append(entries, sourceEntry{p, info})
+		if info.IsDir() {
+			return os.MkdirAll(dst, 0700)
+		}
+		progress := func(phase string, n int64) {
+			moveMu.Lock()
+			defer moveMu.Unlock()
+			moveState.Phase = phase
+			moveState.Done = done
+			if phase == "verify" {
+				moveState.Done += n
+			}
+		}
+		if e = checkedNativeCopy(ctx, p, dst, info, progress); e != nil {
+			return e
+		}
+		done += info.Size()
+		return os.Chtimes(dst, info.ModTime(), info.ModTime())
+	})
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		now, e := os.Lstat(entry.path)
+		if e != nil || !os.SameFile(entry.info, now) || !entry.info.ModTime().Equal(now.ModTime()) || entry.info.Size() != now.Size() {
+			return fmt.Errorf("zmiana źródła: %s", entry.path)
+		}
+	}
+	if moveCancel.Load() || ctx.Err() != nil {
+		return context.Canceled
+	}
+	if _, e := os.Lstat(target); !os.IsNotExist(e) {
+		return fmt.Errorf("cel już istnieje: %s", target)
+	}
+	if err = os.Rename(staged, target); err != nil {
+		return err
+	}
+	published = true
+	if err = a.commitModelFolder(cur, target); err != nil {
+		return fmt.Errorf("nie zapisano ustawień, zachowano oryginał oraz kopię w %s: %w", target, err)
+	}
+	a.journal(moveJournal{Leaving: cur})
+	// Remove only verified entries. Files created concurrently must survive.
+	for i := len(entries) - 1; i >= 0; i-- {
+		entry := entries[i]
+		now, e := os.Lstat(entry.path)
+		if e != nil || !os.SameFile(entry.info, now) || (!entry.info.IsDir() && !sameModelFile(entry.info, now)) {
+			return fmt.Errorf("modele przeniesione, zachowano zmienione źródło: %s", entry.path)
+		}
+		if e = os.Remove(entry.path); e != nil {
+			return fmt.Errorf("modele przeniesione, część oryginałów pozostała w %s: %w", cur, e)
+		}
+	}
+	return nil
+}
+
+// A suffix alone is not proof of ownership. Never recursively delete a
+// pre-existing folder on startup or following a crash.
 func sweepModelsMove(cfg Config, dataDir string) {
-	cur := filepath.Clean(cfg.Dirs.Models)
-	paths := []string{cur + leavingSfx, cur + stagedSfx, filepath.Clean(defaultModelsDir()) + leavingSfx}
 	if b, err := os.ReadFile(journalPath(dataDir)); err == nil {
 		var j moveJournal
 		if json.Unmarshal(b, &j) == nil {
-			paths = append(paths, j.Staged, j.Leaving)
+			logf("Przerwane przenoszenie modeli. Sprawdź foldery: %s %s. Aktywny: %s", j.Staged, j.Leaving, cfg.Dirs.Models)
 		}
 	}
-	for _, p := range paths {
-		p = filepath.Clean(p)
-		if p != cur && (strings.HasSuffix(p, stagedSfx) || strings.HasSuffix(p, leavingSfx)) {
-			if _, err := os.Stat(p); err == nil {
-				logf("Usuwam pozostałość przerwanych przenosin modeli: %s", p)
-				os.RemoveAll(p)
-			}
-		}
-	}
-	os.Remove(journalPath(dataDir))
 }
 
 // ensureDirs – przy starcie: foldery modeli, wyników i pobranych są zawsze na miejscu (dotąd powstawały
@@ -544,11 +646,78 @@ func pickFolder(title, start string) (string, error) {
 	case runtime.GOOS == "windows":
 		// texts go in environment variables, never inside the script (PowerShell also treats the
 		// typographic quotes ‘ ’ as quotes – a folder name could end the string and add commands)
-		ps := `Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.FolderBrowserDialog; ` +
-			`$d.Description=$env:SWARM_PICK_TITLE; $d.ShowNewFolderButton=$true; $d.SelectedPath=$env:SWARM_PICK_START; ` +
-			`$f=New-Object System.Windows.Forms.Form; $f.TopMost=$true; if($d.ShowDialog($f) -eq 'OK'){[Console]::Out.Write($d.SelectedPath)}`
-		cmd = exec.CommandContext(ctx, "powershell", "-NoProfile", "-STA", "-Command", ps)
-		cmd.Env = append(os.Environ(), "SWARM_PICK_TITLE="+title, "SWARM_PICK_START="+start)
+		ps := `
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+
+try {
+    Add-Type -AssemblyName System.Windows.Forms
+
+    $d = New-Object System.Windows.Forms.FolderBrowserDialog
+
+    try {
+        $d.Description = $env:SWARM_PICK_TITLE
+        $d.ShowNewFolderButton = $true
+        $d.SelectedPath = $env:SWARM_PICK_START
+
+        if ($d.ShowDialog() -eq 'OK') {
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes(
+                $d.SelectedPath
+            )
+
+            $stream = [Console]::OpenStandardOutput()
+            $stream.Write($bytes, 0, $bytes.Length)
+            $stream.Flush()
+        }
+    }
+    finally {
+        $d.Dispose()
+    }
+}
+catch {
+    [Console]::Error.WriteLine($_.ToString())
+    exit 2
+}
+`
+		units := utf16.Encode([]rune(ps))
+		raw := make([]byte, len(units)*2)
+
+		for i, unit := range units {
+			binary.LittleEndian.PutUint16(raw[i*2:], unit)
+		}
+
+		encoded := base64.StdEncoding.EncodeToString(raw)
+
+		root := os.Getenv("SystemRoot")
+		if root == "" || !filepath.IsAbs(root) {
+			return "", fmt.Errorf("invalid Windows SystemRoot")
+		}
+
+		powershell := filepath.Join(
+			root,
+			"System32",
+			"WindowsPowerShell",
+			"v1.0",
+			"powershell.exe",
+		)
+
+		cmd = exec.CommandContext(
+			ctx,
+			powershell,
+			"-NoLogo",
+			"-NoProfile",
+			"-NonInteractive",
+			"-STA",
+			"-EncodedCommand",
+			encoded,
+		)
+
+		cmd.Env = append(
+			os.Environ(),
+			"SWARM_PICK_TITLE="+title,
+			"SWARM_PICK_START="+start,
+		)
+
 		hideWindow(cmd)
 	case runtime.GOOS == "darwin":
 		cmd = exec.CommandContext(ctx, "osascript", "-e", `POSIX path of (choose folder with prompt "`+strings.ReplaceAll(title, `"`, "'")+`")`)
@@ -561,12 +730,19 @@ func pickFolder(title, start string) (string, error) {
 	}
 	out, err := cmd.Output()
 	if err != nil {
-		if ee, ok := err.(*exec.ExitError); ok && ee.ExitCode() == 1 {
+		if ee, ok := err.(*exec.ExitError); ok && ee.ExitCode() == 1 && runtime.GOOS != "windows" {
 			return "", nil // anulowano
 		}
 		return "", fmt.Errorf("okno wyboru folderu się nie otworzyło: %v", err)
 	}
-	p := strings.TrimSpace(string(out))
+	return decodeFolderSelection(out)
+}
+
+func decodeFolderSelection(out []byte) (string, error) {
+	if !utf8.Valid(out) {
+		return "", fmt.Errorf("folder picker returned invalid UTF-8")
+	}
+	p := strings.TrimSuffix(strings.TrimSuffix(string(out), "\n"), "\r")
 	if len(p) > 3 {
 		p = strings.TrimRight(p, `/\`)
 	}

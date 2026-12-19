@@ -26,10 +26,13 @@ type Limits struct {
 }
 
 type Dirs struct {
-	Models    string `json:"models"`
-	Outputs   string `json:"outputs"`
-	Downloads string `json:"downloads"`
-	Cache     string `json:"cache"`
+	PreviousModels      string `json:"previousModels,omitempty"`
+	DefaultModelScanDir string `json:"defaultModelScanDir,omitempty"`
+	DefaultModels       string `json:"defaultModels,omitempty"`
+	Models              string `json:"models"`
+	Outputs             string `json:"outputs"`
+	Downloads           string `json:"downloads"`
+	Cache               string `json:"cache"`
 }
 
 // LlamaConfig – zarządzany przez aplikację llama-server (+ rpc-server do dzielenia modeli).

@@ -4,6 +4,11 @@
 
 Los cambios más recientes, arriba. La primera sección se añade automáticamente a la descripción de cada versión en GitHub.
 
+## 2026-12-19 – Carpetas de modelos e importación de herramientas
+- Modelos y Dispositivos comparten la carpeta predeterminada. Cambiarla no mueve archivos ni modifica las carpetas de búsqueda y descarga.
+- Se mejoraron las rutas Unicode y la validación ZIP/JSON. Se verifican las copias, se muestran los conflictos de nombres y se pueden mover modelos Whisper GGML individuales desde la carpeta anterior.
+- **Comprueba la carpeta anterior de cada modelo tras importarlo o moverlo.** La importación conserva el original. Un conflicto de nombres puede impedir el traslado. Antes de borrar nada, comprueba que el modelo de destino esté completo y funcione. **Mejora pendiente:** detectar e indicar automáticamente los archivos que quedan en la carpeta anterior.
+
 ## 2026-12-10 – Calidad, actualizaciones, registro (revisión sénior)
 - **Las pruebas controlan las publicaciones:** CI ejecuta `go vet` y las pruebas (con detector de carreras) antes de compilar – una prueba fallida ya no llega a los dispositivos. Se añadió un escaneo de seguridad (govulncheck, staticcheck, gosec).
 - **Actualizaciones más seguras:** firma ed25519 independiente de GitHub (verificada antes de instalar; se activa con una clave – ver docs/AKTUALIZACJE.md), despliegue por fases con «canario» (un build malo no se propaga a todo el enjambre) y vuelta a la versión anterior cuando una nueva entra en bucle de reinicios.

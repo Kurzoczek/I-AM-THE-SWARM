@@ -65,6 +65,7 @@ func (a *App) routes() http.Handler {
 
 	// ustawienia i narzędzia tego urządzenia
 	mux.HandleFunc("/api/local/", a.localOrKey(a.handleLocal))
+	mux.HandleFunc("/api/tool-package", a.need(lvlAdmin, a.handleToolPackage))
 	// pamięć roju i wyszukiwanie w sieci są częścią czatu – wystarczy rola „użytkownik”
 	mux.HandleFunc("/api/local/rag", a.need(lvlUser, a.handleRAG))
 	mux.HandleFunc("/api/local/rag/", a.need(lvlUser, a.handleRAG))

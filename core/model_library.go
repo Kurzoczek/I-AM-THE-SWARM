@@ -20,17 +20,36 @@ import (
 // External files never become replication sources. Only an explicit import
 // creates files inside the managed tree.
 type modelLibrary struct {
+	meter   transferMeter
 	mu      sync.Mutex
 	found   map[string]diskModel
 	expires time.Time
 }
 type diskModel struct {
-	Meta *modelMetadata `json:"meta,omitempty"`
+	Conflicts []string       `json:"conflicts,omitempty"`
+	Movable   bool           `json:"movable,omitempty"`
+	Meta      *modelMetadata `json:"meta,omitempty"`
 	ModelFile
 	Path    string `json:"path"`
 	ID      string `json:"id,omitempty"`
 	Missing bool   `json:"missing,omitempty"`
 	parts   []os.FileInfo
+}
+
+// Use the same logical names as import, including GGUFs nested under other names.
+func storageConflicts(dir string) map[string][]string {
+	index := make(map[string][]string)
+	for _, model := range scanModelFiles(dir) {
+		key := strings.ToLower(model.Name)
+		if model.Kind == "dir" {
+			index[key] = append(index[key], filepath.Join(dir, model.Name))
+			continue
+		}
+		for _, part := range model.Files {
+			index[key] = append(index[key], filepath.Join(dir, filepath.FromSlash(part.Rel)))
+		}
+	}
+	return index
 }
 
 func insideModelTree(root, path string) bool {
@@ -142,6 +161,15 @@ func (l *modelLibrary) scan(ctx context.Context, root, managed string) ([]diskMo
 			skipped++
 			return nil
 		}
+		realPath, resolveErr := filepath.EvalSymlinks(path)
+		if resolveErr != nil || !insideModelTree(root, realPath) {
+			skipped++
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+
 		if d.Type()&os.ModeSymlink != 0 {
 			return nil
 		}
@@ -171,52 +199,10 @@ func (l *modelLibrary) scan(ctx context.Context, root, managed string) ([]diskMo
 	return out, limited, skipped, err
 }
 
-func copyModelPart(ctx context.Context, path, dest string, info os.FileInfo) error {
-	in, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	if st, e := in.Stat(); e != nil || !os.SameFile(info, st) {
-		return fmt.Errorf("Plik źródłowy uległ zmianie")
-	}
-	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-	buf := make([]byte, 1<<20)
-	digest := sha256.New()
-	for left := info.Size(); left > 0; {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		n, err := io.ReadFull(in, buf[:min(int64(len(buf)), left)])
-		if err != nil {
-			return err
-		}
-		written, err := out.Write(buf[:n])
-		if err != nil {
-			return err
-		}
-		if written != n {
-			return io.ErrShortWrite
-		}
-		digest.Write(buf[:n])
-		left -= int64(n)
-	}
-	if err = out.Sync(); err != nil {
-		return err
-	}
-	if err = out.Close(); err != nil {
-		return err
-	}
-	// Verify the temporary copy by reading it independently, before publication.
-	// This detects damaged copies of the correct length as well as truncation.
-	return checkImportedPart(ctx, dest, info.Size(), digest.Sum(nil))
-}
-
 func checkImportedPart(ctx context.Context, path string, size int64, want []byte) error {
+	return verifyImportedPart(ctx, path, size, want, nil)
+}
+func verifyImportedPart(ctx context.Context, path string, size int64, want []byte, notify transferProgress) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -244,6 +230,7 @@ func checkImportedPart(ctx context.Context, path string, size int64, want []byte
 		}
 		h.Write(buf[:n])
 		left -= int64(n)
+		reportTransfer(notify, "verify", size-left)
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -259,6 +246,9 @@ func checkImportedPart(ctx context.Context, path string, size int64, want []byte
 }
 
 func (m diskModel) importInto(ctx context.Context, dir string) error {
+	return m.importWithMeter(ctx, dir, nil)
+}
+func (m diskModel) importWithMeter(ctx context.Context, dir string, meter *transferMeter) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
@@ -271,8 +261,13 @@ func (m diskModel) importInto(ctx context.Context, dir string) error {
 	}
 	defer os.RemoveAll(tmp)
 	for i, part := range m.parts {
+		progress := func(phase string, n int64) {
+			if meter != nil {
+				meter.set(transferStatus{Active: true, Phase: phase, Name: part.Name(), Done: n, Total: part.Size()})
+			}
+		}
 		src := filepath.Join(filepath.Dir(m.Path), part.Name())
-		if err := copyModelPart(ctx, src, filepath.Join(tmp, fmt.Sprint(i)+".part"), part); err != nil {
+		if err := checkedNativeCopy(ctx, src, filepath.Join(tmp, fmt.Sprint(i)+".part"), part, progress); err != nil {
 			return err
 		}
 	}
@@ -330,6 +325,35 @@ func (c *Config) storeLinks(paths []string) error {
 	return nil
 }
 
+func modelScanDefault(c Config) string {
+	if c.Dirs.DefaultModelScanDir != "" {
+		return c.Dirs.DefaultModelScanDir
+	}
+	return c.Dirs.Downloads
+}
+
+func validateModelScanDirectory(path string) (string, error) {
+	if !filepath.IsAbs(path) || strings.HasPrefix(path, `\\`) {
+		return "", fmt.Errorf("Podaj pełną ścieżkę do lokalnego folderu")
+	}
+
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", err
+	}
+
+	info, err := os.Stat(real)
+	if err != nil {
+		return "", err
+	}
+
+	if !info.IsDir() {
+		return "", fmt.Errorf("Wybierz folder")
+	}
+
+	return filepath.Clean(real), nil
+}
+
 func (a *App) handleModelLibrary(w http.ResponseWriter, r *http.Request) {
 	cfg := a.cfg.Snapshot()
 	if !cfg.SetupDone || a.callerLevel(r) < lvlAdmin || !fromThisDevice(r) || r.Header.Get("X-Swarm-Node") != "" {
@@ -337,6 +361,12 @@ func (a *App) handleModelLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lib := &a.library
+	if r.Method == "GET" && r.URL.Query().Get("progress") == "1" {
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, 200, lib.meter.snapshot())
+		return
+	}
+	var imported string
 	list := func() {
 		links := []diskModel{}
 		for _, path := range cfg.LinkedModels {
@@ -344,7 +374,7 @@ func (a *App) handleModelLibrary(w http.ResponseWriter, r *http.Request) {
 			m.Missing = err != nil
 			links = append(links, m)
 		}
-		writeJSON(w, 200, map[string]any{"linked": links, "picker": canPickFolder(), "directory": cfg.Dirs.Models})
+		writeJSON(w, 200, map[string]any{"default": modelDefault(cfg), "previous": cfg.Dirs.PreviousModels, "imported": imported, "transfer": lib.meter.snapshot(), "linked": links, "picker": canPickFolder(), "directory": cfg.Dirs.Models, "scanDefault": modelScanDefault(cfg), "scanFactory": cfg.Dirs.Downloads})
 	}
 	if r.Method == "GET" {
 		list()
@@ -363,7 +393,7 @@ func (a *App) handleModelLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if q.Action == "pick" && canPickFolder() {
-		path, err := pickFolder("Wyszukaj modele", cfg.Dirs.Downloads)
+		path, err := pickFolder("Wyszukaj modele", modelScanDefault(cfg))
 		if err != nil {
 			httpErr(w, 400, err.Error())
 			return
@@ -382,6 +412,54 @@ func (a *App) handleModelLibrary(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg = a.cfg.Snapshot()
 	dir := cfg.Dirs.Models
+
+	if q.Action == "setModelDefault" || q.Action == "resetModelDefault" {
+		if err := a.selectModelDefault(q.Path, q.Action == "resetModelDefault"); err != nil {
+			httpErr(w, 409, err.Error())
+			return
+		}
+		cfg = a.cfg.Snapshot()
+		list()
+		return
+	}
+	if q.Action == "setScanDefault" || q.Action == "resetScanDefault" {
+		next := ""
+
+		if q.Action == "setScanDefault" {
+			var err error
+			next, err = validateModelScanDirectory(q.Path)
+			if err != nil {
+				httpErr(w, 400, err.Error())
+				return
+			}
+		}
+
+		a.cfg.mu.Lock()
+
+		previous := a.cfg.Dirs.DefaultModelScanDir
+		a.cfg.Dirs.DefaultModelScanDir = next
+
+		err := a.cfg.saveLocked()
+		if err != nil {
+			a.cfg.Dirs.DefaultModelScanDir = previous
+		}
+
+		a.cfg.mu.Unlock()
+
+		if err != nil {
+			httpErr(w, 500, err.Error())
+			return
+		}
+
+		cfg = a.cfg.Snapshot()
+
+		writeJSON(w, 200, map[string]any{
+			"scanDefault": modelScanDefault(cfg),
+			"scanFactory": cfg.Dirs.Downloads,
+		})
+
+		return
+	}
 	if q.Action == "lora" {
 		reply := map[string]any{"items": localGGUFs(r.Context(), &cfg)}
 		if path := strings.TrimSpace(q.Path); path != "" {
@@ -395,10 +473,15 @@ func (a *App) handleModelLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if q.Action == "scan" {
-		items, limited, skipped, err := lib.scan(r.Context(), strings.TrimSpace(q.Path), dir)
+		items, limited, skipped, err := lib.scan(r.Context(), q.Path, dir)
 		if err != nil {
 			httpErr(w, 400, err.Error())
 			return
+		}
+		conflicts := storageConflicts(dir)
+		for i := range items {
+			items[i].Movable = canRelocate(items[i], cfg)
+			items[i].Conflicts = conflicts[strings.ToLower(items[i].Name)]
 		}
 		if q.LoRA {
 			selected := items[:0]
@@ -427,7 +510,7 @@ func (a *App) handleModelLibrary(w http.ResponseWriter, r *http.Request) {
 			httpErr(w, 404, "Brak powiązania")
 			return
 		}
-	} else if q.Action == "link" || q.Action == "import" {
+	} else if q.Action == "link" || q.Action == "import" || q.Action == "move" {
 		m, ok := lib.found[q.ID]
 		if !ok || time.Now().After(lib.expires) || !m.unchanged() || insideModelTree(dir, m.Path) {
 			httpErr(w, 409, "Wyszukaj modele ponownie")
@@ -439,12 +522,14 @@ func (a *App) handleModelLibrary(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if q.Action == "move" && q.Path != m.Path {
+			httpErr(w, 409, "Wyszukaj modele ponownie")
+			return
+		}
 		q.Path = m.Path
-		for _, cur := range scanModelFiles(dir) {
-			if strings.EqualFold(cur.Name, m.Name) {
-				httpErr(w, 409, "Model o tej nazwie już istnieje")
-				return
-			}
+		if paths := storageConflicts(dir)[strings.ToLower(m.Name)]; len(paths) > 0 {
+			httpErr(w, 409, "Model o tej nazwie już istnieje: "+paths[0])
+			return
 		}
 		for _, path := range cfg.LinkedModels {
 			cur, _ := diskModelAt(path, false)
@@ -453,8 +538,20 @@ func (a *App) handleModelLibrary(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if q.Action == "import" {
-			if err := m.importInto(r.Context(), dir); err != nil {
+		if q.Action == "move" {
+			if !canRelocate(m, cfg) {
+				httpErr(w, 409, "Wyszukaj modele ponownie")
+				return
+			}
+		}
+		if q.Action == "import" || q.Action == "move" {
+			imported = filepath.Join(dir, filepath.Base(m.Path))
+			if m.Kind == "gguf" {
+				imported = filepath.Join(dir, m.Name, filepath.Base(m.Path))
+			}
+			defer lib.meter.set(transferStatus{})
+			if err := m.importWithMeter(r.Context(), dir, &lib.meter); err != nil {
+				logf("Import %s: %v", filepath.Base(m.Path), err)
 				httpErr(w, 400, err.Error())
 				return
 			}
@@ -473,6 +570,15 @@ func (a *App) handleModelLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.ag.be.Rescan()
+	if q.Action == "move" {
+		m := lib.found[q.ID]
+		if r.Context().Err() != nil || !m.unchanged() || !fileExists(imported) || os.Remove(m.Path) != nil {
+			httpErr(w, 409, "Kopia zapisana. Sprawdź plik źródłowy.")
+			return
+		}
+		delete(lib.found, q.ID)
+	}
+	lib.meter.set(transferStatus{})
 	logf("Modele: %s · %s", q.Action, filepath.Base(q.Path))
 	list()
 }

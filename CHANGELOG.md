@@ -4,6 +4,11 @@
 
 Najnowsze zmiany są na górze. Pierwsza sekcja trafia automatycznie do opisu każdego wydania na GitHubie, więc przed wypchnięciem warto ją uzupełnić (we wszystkich plikach `CHANGELOG*.md`).
 
+## 2026-12-19 – Foldery modeli i import narzędzi
+- Zakładki „Modele” i „Urządzenia” korzystają ze wspólnego domyślnego magazynu. Zmiana folderu nie przenosi plików. Ustawienia wyszukiwania i pobierania pozostają niezależne.
+- Poprawiono obsługę ścieżek Unicode i walidację paczek ZIP/JSON. Dodano weryfikację kopiowania, wskazanie konfliktów nazw i przenoszenie pojedynczych modeli Whisper GGML z poprzedniego magazynu.
+- **Po imporcie lub przeniesieniu sprawdź poprzedni folder każdego modelu.** Import tworzy kopię i zachowuje oryginał. Po próbie przeniesienia plik może pozostać w poprzednim folderze, np. przy konflikcie nazw. Przed usunięciem czegokolwiek sprawdź kompletność i działanie modelu w nowej lokalizacji. **Do poprawy w kolejnych wersjach:** automatyczne sprawdzanie i wyraźne wskazanie plików pozostawionych w poprzednim folderze.
+
 ## 2026-12-10 – Jakość, aktualizacje, dziennik (przegląd seniora)
 - **Testy pilnują wydań:** CI uruchamia `go vet` i testy (z wykrywaniem wyścigów) przed budowaniem – zepsuty test nie trafi już na urządzenia. Doszedł też skan bezpieczeństwa (govulncheck, staticcheck, gosec).
 - **Bezpieczniejsze aktualizacje:** podpis ed25519 niezależny od GitHuba (weryfikowany przed instalacją; włączany kluczem – patrz docs/AKTUALIZACJE.md), etapowe wdrożenie z „kanarkiem” (jeden zły build nie rozejdzie się na cały rój) i powrót do poprzedniej wersji, gdy nowa wpadnie w pętlę restartów.
