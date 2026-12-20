@@ -94,7 +94,7 @@ async function boot(){
   if(!KEY) return showLogin();
   if(HELLO.local){ try{ const g=await api("/api/local/gate"); if(g.gated) return showGate(g); }catch(e){} }
   SIG.ensure(); // enrol an ephemeral signing key for this session up front (no-op for "this device"/key)
-  buildNav(); refresh(); setInterval(refresh, 1500);
+  buildNav(); refresh(); setPanelClock();
 }
 
 // ---------- urządzenie uruchomione automatycznie czeka na zgodę ----------
@@ -190,30 +190,55 @@ function buildNav(){
 let refreshing=false;
 // ustawienia urządzenia, które serwuje panel (pamięć roju, wyszukiwanie, praca przy wyłączonym ekranie)
 let DEVCFG=null, DEVCFG_AT=0;
+const deviceVersions=new WeakMap();
 async function loadDevCfg(force){
-  if(!force&&DEVCFG&&Date.now()-DEVCFG_AT<30000) return DEVCFG;
-  try{ const d=await api("/api/local/config"); DEVCFG=d.config||{}; DEVCFG_AT=Date.now(); }catch(e){}
+  if(!force&&DEVCFG&&Date.now()-DEVCFG_AT<timingMs("cache",30000)) return DEVCFG;
+  try{ const d=await api("/api/local/config"); DEVCFG=d.config||{};deviceVersions.set(DEVCFG,d.version); DEVCFG_AT=Date.now(); }catch(e){}
   return DEVCFG;
 }
-// zmiana kilku pól bez ryzyka: zawsze świeża pełna konfiguracja + zmienione pola (rdzeń nadpisuje m.in. llama/externals/web)
-async function patchDevCfg(fields){
-  const d=await api("/api/local/config"); const nc=Object.assign({},d.config||{},fields);
-  await api("/api/local/config",{method:"PUT",json:nc}); DEVCFG=nc; DEVCFG_AT=Date.now(); return nc;
+async function patchDevice(id,d,changes){
+  if(!isCoordinator())throw Error("Zmień ustawienia na urządzeniu koordynatora");
+  const path="/api/node/"+encodeURIComponent(id)+"/local/config";
+  const result=await api(path,{method:"PATCH",json:{version:d.version,changes}});
+  if(!result.ok)throw Error("Nie potwierdzono zapisu");
+  d.version=result.version;deviceVersions.set(d.config,d.version);
+  for(const [k,v] of Object.entries(changes))d.config[k]=["limits","llama","dirs","web"].includes(k)?{...d.config[k],...v}:v;
+  if(id===S.self){DEVCFG=d.config;DEVCFG_AT=Date.now();}
+  return d.config;
+}
+function bindAwake(box,id,device){
+  if(!box)return;
+  box.disabled=!isCoordinator();
+  box.onchange=async()=>{
+    box.disabled=true;
+    try{
+      const d=device||await api("/api/local/config");
+      await patchDevice(id,d,{keepScreenOn:box.checked});
+      toast("Zapisano ustawienie");
+    }catch(e){box.checked=!box.checked;toast(e.message);}
+    finally{box.disabled=!isCoordinator();}
+  };
+}
+async function patchDevCfg(fields,d){
+  if(!d)d=await api("/api/local/config");
+  const changes=changedFields(d.config,fields);
+  return Object.keys(changes).length?patchDevice(S.self,d,changes):d.config;
 }
 async function refresh(){
   if(refreshing) return; refreshing=true;
   try{
     const first=!S;
-    S=await api("/api/state");
+    S=await api("/api/state"); settingsVersions.set(S.state.settings,S.settingsVersion);setPanelClock();
     loadDevCfg();
     if(first){ await Desk.load(); buildNav(); }
     else if(Desk.expanded.has("urzadzenia")) Desk.branch("urzadzenia");
     Desk.recover();
     render(false);
+    refreshRPCStatus();
     drawWakeBar(); updNavDot();
     if(TAB==="ustawienia") drawUpdates();
     if(first) hashAction();
-  }catch(e){ if(S)S._stale=true; renderBannerOnly(e.message); }
+  }catch(e){ if(S)S._stale=true; refreshRPCStatus(); renderBannerOnly(e.message); }
   refreshing=false;
 }
 
@@ -464,6 +489,34 @@ function refreshJobAllocation(){
   const j=S.state.jobs[el.dataset.job];
   setHTML(el,j?`<h3>${esc(statusPL[j.status]||j.status)} · ${t("Przydział")}</h3>${allocationHTML(j)}`:"—");
 }
+const rpcIssues={
+  starting:"Uruchamianie RPC", paused:"RPC wstrzymane", missing:"Nie wykryto programu rpc-server",
+  path:"Nieprawidłowa ścieżka programu RPC", busy:"Port RPC lub TLS jest zajęty",
+  port:"Nie można otworzyć portu RPC", tls:"Błąd tunelu TLS",
+  start:"Nie udało się uruchomić RPC", exit:"Proces RPC zakończył działanie",
+  timeout:"Serwer RPC nie odpowiada"
+};
+function rpcLabel(r,enabled){
+  if(r?.rpc) return t("RPC aktywne")+" · "+r.rpc+" · "+(r.rpcMemMb||0)+" MiB";
+  if(!enabled) return t("RPC wyłączone");
+  return t(rpcIssues[r?.rpcIssue]||"RPC niedostępne")+(r?.reason?" · "+r.reason:"");
+}
+function refreshRPCStatus(){
+  const el=$("#rpcStatus");
+  if(!el)return;
+  const id=el.dataset.node,r=rep(id);
+  const online=!S?._stale&&alive(id);
+  el.textContent=online?rpcLabel(r,r?.rpcEnabled??(el.dataset.enabled==="true")):t("Brak aktualnego raportu RPC");
+  el.className="badge "+(online&&r?.rpc?"ok":"warn");
+}
+function validRPCInput(el){
+  if(!el)return true;
+  const value=el.value.trim();
+  const address=/^(?:\d{1,3}\.){3}\d{1,3}(:\d+)?$|^\[?[\da-f:]*:[\da-f:]+\]?$|^[a-z]+:\/\/|^localhost(:\d+)?$/i.test(value);
+  el.setCustomValidity(address?t("Podaj ścieżkę do programu RPC, nie adres IP"):"");
+  if(address)el.addEventListener("input",()=>el.setCustomValidity(""),{once:true});
+  return el.reportValidity();
+}
 function nodeCard(n,shares){
   const r=rep(n.id), on=alive(n.id), m=r?.metrics||{};
   const info=S.info, st=S.state;
@@ -472,7 +525,7 @@ function nodeCard(n,shares){
   else if((st.voters||[]).includes(n.id)) badges.push(`<span class="badge vote">rada</span>`);
   badges.push(on ? (r.accepting?`<span class="badge ok">dostępne</span>`:`<span class="badge warn">pauza: ${esc(r.reason)}</span>`) : `<span class="badge err">rozłączone</span>`);
   if(r && r.reason && r.accepting) badges.push(`<span class="badge warn">${esc(r.reason)}</span>`);
-  if(r && r.rpc) badges.push(`<span class="badge">użycza RAM</span>`);
+  if(on && (r?.rpc||r?.rpcEnabled)) badges.push(`<span class="badge ${r.rpc?"ok":"warn"}">${esc(rpcLabel(r,true))}</span>`);
   if(r && r.limits && r.limits.mode==="manual") badges.push(`<span class="badge">tryb ręczny</span>`);
   if(r && r.limits && r.limits.mode==="force") badges.push(`<span class="badge warn" title="${esc(FORCE_WARN)}"><span>⚠ wymuszone limity</span>${r.forceStep?` · <span>${forceStepText(r.forceStep)}</span>`:""}</span>`);
   const running = jobs().filter(j=>j.status==="running"&&j.node===n.id);
@@ -532,7 +585,7 @@ function vPulpit(){
   ${ns.length>24?`<button class="b2" onclick="goTab('moc')">${t("Wszystkie urządzenia")} (${ns.length})</button>`:""}
   <div class="grid">${ns.slice(0,24).map(n=>nodeCard(n,shares)).join("")}</div>
   <div class="card" style="margin-top:14px"><h3>Ostatnie zdarzenia</h3><div class="evscroll" style="max-height:260px">${eventsHTML(30)}</div></div>`);
-  setTimeout(async()=>{ const box=$("#p_keepScreen"); if(!box)return; box.onchange=async()=>{ try{const d=await api("/api/local/config");d.config.keepScreenOn=box.checked;await api("/api/local/config",{method:"PUT",json:d.config});toast("Zapisano ustawienie");}catch(e){box.checked=!box.checked;toast(e.message);} };},0);
+  setTimeout(()=>bindAwake($("#p_keepScreen"),S.self),0);
 }
 
 // ---------- Zdarzenia ----------
@@ -705,7 +758,7 @@ async function vPamiec(){
     }catch(e){ $("#rag_entries").textContent="Pamięć niedostępna: "+e.message; }
   };
   drawEntries();
-  const save=async(fields,msg)=>{ try{ await patchDevCfg(fields); toast(msg); }catch(e){ toast(e.message); } };
+  const save=async(fields,msg)=>{ try{ await patchDevCfg(fields,{config:c,version:deviceVersions.get(c)}); toast(msg); }catch(e){ toast(e.message); } };
   $("#rag_save").onclick=()=>save({ragEnabled:$("#rag_on").checked,ragPrivate:$("#rag_private").checked},"Zapisano ustawienia pamięci");
   $("#rag_clear").onclick=async()=>{ if(!confirm("Usunąć wszystkie wpisy pamięci roju?"))return; try{await api("/api/local/rag",{method:"DELETE"}); drawEntries();}catch(e){toast(e.message);} };
   initLoRA(c,save);
@@ -1436,7 +1489,7 @@ function vModele(){
   $("#fbText").value = Object.entries(st.fallbacks||{}).map(([k,v])=>`${k} = ${v.join(", ")}`).join("\n");
   $("#defModel").innerHTML = `<option value="auto">auto – największy, który się zmieści</option>`+allModels().map(m=>`<option ${m.name===st.defaultModel?"selected":""}>${esc(m.name)}</option>`).join("");
   $("#fbSave").onclick=async()=>{ const fb={}; for(const l of $("#fbText").value.split("\n")){ const [k,v]=l.split("="); if(k&&v) fb[k.trim()]=v.split(",").map(x=>x.trim()).filter(Boolean); }
-    try{ await api("/api/settings",{method:"PUT",json:{...st,fallbacks:fb,defaultModel:$("#defModel").value}}); toast("Zapisano"); }catch(e){ toast(e.message); } };
+    if(await saveSettings(next=>{next.fallbacks=fb;next.defaultModel=$("#defModel").value},st)){ toast("Zapisano");vModele(); } };
   if($("#diskModels"))drawDiskModels();
   const lastDownload=store.get("downloadNode",S.self);
   if(ns.some(n=>n.id===lastDownload))$("#dlNode").value=lastDownload;
@@ -1499,9 +1552,9 @@ function drawDiskModels(lora=null){
           await run("");refresh();return;
         }
       }catch(e){if(token!==watch)return;}
-      if(token===watch&&box.isConnected)setTimeout(poll,900);
+      if(token===watch&&box.isConnected)setTimeout(poll,timingMs("importNext",900));
     };
-    setTimeout(poll,450);
+    setTimeout(poll,timingMs("importFirst",450));
   }
 
   const setDefault=$("#diskSetDefault");
@@ -1669,7 +1722,7 @@ async function modelDel(name,node){
     t("Pliki modelu zostaną skasowane ze wszystkich urządzeń roju."),t("Usuń pliki")))return;
   try{ const r=await api("/api/models/delete",{json:{name,node}}); toast(r.failed&&r.failed.length?"Częściowo: "+r.failed.join("; "):"Usunięto ("+fmtB(r.freed||0)+" zwolnione)"); refresh(); }catch(e){ toast(e.message); }
 }
-async function setReplicas(name,v){ await saveSettings(st=>{ st.modelReplicas=st.modelReplicas||{}; if(v>0) st.modelReplicas[name]=v; else delete st.modelReplicas[name]; }); toast(v?"Rój zrobi "+v+" kopie modelu":"Kopie automatyczne"); }
+async function setReplicas(name,v){ if(await saveSettings(st=>{ st.modelReplicas=st.modelReplicas||{}; if(v>0) st.modelReplicas[name]=v; else delete st.modelReplicas[name]; })) toast(v?"Zapisano docelową liczbę kopii: "+v:"Kopie automatyczne"); }
 const MODEL_CATEGORIES=[
  {id:"chat",name:"Czat",hint:"Modele językowe do rozmowy i analizy"},
  {id:"image",name:"Tworzenie i edycja obrazów",hint:"Generowanie i edycja obrazów"},
@@ -1918,7 +1971,7 @@ async function hfDownload(repo,all){
 }
 function hfTokenDialog(){
   modal(`<h3>Token Hugging Face</h3><p class="small">Potrzebny tylko do modeli, które wymagają akceptacji licencji (np. Llama, Gemma). Utwórz token typu „Read” w ustawieniach konta Hugging Face i zaakceptuj licencję na stronie modelu.</p>
-   <input id="hfTok" type="password" value="${esc(S.state.settings.hfToken||"")}" placeholder="hf_…"><div style="display:flex;gap:8px;margin-top:10px"><button class="b" onclick="saveSettings(st=>{st.hfToken=$('#hfTok').value.trim()}).then(()=>{closeModal();toast('Zapisano')})">Zapisz</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
+   <input id="hfTok" type="password" value="${esc(S.state.settings.hfToken||"")}" placeholder="hf_…"><div style="display:flex;gap:8px;margin-top:10px"><button class="b" onclick="saveSettings(st=>{st.hfToken=$('#hfTok').value.trim()}).then(ok=>{if(!ok)return;closeModal();toast('Zapisano')})">Zapisz</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
 }
 // ---------- modele producentów i aplikacji ----------
 const PROVIDERS=[
@@ -2156,12 +2209,13 @@ function fleetPage(ns,form,running){
   return filtered.slice(start,end);
 }
 function vMoc(){
-  const cfg=S.state.settings.compute||{}, editable=can("admin");
+  const base=S.state.settings,cfg=base.compute||{}, editable=can("admin")&&isCoordinator();
   $("#main").innerHTML=bannerHTML()+`<section id="compute">
     <div class="row"><h3 style="flex:1;margin:0">Moc obliczeniowa</h3><button class="b2" onclick="goTab('modele')">Modele</button></div>
     <div id="powerSummary" class="powerGrid"></div>
     <form class="card" id="powerForm">
      <label for="powerMode">Tryb podziału obliczeń</label>
+   <label class="check"><input type="checkbox" id="s_sh" ${editable?"":"disabled"} ${base.allowSharding?"checked":""}> Dziel duże modele między urządzenia (llama.cpp RPC)</label>
      <select id="powerMode" ${editable?"":"disabled"}>${Object.entries(computeModes).map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select>
      <div id="powerInputs" class="powerGrid"></div>
      <div class="small muted" style="margin:10px 0">Nowy podział modelu obowiązuje od następnego wczytania. Aktywne zadania zachowują swój przydział.</div>
@@ -2215,13 +2269,13 @@ function vMoc(){
   form.onsubmit=async e=>{
     e.preventDefault();
     if(!editable||form.saving||form.querySelector("button[type=submit]").disabled||!form.reportValidity())return;
-    const policy={mode:mode.value};
+    const policy={...cfg,mode:mode.value};
     if(policy.mode==="manual") policy.percent=percentages();
     form.saving=true;check();
     try{
-      if(await saveSettings(st=>{st.compute=policy;})){
+      if(await saveSettings(st=>{st.compute=policy;st.allowSharding=$("#s_sh").checked;},base)){
         form.config=JSON.stringify(S.state.settings.compute||{});
-        form.dirty=false;
+        form.dirty=false;vMoc();
         toast("Zapisano");
       }
     }finally{form.saving=false;check();}
@@ -2576,7 +2630,8 @@ async function userAdd(){ try{ await api("/api/users",{json:{name:$("#nu_name").
 async function userUpd(n,ch){ try{ await api("/api/users/"+encodeURIComponent(n),{method:"PUT",json:ch}); toast("Zapisano"); refresh().then(vUstawienia); }catch(e){ toast(e.message); } }
 async function userPass(n){ const p=prompt("Nowe hasło dla „"+n+"” (min. 8 znaków):"); if(p) userUpd(n,{password:p}); }
 async function userDel(n){ if(confirm("Usunąć konto „"+n+"”?")) try{ await api("/api/users/"+encodeURIComponent(n),{method:"DELETE"}); toast("Usunięto"); refresh().then(vUstawienia); }catch(e){ toast(e.message); } }
-function securityCard(st){
+let securityBase;
+function securityCard(st){securityBase=st;
   const https=`https://${location.hostname}:${HELLO.tlsPort}/`;
   return `<div class="card"><h3>Bezpieczeństwo</h3>
    <label class="check"><input type="checkbox" id="sec_tls" ${st.transport!=="plain"?"checked":""}> Szyfruj komunikację między urządzeniami (TLS z certyfikatami roju)</label>
@@ -2587,7 +2642,7 @@ function securityCard(st){
    Żeby przeglądarka nie ostrzegała, zainstaluj <a href="/api/ca.crt" download>certyfikat roju</a> jako zaufany urząd certyfikacji (tylko na swoich urządzeniach).</p>
    <p class="muted small">Szyfrowanie wymaga wersji 0.5.0 lub nowszej na wszystkich urządzeniach – starsze nie połączą się z rojem, dopóki nie zostaną zaktualizowane.</p></div>`;
 }
-async function saveSecurity(){ if(await saveSettings(st=>{ st.transport=$("#sec_tls").checked?"tls":"plain"; st.transportRpc=$("#sec_rpc").checked?"tls":"plain"; st.localAccess=$("#sec_local").checked?"":"login"; })) toast("Zapisano"); }
+async function saveSecurity(){ if(await saveSettings(st=>{ st.transport=$("#sec_tls").checked?"tls":"plain"; st.transportRpc=$("#sec_rpc").checked?"tls":"plain"; st.localAccess=$("#sec_local").checked?"":"login"; },securityBase)){securityBase=S.state.settings;toast("Zapisano");} }
 // pliki aplikacji dla każdego systemu i architektury (nazwy jak w wydaniach na GitHubie)
 const DL_TARGETS=[
   ["android-arm64","📱 Android – telefon/tablet (większość, 64-bit)",n=>n==="IamTheSwarm-android-arm64.apk"],
@@ -2728,7 +2783,9 @@ function updToolsTable(){
     (off.length?`<tr><td colspan="5" class="small muted">Niedostępne teraz (ich narzędzia nie są widoczne): ${off.map(n=>esc(n.name)).join(", ")}</td></tr>`:"");
 }
 async function saveToolset(nid,tools){
-  await api(`/api/node/${nid}/local/toolset`,{method:"PUT",json:{tools}});
+  if(!isCoordinator())throw Error("Zmień ustawienia na urządzeniu koordynatora");
+  const result=await api(`/api/node/${nid}/local/toolset`,{method:"PATCH",json:{version:TOOLSETS[nid]?.version,changes:{tools}}});
+  if(!result.ok)throw Error("Nie potwierdzono zapisu");
   TOOLSETS[nid]=await api(`/api/node/${nid}/local/toolset`); updToolsTable();
 }
 async function toolDel(nid,i){
@@ -3010,8 +3067,9 @@ async function editDevice(id){
       <div class="small muted">Model pomocniczy dobiera się sam spośród pobranych modeli (np. Qwen3‑0.6B dla Qwen3‑14B), gdy starczy pamięci. Zmiany działają od następnego pytania.</div>
       <h3 style="margin-top:12px">Dzielenie dużych modeli</h3>
       <label class="check"><input type="checkbox" id="e_share" ${Lm.shareRam?"checked":""}> Udostępniaj RAM innym (rpc-server)</label>
-      <label>Ścieżka rpc-server</label><input id="e_rp" value="${esc(Lm.rpcPath)}">
-      <div class="row"><div><label>Ile MB udostępnić (0 = limit)</label><input id="e_rmb" type="number" value="${Lm.shareRamMb}"></div><div><label>Port</label><input id="e_rport" type="number" value="${Lm.rpcPort}"></div></div>
+      <div id="rpcStatus" role="status" data-node="${esc(id)}" data-enabled="${!!Lm.shareRam}" class="badge ${r?.rpc?"ok":"warn"}">${esc(rpcLabel(r,Lm.shareRam))}</div>
+      <label>Ścieżka rpc-server</label><input id="e_rp" placeholder="@wbudowany" value="${esc(Lm.rpcPath)}">
+      <div class="row"><div><label>Ile MB udostępnić (0 = limit)</label><input id="e_rmb" type="number" value="${Lm.shareRamMb}"></div><div><label>Port</label><input id="e_rport" type="number" min="1" max="65534" required value="${Lm.rpcPort}"></div></div>
       <label>Dodatkowe argumenty rpc-server</label><input id="e_rargs" value="${esc(Lm.rpcArgs||"")}">
       <div class="small muted">⚠ rpc-server nie ma hasła – włączaj tylko w zaufanej sieci domowej.</div>
     </div>
@@ -3029,16 +3087,25 @@ async function editDevice(id){
   $("#e_bench").onclick=async()=>{ $("#e_bench").disabled=true; $("#benchBox").textContent="Test w toku…"; try{ const b=await api(`/api/node/${id}/local/bench`,{json:{}}); if(!current())return; $("#benchBox").innerHTML=`${b.gflops.toFixed(1)} GFLOPS · pamięć ${b.memGBs.toFixed(1)} GB/s · wynik ${Math.round(b.score)}<br>${esc(b.recText)}`; }catch(e){ if(!current())return; $("#benchBox").textContent=e.message; } $("#e_bench").disabled=false; };
   $("#e_unload").onclick=async()=>{ try{ await api(`/api/node/${id}/local/unload`,{json:{}}); toast("Zwolniono"); }catch(e){ toast(e.message); } };
   if($("#e_forget")) $("#e_forget").onclick=()=>forgetDevice(id);
-  $("#e_save").onclick=async()=>{
-    if(!$("#e_ctx").reportValidity())return;
-    if($("#e_mode").value==="force" && L.mode!=="force" && !confirm(FORCE_WARN+"\n\nWłączyć tryb „Wymuś” na urządzeniu "+(c.name||"")+"?")) return;
+  const deviceValues=()=>{
     const tools=c.tools||[];
     const ext=$("#e_ext").value.split("\n").map(l=>l.split("=")).filter(p=>p.length>=2&&p[1].trim()).map(p=>({name:p[0].trim(),url:p.slice(1).join("=").trim()}));
-    const nc={ loraEnabled:c.loraEnabled,loraExact:c.loraExact,loraAdapter:c.loraAdapter,loraModel:c.loraModel,name:$("#e_name").value.trim(), lang:$("#e_lang").value, keepScreenOn:$("#e_keepScreen").checked, ragEnabled:$("#e_rag").checked, ragPrivate:$("#e_ragPrivate").checked, webSearchEnabled:c.webSearchEnabled,webSearchProvider:c.webSearchProvider,searxUrl:c.searxUrl, dirs:{models:$("#e_dm").value,outputs:$("#e_do").value,downloads:$("#e_dd").value,cache:$("#e_dc").value},
+    return { loraEnabled:c.loraEnabled,loraExact:c.loraExact,loraAdapter:c.loraAdapter,loraModel:c.loraModel,name:$("#e_name").value.trim(), lang:$("#e_lang").value,  ragEnabled:$("#e_rag").checked, ragPrivate:$("#e_ragPrivate").checked, webSearchEnabled:c.webSearchEnabled,webSearchProvider:c.webSearchProvider,searxUrl:c.searxUrl, dirs:{models:$("#e_dm").value,outputs:$("#e_do").value,downloads:$("#e_dd").value,cache:$("#e_dc").value},
       limits:{mode:$("#e_mode").value,maxRamPercent:+$("#e_ram").value,maxThreads:+$("#e_thr").value,noSwap:!$("#e_swap").checked,slots:+$("#e_slots").value,minBattery:+$("#e_bat").value,requireCharging:$("#e_chg").checked,maxTempC:+$("#e_temp").value,role:$("#e_role").value},
       llama:{serverPath:$("#e_ls").value.trim(),ctxSize:+$("#e_ctx").value,extraArgs:$("#e_xa").value,kvCache:$("#e_kv").value,noDraft:!$("#e_draft").checked,keepLoaded:$("#e_keep").checked,rpcPath:$("#e_rp").value.trim(),shareRam:$("#e_share").checked,shareRamMb:+$("#e_rmb").value,rpcPort:+$("#e_rport").value,rpcArgs:$("#e_rargs").value},
       externals:ext, tools, autoJoin:$("#e_aj").value, logLevel:$("#e_log").value };
-    try{ await api(`/api/node/${id}/local/config`,{method:"PUT",json:nc}); toast("Zapisano ustawienia urządzenia"); }catch(e){ toast(e.message); }
+  };
+  let initial=deviceValues();
+  bindAwake($("#e_keepScreen"),id,d);
+  $("#e_save").disabled=!isCoordinator();
+  $("#e_save").onclick=async()=>{
+    if(!$("#e_ctx").reportValidity()||!$("#e_rport").reportValidity()||!validRPCInput($("#e_rp")))return;
+    if($("#e_mode").value==="force" && L.mode!=="force" && !confirm(FORCE_WARN+"\n\nWłączyć tryb „Wymuś” na urządzeniu "+(c.name||"")+"?")) return;
+    try{
+      const current=deviceValues(),changes=changedFields(initial,current,true);
+      if(!Object.keys(changes).length)return;
+      await patchDevice(id,d,changes);initial=current; toast("Zapisano ustawienia urządzenia");
+    }catch(e){ toast(e.message); }
   };
 }
 
@@ -3184,18 +3251,97 @@ async function setDevMode(id,mode){
   for(const nid of ids){
     try{
       const d=await api(`/api/node/${nid}/local/config`);
-      const c=d.config; c.limits=Object.assign({},c.limits,{mode});
-      await api(`/api/node/${nid}/local/config`,{method:"PUT",json:c}); ok++; MODE_PENDING[nid]=mode;
+      await patchDevice(nid,d,{limits:{mode}}); ok++; MODE_PENDING[nid]=mode;
     }catch(e){ toast(nodeName(nid)+": "+e.message,6000); }
   }
   if(ok) toast(`Tryb „${(MODES.find(x=>x[0]===mode)||[])[1]}” – ${ok} urządz.`);
   const b=$("#modeBox"); if(b) setHTML(b,modeBoxHTML());
   if(TAB==="pulpit") render(true);
 }
+let panelTimer, panelPeriod=0;
+function timingMs(key,fallback){
+  const n=S?.state?.settings?.timings?.[key];
+  return Number.isSafeInteger(n)&&n>=50?n:fallback;
+}
+function setPanelClock(){
+  const period=timingMs("panel",1500);
+  if(period===panelPeriod)return;
+  clearInterval(panelTimer);
+  panelPeriod=period;
+  panelTimer=setInterval(refresh,period);
+}
+async function timingMenu(base){
+  const box=$("#timingMenu");
+  if(!box)return;
+  let specs;
+  try{
+    specs=await api("/api/timings");
+    if(!Array.isArray(specs))throw Error("Brak ustawień czasu");
+  }catch(e){box.textContent=e.message;return;}
+  if(!box.isConnected)return;
+  const editable=isCoordinator()&&can("admin");
+  const unit=s=>s.default>=60000?60000:s.default>=1000?1000:1;
+  const current=s=>base.timings?.[s.key]??s.default;
+  const groups=[...new Set(specs.map(s=>s.group))];
+  const row=s=>{
+    const u=unit(s),label=u===1?"ms":u===1000?"s":"min";
+    return `<label style="display:grid;grid-template-columns:minmax(0,1fr) minmax(84px,30%);align-items:center;gap:12px;margin:12px 0">
+      <span>${esc(t(s.label))} <small>(${label})</small>
+        <span class="muted small" style="display:block">${s.min/u}–${s.max/u} ${label} · ${esc(t("Domyślnie"))} ${s.default/u} ${label}</span>
+      </span>
+      <input id="time_${esc(s.key)}" type="number" inputmode="decimal" required min="${s.min/u}" max="${s.max/u}" step="${u===1?1:u===1000?0.001:1}" value="${current(s)/u}" ${editable?"":"disabled"}>
+    </label>`;
+  };
+  box.innerHTML=`<h3>⏱ Czasy działania</h3>
+    <p class="muted small">${editable?"Wspólne dla całego roju. Zmiany zaczną obowiązywać przy kolejnych cyklach.":"Tylko podgląd. Edytuj na urządzeniu koordynatora."}</p>
+    <form id="timingForm">
+     ${groups.map((g,i)=>`<details ${i===0?"open":""} style="padding:10px 0;border-top:1px solid var(--line)">
+       <summary style="cursor:pointer;font-weight:600">${esc(t(g))}</summary>
+       ${specs.filter(s=>s.group===g).map(row).join("")}</details>`).join("")}
+     <p class="small muted">Zmiana stanu przyspiesza sygnał koordynatora. Zwolnienie modelu działa tylko przy wyłączonej opcji pozostawienia w pamięci. Limity skanowania dotyczą nowych wyszukiwań.</p>
+     <div id="timingStatus" role="status" class="small"></div>
+     ${editable?'<div class="row" style="margin-top:12px;flex-wrap:wrap"><button type="button" class="b2" id="timeDefaults">Przywróć domyślne czasy</button><button type="button" class="b2" id="timeCancel">Anuluj</button><button class="b" type="submit" id="timeSave">Zapisz czasy</button></div>':""}
+    </form>`;
+  if(!editable)return;
+  const form=$("#timingForm"),msg=$("#timingStatus"),save=$("#timeSave");
+  const input=s=>box.querySelector("#time_"+s.key);
+  const read=s=>Math.round(input(s).valueAsNumber*unit(s));
+  function check(){
+    const values=Object.fromEntries(specs.map(s=>[s.key,read(s)]));
+    let reason="";
+    if(values.control*2>values.heartbeat)reason="Sygnał koordynatora wymaga co najmniej dwóch cykli kontroli.";
+    if(values.pingTimeout>=values.ping)reason="Limit pomiaru musi być krótszy niż odstęp między pomiarami.";
+    if(values.retry>values.missing)reason="Przy braku programu odczekaj co najmniej tyle, co po innym błędzie RPC.";
+    const bad=specs.find(s=>!input(s).validity.valid);
+    if(bad)reason=t(bad.label)+" – "+input(bad).validationMessage;
+    const dirty=specs.some(s=>values[s.key]!==current(s));
+    msg.textContent=reason||(dirty?t("Niezapisane zmiany"):"");
+    save.disabled=!!reason||!dirty||form.saving===true;
+    return !save.disabled;
+  }
+  form.oninput=check;
+  $("#timeDefaults").onclick=()=>{for(const s of specs)input(s).value=s.default/unit(s);check()};
+  $("#timeCancel").onclick=()=>timingMenu(S.state.settings);
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if(!check())return;
+    const changed=Object.fromEntries(specs.filter(s=>read(s)!==current(s)).map(s=>[s.key,read(s)]));
+    form.saving=true;save.disabled=true;
+    try{
+      if(await saveSettings(st=>{st.timings={...st.timings,...changed}},base)){
+        toast("Zapisano czasy działania");
+        await timingMenu(S.state.settings);
+      }
+    }finally{form.saving=false;if(form.isConnected)check();}
+  };
+  check();
+}
+
 function vUstawienia(){
   const st=S.state.settings;
   if(!can("admin")){ $("#main").innerHTML=bannerHTML()+`<div class="grid">${accountCard()}</div>`; return; }
   $("#main").innerHTML = bannerHTML()+`<div class="grid"><div class="card" style="grid-column:1/-1"><button class="b2" onclick="goTab(\'urzadzenia\',\'modeBox\')">Urządzenia → Tryb pracy</button></div>
+  <div id="timingMenu" class="card" style="grid-column:1/-1"><h3>⏱ Czasy działania</h3></div>
   <div id="updBox" style="grid-column:1/-1"></div>
   ${accountCard()}${usersCard()}${securityCard(st)}
   <div class="card" id="mdirBox" style="grid-column:1/-1"><h3>📁 Gdzie są przechowywane modele</h3><div class="muted small">Wczytywanie…</div></div>
@@ -3206,7 +3352,7 @@ function vUstawienia(){
    <label>Wybrane urządzenie do przechowywania</label><select id="s_onode"><option value="">—</option>${nodes().map(n=>`<option value="${n.id}" ${n.id===st.outputNode?"selected":""}>${esc(n.name)}</option>`).join("")}</select>
    <div class="row"><div><label>Maks. członków rady (głosujących)</label><input id="s_mv" type="number" min="1" max="7" value="${st.maxVoters}"></div><div><label>Pamiętaj zadań</label><input id="s_keep" type="number" value="${st.keepJobs}"></div></div>
    <label class="check"><input type="checkbox" id="s_em" ${st.emergencyTakeover?"checked":""}> Przejęcie awaryjne (gdy rada niedostępna, rolę przejmuje dowolne działające urządzenie)</label>
-   <label class="check"><input type="checkbox" id="s_sh" ${st.allowSharding?"checked":""}> Dziel duże modele między urządzenia (llama.cpp RPC)</label>
+
    <h3 style="margin-top:14px">Ciągłość pracy</h3>
    <div class="row"><div><label>Czekaj na mocniejsze urządzenia (sekundy), potem mniejszy model</label><input id="s_wait" type="number" min="1" value="${st.degradeWaitSec||60}"></div>
    <div><label>Kopie pliku modelu klastra (urządzenia)</label><input id="s_copies" type="number" min="1" value="${st.modelCopies||2}"></div></div>
@@ -3224,7 +3370,8 @@ function vUstawienia(){
    <pre id="keyBox">••••••••</pre><div class="row"><button class="b2" id="keyShow">Pokaż</button><button class="b2" id="logout">Wyloguj z tej przeglądarki</button></div>
    <h3 style="margin-top:16px">Stan techniczny</h3><div class="kv small"><span>Kadencja</span><span>${S.info.term}</span><span>Wersja stanu</span><span>${S.info.version}</span><span>Rola tego urządzenia</span><span>${S.info.role}</span><span>Rada</span><span>${(S.state.voters||[]).map(nodeName).map(esc).join(", ")}</span></div>
   </div></div>`;
-  $("#s_save").onclick=async()=>{ try{ await api("/api/settings",{method:"PUT",json:{...st,clusterName:$("#s_name").value,outputPolicy:$("#s_pol").value,outputNode:$("#s_onode").value,maxVoters:+$("#s_mv").value,keepJobs:+$("#s_keep").value,emergencyTakeover:$("#s_em").checked,allowSharding:$("#s_sh").checked,degradeWaitSec:+$("#s_wait").value||60,modelCopies:+$("#s_copies").value||2,orphanFiles:$("#s_orph").value,emergencyModel:{enabled:$("#s_em_on").checked,name:$("#s_em_name").value.trim(),url:$("#s_em_url").value.trim()}}}); toast("Zapisano"); }catch(e){ toast(e.message); } };
+  timingMenu(st);
+  $("#s_save").onclick=async()=>{ if(await saveSettings(next=>Object.assign(next,{clusterName:$("#s_name").value,outputPolicy:$("#s_pol").value,outputNode:$("#s_onode").value,maxVoters:+$("#s_mv").value,keepJobs:+$("#s_keep").value,emergencyTakeover:$("#s_em").checked,degradeWaitSec:+$("#s_wait").value||60,modelCopies:+$("#s_copies").value||2,orphanFiles:$("#s_orph").value,emergencyModel:{enabled:$("#s_em_on").checked,name:$("#s_em_name").value.trim(),url:$("#s_em_url").value.trim()}}),st)){toast("Zapisano");vUstawienia();} };
   $("#bgFile").onchange=e=>{ const f=e.target.files[0]; if(!f) return; const rd=new FileReader(); rd.onload=()=>{ const img=new Image(); img.onload=()=>{ const cv=document.createElement("canvas"); const sc=Math.min(1,1920/img.width); cv.width=img.width*sc; cv.height=img.height*sc; cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height); store.set("bgImage",cv.toDataURL("image/jpeg",0.82)); applyBg(); toast("Ustawiono tło"); }; img.src=rd.result; }; rd.readAsDataURL(f); };
   $("#bgDark").oninput=e=>{ store.set("bgDark",+e.target.value); applyBg(); };
   $("#bgReset").onclick=()=>{ store.set("bgImage",""); applyBg(); };
@@ -3237,22 +3384,49 @@ function vUstawienia(){
 
 // ================= klaster modelu: jeden duży model na wielu urządzeniach =================
 let MC={model:null, head:null, workers:null};
+const mcUnloading=new Set();
+function mcMemory(id,shares){
+  const r=rep(id), model=r?.loadedModel||r?.loadingModel;
+  const remote=(shares[id]||[]).filter(s=>s.head && s.head!==id);
+  const parts=remote.map(s=>`<span class="small muted">${esc(s.model)} · ${esc(window.t("Zwolnij na urządzeniu głównym"))} → ${esc(nodeName(s.head))}</span>`);
+  if(model) parts.unshift(`<span class="small" style="overflow-wrap:anywhere">${esc(model)}</span>
+    <button type="button" class="b2 mcUnload" data-node="${esc(id)}" data-model="${esc(model)}" ${mcUnloading.has(id)?"disabled":""}>Zwolnij model z RAM</button>`);
+  return parts.join("");
+}
+async function mcUnload(button){
+  const {node:id,model}=button.dataset, r=rep(id);
+  if(mcUnloading.has(id)||!alive(id)||!model||model!==(r?.loadedModel||r?.loadingModel)) return;
+  if(!confirm(nodeName(id)+" · "+model+"\n"+(r.rpcUse?.length?window.t("Zwolnić model z RAM? Może to przerwać zadania i zwolni też części modelu na pomocnikach."):window.t("Zwolnić model z RAM? Może to przerwać zadania.")))) return;
+  mcUnloading.add(id);
+  button.disabled=true;
+  try{
+    await api(`/api/node/${encodeURIComponent(id)}/local/unload`,{json:{}});
+    toast(window.t("Zwolniono")+" · "+nodeName(id));
+    await refresh();
+  }catch(e){ toast(e.message); }
+  finally{
+    mcUnloading.delete(id);
+    button.disabled=false;
+    if($("#mcBox")) drawModelCluster();
+  }
+}
 let mcRequest=0;
 async function drawModelCluster(background=false){
   const box=$("#mcBox"); if(!box) return;
   const cfg=S.state.settings.modelCluster||{};
   const local=[]; for(const n of nodes()){ const r=rep(n.id); if(r) for(const m of (r.models||[])) if(m.source==="local" && !local.includes(m.name)) local.push(m.name); }
   if(!MC.model) MC.model=cfg.model||local[0]||"";
+  if(MC.force===undefined)MC.force=!!cfg.force&&cfg.enabled;
   if(MC.model && !local.includes(MC.model)) local.unshift(MC.model);
   if(MC.workers===null) MC.workers=(cfg.workers&&cfg.workers.length)?cfg.workers.slice():[];
   if(MC.head===null) MC.head=cfg.head||"";
-  if(background && (box.mcPending || box.mcSaving || Date.now()-box.mcChecked<3000)) return;
+  if(background && (box.mcPending || box.mcSaving || Date.now()-box.mcChecked<timingMs("plan",3000))) return;
   const request=++mcRequest;
   box.mcPending=true;
   if(!background && $("#mcStart")) $("#mcStart").disabled=true;
   let plan=null, error="";
   try{
-    if(MC.model) plan=await api(`/api/cluster/plan?model=${encodeURIComponent(MC.model)}&head=${encodeURIComponent(MC.head)}&workers=${encodeURIComponent(MC.workers.join(","))}`);
+    if(MC.model) plan=await api(`/api/cluster/plan?model=${encodeURIComponent(MC.model)}&force=${MC.force?1:0}&head=${encodeURIComponent(MC.head)}&workers=${encodeURIComponent(MC.workers.join(","))}`);
   }catch(e){error=e.message||"Nie udało się odświeżyć planu";}
   if(request!==mcRequest || box!==$("#mcBox")) return;
   box.mcPending=false;
@@ -3264,7 +3438,8 @@ async function drawModelCluster(background=false){
     box.mcChecked=0;
     return;
   }
-  const running=cfg.enabled && cfg.model===MC.model;
+  const running=!!cfg.enabled;
+  const shares=modelShares();
   const helpers=nodes().filter(n=>{ const r=rep(n.id); return r && alive(n.id); });
   setHTML(box,`<div class="row"><h3 style="flex:3;margin:0">🐝 Klaster modelu – jeden duży model na wielu urządzeniach</h3>
     <div style="flex:0 0 auto"><button class="b2" onclick="addDevice()">📷 Dodaj pomocnika (kod QR)</button></div></div>
@@ -3272,24 +3447,28 @@ async function drawModelCluster(background=false){
    <div class="row"><div><label>Model</label><select id="mcModel">${local.map(m=>`<option ${m===MC.model?"selected":""}>${esc(m)}</option>`).join("")||'<option value="">— brak plików .gguf na urządzeniach —</option>'}</select></div>
    <div><label>Urządzenie główne</label><select id="mcHead"><option value="">automatycznie</option>${nodes().map(n=>`<option value="${n.id}" ${n.id===MC.head?"selected":""}>${esc(n.name)}</option>`).join("")}</select></div></div>
    <label style="margin-top:10px">Pomocnicy (puste = wszyscy dostępni)</label>
-   <div class="row" style="flex-wrap:wrap;gap:6px">${helpers.map(n=>{ const r=rep(n.id); return `<label class="check" style="flex:0 0 auto;margin:2px 10px 2px 0"><input type="checkbox" class="mcW" value="${n.id}" ${MC.workers.includes(n.id)?"checked":""}> ${esc(n.name)} ${r.accepting===false?"("+esc(r.reason||"nie przyjmuje zadań")+")":r.rpc?"":'<span class="small muted">(nie udostępnia RAM)</span>'}</label>`; }).join("")}</div>
+   <div class="row" style="flex-wrap:wrap;gap:6px">${helpers.map(n=>{ const r=rep(n.id); return `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0"><label class="check" style="flex:0 0 auto;margin:2px 10px 2px 0"><input type="checkbox" class="mcW" value="${n.id}" ${MC.workers.includes(n.id)?"checked":""}> ${esc(n.name)} ${r.accepting===false?"("+esc(r.reason||"nie przyjmuje zadań")+")":r.rpc?"":'<span class="small muted">(nie udostępnia RAM)</span>'}</label>${mcMemory(n.id,shares)}</div>`; }).join("")}</div>
    <button class="b2" onclick="goTab('moc')">Moc obliczeniowa</button>
+   <label class="check"><input id="mcForce" type="checkbox" ${MC.force?"checked":""} ${running?"disabled":""}> Wymuś ładowanie mimo małej ilości wolnej pamięci (do limitów urządzeń)</label>
    <div id="mcWarning" class="small" role="status">${esc(error)}</div>
    ${plan?(plan.devices&&plan.devices.length?`<table style="margin-top:8px"><tr><th>Urządzenie</th><th>Dostępne dla modelu</th><th>Szacowana szybkość</th><th>Część modelu</th></tr>${plan.devices.map(d=>`<tr><td>${d.head?"👑 ":""}${esc(d.name)}</td><td>${fmtB(d.mem)}</td><td>${(d.effectiveGBs??d.speed).toFixed(1)} GB/s${d.rttMs?" · "+d.rttMs.toFixed(1)+" ms":""}</td><td style="min-width:160px"><div class="bar"><i style="width:${(d.share*100).toFixed(0)}%"></i></div><span class="small">${(d.share*100).toFixed(0)}% · ${fmtB(d.bytes)}</span></td></tr>`).join("")}</table>`:"")+
      `<div class="banner ${plan.ok?"ok":"warn"}" style="font-weight:500;margin-top:10px"><div class="dot"></div><div>${plan.reuse ? `${esc(plan.model)} · ${plan.reuse==="loading"?"trwa wczytywanie":"model jest już w pamięci"} · bieżący podział na ${plan.devices.length} urz.` :plan.ok?`Model ${esc(plan.model)} (${fmtB(plan.modelSize)}) zmieści się na ${plan.devices.length} urządzeniach · pamięć ${fmtB(plan.need)} z ${fmtB(plan.total)} · szacunkowo ~${plan.estTokS.toFixed(1)} tok/s`:esc(plan.reason)}</div></div>`:""}
-   <div class="row" style="margin-top:10px">${running?`<button class="b2 danger" id="mcStop">⏹ Zatrzymaj klaster</button><span class="small" style="color:var(--ok)">● Wybrany model klastra – ${esc(cfg.model)}</span>`:`<button class="b" id="mcStart" ${plan&&plan.ok?"":"disabled"}>▶ Uruchom klaster</button>`}</div>`);
+   <div class="row" style="margin-top:10px">${running?`<button class="b2 danger" id="mcStop" ${isCoordinator()?"":"disabled"}>⏹ Zatrzymaj klaster</button><span class="small" style="color:var(--ok)">● Aktywny klaster – ${esc(cfg.model)}</span>`:`<button class="b" id="mcStart" ${plan&&plan.ok?"":"disabled"}>▶ Uruchom klaster</button>`}</div>`);
   if($("#mcWarning").textContent!==error) $("#mcWarning").textContent=error;
-  if($("#mcStart")) $("#mcStart").disabled=!plan?.ok || !!box.mcSaving;
+  $("#mcForce").onchange=e=>{MC.force=e.target.checked;drawModelCluster()};
+  if($("#mcStart")) $("#mcStart").disabled=!isCoordinator()||!plan?.ok || !!box.mcSaving;
   $("#mcModel").onchange=e=>{ MC.model=e.target.value; drawModelCluster(); };
   $("#mcHead").onchange=e=>{ MC.head=e.target.value; drawModelCluster(); };
+  box.querySelectorAll(".mcUnload").forEach(b=>b.onclick=()=>mcUnload(b));
   box.querySelectorAll(".mcW").forEach(c=>c.onchange=()=>{ MC.workers=[...box.querySelectorAll(".mcW:checked")].map(x=>x.value); drawModelCluster(); });
   if($("#mcStart")) $("#mcStart").onclick=async()=>{
     const model=MC.model, head=MC.head, workers=MC.workers.slice();
+    if(MC.force&&!confirm("Może dojść do spowolnienia lub zamknięcia aplikacji przez system. Wymusić próbę ładowania?"))return;
     box.mcSaving=true;
     $("#mcStart").disabled=true;
-    if(await saveSettings(st=>{ st.modelCluster={enabled:true,model,head,workers}; st.defaultModel=model; })){
-      toast("Ładuję model na urządzenia… pierwsze uruchomienie przesyła części modelu przez Wi‑Fi (potem są w pamięci podręcznej pomocników)", 8000);
-      fetch("/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY,"X-Swarm-Warmup":"1"},body:JSON.stringify({model,messages:[{role:"user",content:"ok"}],max_tokens:1})}).catch(()=>{});
+    if(await saveSettings(st=>{ st.modelCluster={enabled:true,model,head,workers,force:!!MC.force}; })){
+      toast("Zapisano plan klastra. Zlecam wczytanie modelu…");
+      fetch("/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+KEY,"X-Swarm-Warmup":"1"},body:JSON.stringify({model,messages:[{role:"user",content:"ok"}],max_tokens:1})}).then(r=>{if(!r.ok&&S.state.settings.modelCluster?.enabled)toast("Nie udało się wczytać modelu. Sprawdź Zadania.")}).catch(e=>toast(e.message));
     }
     box.mcSaving=false;
     if(box===$("#mcBox")){
@@ -3297,7 +3476,7 @@ async function drawModelCluster(background=false){
       drawModelCluster();
     }
   };
-  if($("#mcStop")) $("#mcStop").onclick=async()=>{ if(await saveSettings(st=>{ st.modelCluster=Object.assign({},st.modelCluster,{enabled:false}); if(st.defaultModel===MC.model) st.defaultModel="auto"; })) drawModelCluster(); };
+  if($("#mcStop")) $("#mcStop").onclick=async()=>{ if(await saveSettings(st=>{ if(st.modelCluster?.model!==cfg.model)throw Error("Klaster zmienił się. Odśwież widok.");st.modelCluster={...st.modelCluster,enabled:false,force:false}; })){MC.force=false;drawModelCluster();toast("Wyłączono klaster. Bieżące rozmowy mogą dokończyć pracę.");} };
 }
 
 // ================= pula mocy =================
@@ -3314,7 +3493,29 @@ function vUslugi(){
   drawRoutines();
 }
 function newId(){ const a=new Uint8Array(6); (crypto.getRandomValues?crypto.getRandomValues(a):a); return [...a].map(x=>x.toString(16).padStart(2,"0")).join(""); }
-async function saveSettings(fn){ const st=JSON.parse(JSON.stringify(S.state.settings)); fn(st); try{ await api("/api/settings",{method:"PUT",json:st}); await refresh(); return true; }catch(e){ toast(e.message); return false; } }
+const settingsVersions=new WeakMap();
+function isCoordinator(){return S?.info?.role==="leader"}
+function changedFields(base,next,nested=false){
+  const out={};
+  for(const [k,v] of Object.entries(next)){
+    if(v===undefined||JSON.stringify(base?.[k])===JSON.stringify(v))continue;
+    out[k]=nested&&["limits","dirs","llama","web","timings","compute","modelCluster","emergencyModel"].includes(k)?changedFields(base?.[k],v):v;
+  }
+  return out;
+}
+async function saveSettings(fn,base=S.state.settings){
+ try{
+   if(!isCoordinator())throw Error("Zmień ustawienia na urządzeniu koordynatora");
+   const st=JSON.parse(JSON.stringify(base));fn(st);
+   const changes=changedFields(base,st,true);
+   if(!Object.keys(changes).length)return true;
+   const version=settingsVersions.get(base);
+   if(!version)throw Error("Odśwież panel koordynatora");
+   const result=await api("/api/settings",{method:"PATCH",json:{version,changes}});
+   if(!result.ok)throw Error("Nie potwierdzono zapisu");
+   await refresh();return true;
+ }catch(e){toast(e.message);return false;}
+}
 function drawRoutines(){
   const box=$("#routBox"); if(!box) return;
   const rs=S.state.settings.routines||[];
@@ -3380,7 +3581,8 @@ async function netTool(t,body){
 }
 
 // ================= API dla innych aplikacji =================
-function vApi(){
+let apiKeyBase;
+function vApi(){apiKeyBase=S.state.settings;
   const st=S.state.settings, host=location.host, ip=(S.state.nodes[S.self]||{}).http||host;
   const keys=st.apiKeys||[];
   $("#main").innerHTML = bannerHTML()+`<div class="grid">
@@ -3417,13 +3619,13 @@ curl http://${esc(ip)}/v1/music/generations -H "Authorization: Bearer KLUCZ" \\
   const purposes=["chat","code","vision","embedding"];
   const mp=st.modelPurposes||{};
   $("#mpBox").innerHTML=`<table><tr><th>Model</th>${purposes.map(p=>`<th>${p}</th>`).join("")}</tr>${allModels().map(m=>{ const cur=mp[m.name]; return `<tr><td class="small">${esc(m.name)}</td>${purposes.map(p=>`<td><input type="checkbox" data-m="${esc(m.name)}" data-p="${p}" ${cur?(cur.includes(p)?"checked":""):""}></td>`).join("")}</tr>`; }).join("")}</table><div class="small muted">Puste wiersze = rozpoznawanie automatyczne.</div>`;
-  $("#mpSave").onclick=()=>saveSettings(st=>{ const o={}; document.querySelectorAll("#mpBox input:checked").forEach(c=>{ (o[c.dataset.m]=o[c.dataset.m]||[]).push(c.dataset.p); }); st.modelPurposes=o; }).then(ok=>ok&&toast("Zapisano"));
+  $("#mpSave").onclick=()=>saveSettings(st=>{ const o={}; document.querySelectorAll("#mpBox input:checked").forEach(c=>{ (o[c.dataset.m]=o[c.dataset.m]||[]).push(c.dataset.p); }); st.modelPurposes=o; },st).then(ok=>{if(ok){vApi();toast("Zapisano")}});
   $("#akAdd").onclick=()=>{ const n=$("#akN").value.trim()||"Aplikacja"; const a=new Uint8Array(20); crypto.getRandomValues(a); const k="sk-swarm-"+[...a].map(x=>x.toString(16).padStart(2,"0")).join("");
     saveSettings(st=>{ st.apiKeys=(st.apiKeys||[]).concat([{name:n,key:k,created:new Date().toISOString()}]); }).then(ok=>ok&&vApi()); };
-  $("#apSave").onclick=()=>saveSettings(st=>{ st.apiOpenLan=$("#apOpen").checked; st.ollamaPort=+$("#apOl").value; }).then(ok=>ok&&toast("Zapisano"));
+  $("#apSave").onclick=()=>saveSettings(st=>{ st.apiOpenLan=$("#apOpen").checked; st.ollamaPort=+$("#apOl").value; },st).then(ok=>{if(ok){vApi();toast("Zapisano")}});
 }
-async function apiKeyPol(i,k,v){ await saveSettings(st=>{ st.apiKeys[i][k]=v; }); toast("Zapisano"); }
-async function apiKeyDel(i){ if(!confirm("Odwołać klucz? Aplikacja straci dostęp.")) return; if(await saveSettings(st=>{ st.apiKeys.splice(i,1); })) vApi(); }
+async function apiKeyPol(i,k,v){ if(await saveSettings(st=>{ st.apiKeys[i][k]=v; },apiKeyBase)) toast("Zapisano");vApi(); }
+async function apiKeyDel(i){ if(!confirm("Odwołać klucz? Aplikacja straci dostęp.")) return; if(await saveSettings(st=>{ st.apiKeys.splice(i,1); },apiKeyBase)) vApi(); }
 
 // ================= skanowanie kodu QR =================
 async function scanQR(onCode){
@@ -3564,6 +3766,7 @@ function wizSave(){
     c.externals=v("#w_ext").split("\n").map(l=>l.split("=")).filter(p=>p.length>=2&&p[1].trim()).map(p=>({name:p[0].trim(),url:p.slice(1).join("=").trim()})); }
 }
 async function wizFinish(){
+  if(!validRPCInput($("#w_rp")))return;
   if($("#w_ctx")&&!$("#w_ctx").reportValidity())return;
   wizSave(); const c=W.cfg, dcs=decision();
   if(dcs==="searching"){ toast("Chwila – jeszcze szukam roju w sieci…"); return; }

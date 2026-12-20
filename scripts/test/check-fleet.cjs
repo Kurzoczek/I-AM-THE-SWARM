@@ -46,7 +46,7 @@ const data = {
 const phone={id:"b",name:"Motorola",platform:"android",http:"192.168.10.2:7777"};
 data.state.nodes.b=phone;
 data.reports.b={...data.reports.a,platform:"android",metrics:{cores:6,cpuScope:"swarm",cpuPercent:26.3}};
-const events=[],errors=[],vc=new VirtualConsole();
+const configWrites=[],events=[],errors=[],vc=new VirtualConsole();
 vc.on("jsdomError",e=>errors.push(String(e.cause?.stack||e.stack).slice(0,540)));
 const win=new JSDOM(read("index.html"),{url:"http://localhost/urzadzenia",pretendToBeVisual:true,runScripts:"dangerously",virtualConsole:vc}).window;
 const doc=win.document,$=sel=>doc.querySelector(sel);
@@ -65,6 +65,22 @@ win.fetch=async(path,o={})=>{
  }
  if(path==="/api/hello")d={setupDone:true,local:true,key:"test",langSetting:"pl"};
  if(path==="/api/state")d=data;
+ if(process.argv.includes("--config")){
+   if(path==="/api/timings")return Response.json([
+    {key:"control",min:50,max:250,default:100,label:"Control",group:"Rój"},
+    {key:"heartbeat",min:200,max:900,default:450,label:"Heartbeat",group:"Rój"},
+    {key:"report",min:500,max:2000,default:1500,label:"Report",group:"Rój"}]);
+   if(path.endsWith("/local/models/storage"))return Response.json({storage:{directory:"models",free:100,total:200,used:10}});
+   if(path.startsWith("/api/cluster/plan"))return Response.json({ok:false,reason:"RAM"});
+   if(o.method==="PATCH"){
+     const q=JSON.parse(o.body);configWrites.push(q);
+     if(path==="/api/settings")Object.assign(data.state.settings,q.changes);
+     else Object.assign(device,q.changes);
+     return Response.json({ok:true,version:"new"});
+   }
+   if(path==="/api/local/config"||path==="/api/node/a/local/config")
+      return Response.json({version:"test",config:{name:device.name,nodeId:"a",keepScreenOn:!!device.keepScreenOn,limits:{},llama:{},dirs:{}},report:{id:"a"},metrics:{}});
+ }
  if(path.startsWith("/api/node/")&&path.endsWith("config")){
    const id=path.split("/")[3];d={config:{name:data.state.nodes[id].name,nodeId:id,limits:{},llama:{},dirs:{}},report:{id},metrics:{}};
  }
@@ -96,6 +112,36 @@ for(const file of ["i18n.js","help.js","workspace.js","app.js"]){
 }
 (async()=>{
  await checkLogDownload();
+ if(process.argv.includes("--config")){
+  data.settingsVersion="v1";
+  Object.assign(data.state.settings,{defaultModel:"other",allowSharding:true,modelCluster:{enabled:true,model:"active",workers:[]}});
+  await wait();await win.refresh();win.goTab("modele");await wait();
+  assert($("#mcStop"));assert($("#mcForce"));
+  const m=$("#mcModel");m.add(new win.Option("other","other"));m.value="other";m.onchange({target:m});await wait();
+  assert($("#mcStop"));await $("#mcStop").onclick();await wait();
+  assert.equal(configWrites[0].version,"v1");assert.deepEqual(Object.keys(configWrites[0].changes),["modelCluster"]);
+  assert.equal(data.state.settings.defaultModel,"other");
+  win.goTab("moc");await wait();assert($("#s_sh"));
+  win.goTab("ustawienia");await wait();assert(!$("#s_sh"));
+  assert.equal($("#time_report").value,"1.5");
+  $("#time_control").value=250;$("#timingForm").oninput();assert($("#timeSave").disabled);
+  $("#timeDefaults").click();assert.equal($("#time_control").value,"100");
+  $("#time_report").value="0.75";$("#timingForm").oninput();assert(!$("#timeSave").disabled);
+  await $("#timingForm").onsubmit({preventDefault(){}});await wait();
+  assert.deepEqual(configWrites.at(-1).changes,{timings:{report:750}});
+  $("#timeDefaults").click();await $("#timingForm").onsubmit({preventDefault(){}});await wait();
+  assert.deepEqual(configWrites.at(-1).changes,{timings:{report:1500}});
+  console.log("OK timing controls, units, validation, PATCH and reset");
+  win.goTab("pulpit");await wait();$("#p_keepScreen").click();await wait();
+  assert.deepEqual(configWrites.at(-1).changes,{keepScreenOn:true});
+  win.goTab("urzadzenia");await wait();
+  if(!$('#branch-urzadzenia [data-dev="a"]'))$('[aria-controls="branch-urzadzenia"]').click();
+  $('#branch-urzadzenia [data-dev="a"]').click();await wait();
+  assert($("#e_keepScreen").checked);$("#e_keepScreen").click();await wait();
+  assert.deepEqual(configWrites.at(-1).changes,{keepScreenOn:false});
+  win.goTab("pulpit");await wait();assert(!$("#p_keepScreen").checked);
+  assert.deepEqual(errors,[]);console.log("OK cluster stop, unchanged default, sharing tab, shared keep-awake PATCH");return;
+ }
  if(process.argv.includes("--transfer")){
   await wait();win.goTab("modele");await wait();
   $("#diskPath").value="/źródło";$("#diskScan").click();await wait();

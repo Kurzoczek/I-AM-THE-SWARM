@@ -80,6 +80,7 @@ type Event struct {
 }
 
 type Settings struct {
+	Timings           timings             `json:"timings,omitempty"`
 	Compute           ComputePolicy       `json:"compute"`
 	ClusterName       string              `json:"clusterName"`
 	DefaultModel      string              `json:"defaultModel"`

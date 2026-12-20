@@ -41,8 +41,11 @@ type ModelInfo struct {
 }
 
 type Backend struct {
-	rpcBind string
-	cfg     *Config
+	rpcBind  string
+	rpcPort  int
+	rpcReady bool
+	rpcIssue string
+	cfg      *Config
 
 	mu        sync.Mutex
 	proc      *os.Process // llama-server: uruchomiony tutaj albo przejęty po ponownym uruchomieniu aplikacji
@@ -94,9 +97,6 @@ func resolveBin(path, env string) string {
 
 func (b *Backend) serverPath() string {
 	return resolveBin(b.cfg.Snapshot().Llama.ServerPath, "SWARM_LLAMA_SERVER")
-}
-func (b *Backend) rpcPath() string {
-	return resolveBin(b.cfg.Snapshot().Llama.RPCPath, "SWARM_RPC_SERVER")
 }
 
 var reSplit = regexp.MustCompile(`-(\d{5})-of-(\d{5})$`)
@@ -514,7 +514,7 @@ func (b *Backend) IdleCheck(busy bool) {
 	cfg := b.cfg.Snapshot()
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.proc != nil && !busy && !cfg.Llama.KeepLoaded && time.Since(b.lastUse) > 10*time.Minute {
+	if b.proc != nil && !busy && !cfg.Llama.KeepLoaded && time.Since(b.lastUse) > interval("idle") {
 		logf("Zwalniam model %s (bezczynny)", b.model)
 		b.stopLocked()
 	}
@@ -579,7 +579,7 @@ func (b *Backend) pickCtx(m ModelInfo, cfg Config, rpc []string, split []float64
 	}
 	local := m.Size
 	if len(rpc) > 0 {
-		local = localModelBytes(m.Size, rpc, split, rpcEndpoint(cfg))
+		local = localModelBytes(m.Size, rpc, split, b.rpcEndpointLocked(cfg))
 	}
 	ctx := fitModelContext(requested, g, kvFactor, local, budget, len(rpc) > 0 && isAndroid())
 	if ctx != requested {
@@ -705,45 +705,64 @@ func (b *Backend) RPCShares() []float64 {
 }
 
 func (b *Backend) RPCRunning() bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.rpcProc != nil && (!encRPC.Load() || rpcTunnelReady())
+	port, _ := b.rpcStatus()
+	return port != 0
 }
 
 func (b *Backend) EnsureRPC(enabled bool) {
-	cfg := b.cfg.Snapshot()
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	rp := b.rpcPath()
-	want := enabled && cfg.Llama.ShareRAM && rp != ""
-	// szyfrowanie: rpc-server słucha tylko lokalnie, z sieci wchodzi się tunelem TLS (port RPC + 1)
+	cfg := b.cfg.Snapshot()
+	if !enabled || !cfg.Llama.ShareRAM {
+		b.stopRPCLocked()
+		b.rpcFailAt = time.Time{}
+		b.rpcIssue = ""
+		if cfg.Llama.ShareRAM {
+			b.rpcIssue = "paused"
+		}
+		return
+	}
+	encrypted := encRPC.Load()
 	bind := "0.0.0.0"
-	if encRPC.Load() || localLab() {
+	if encrypted || localLab() {
 		bind = "127.0.0.1"
 	}
-	if b.rpcProc != nil && (!want || b.rpcBind != bind) {
-		p := b.rpcProc
-		b.rpcProc = nil
-		p.Kill()
-		logf("rpc-server zatrzymany (%s)", map[bool]string{true: "zmiana szyfrowania", false: "urządzenie nie udostępnia teraz pamięci"}[want])
+	if b.rpcProc != nil && b.rpcBind != bind {
+		b.stopRPCLocked()
 	}
-	if err := ensureRPCTunnelServer(want && encRPC.Load(), cfg.Llama.RPCPort); err != nil {
-		if b.rpcProc != nil {
-			p := b.rpcProc
-			b.rpcProc = nil
-			p.Kill()
-		}
-		if time.Since(b.rpcFailAt) >= 30*time.Second {
-			logf("RPC TLS unavailable: %v", err)
-			b.rpcFailAt = time.Now()
+	if b.rpcProc != nil {
+		if err := ensureRPCTunnelServer(encrypted, b.rpcPort); err != nil {
+			b.rpcFailureLocked("tls", err)
 		}
 		return
 	}
-	if !want || b.rpcProc != nil || time.Since(b.rpcFailAt) < 30*time.Second {
+	delay := interval("retry")
+	if b.rpcIssue == "path" || b.rpcIssue == "missing" {
+		delay = interval("missing")
+	}
+	if time.Since(b.rpcFailAt) < delay {
 		return
 	}
+	rp, err := rpcExecutable(cfg.Llama.RPCPath)
+	if err != nil {
+		reason := "path"
+		if cfg.Llama.RPCPath == "" || cfg.Llama.RPCPath == "@wbudowany" {
+			reason = "missing"
+		}
+		b.rpcFailureLocked(reason, err)
+		return
+	}
+	port, reason, err := selectRPCPort(cfg.Llama.RPCPort, bind, encrypted, isAndroid())
+	if err != nil {
+		b.rpcFailureLocked(reason, err)
+		return
+	}
+	if port != cfg.Llama.RPCPort {
+		logf("RPC: port %d lub port TLS zajęty, wybrano %d", cfg.Llama.RPCPort, port)
+	}
+	b.rpcPort = port
 	b.rpcBind = bind
-	args := []string{"-H", bind, "-p", fmt.Sprint(cfg.Llama.RPCPort), "-c"}
+	args := []string{"-H", bind, "-p", fmt.Sprint(port), "-c"}
 	if b.rpcThreads > 0 {
 		args = append(args, "-t", fmt.Sprint(b.rpcThreads))
 	}
@@ -762,16 +781,23 @@ func (b *Backend) EnsureRPC(enabled bool) {
 	detach(cmd)
 	hideWindow(cmd)
 	if err := cmd.Start(); err != nil {
-		logf("rpc-server: %v", err)
+		b.rpcFailureLocked("start", err)
 		return
 	}
 	b.rpcProc = cmd.Process
+	b.rpcReady = false
+	b.rpcFailAt = time.Time{}
+	b.rpcIssue = "starting"
+	go b.watchRPCStart(cmd.Process, port)
 	go func() {
 		err := cmd.Wait()
 		b.mu.Lock()
 		unexpected := b.rpcProc == cmd.Process // nie zatrzymaliśmy go sami
 		if unexpected {
-			b.rpcProc, b.rpcFailAt = nil, time.Now()
+			b.rpcProc = nil
+			b.stopRPCLocked()
+			b.rpcIssue = "exit"
+			b.rpcFailAt = time.Now()
 		}
 		b.mu.Unlock()
 		if unexpected {
@@ -781,7 +807,7 @@ func (b *Backend) EnsureRPC(enabled bool) {
 			}
 		}
 	}()
-	logf("rpc-server uruchomiony na porcie %d (udostępnianie RAM)", cfg.Llama.RPCPort)
+	logf("Uruchamianie RPC na porcie %d", port)
 }
 
 // ---------- strumieniowanie czatu ----------
@@ -972,20 +998,40 @@ func useBundledLlama() {
 		return
 	}
 	exe, _ = filepath.EvalSymlinks(exe)
+	dirs := []string{filepath.Join(filepath.Dir(exe), "llama"), filepath.Join(filepath.Dir(exe), "..", "llama")}
+	if runtime.GOOS == "windows" {
+		if root := os.Getenv("LOCALAPPDATA"); filepath.IsAbs(root) {
+			dirs = append(dirs, filepath.Join(root, "Programs", "IamTheSwarm", "llama"))
+		}
+		// A standalone launcher can redirect LOCALAPPDATA to a private per-process directory.
+		if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
+			dirs = append(dirs, filepath.Join(home, "AppData", "Local", "Programs", "IamTheSwarm", "llama"))
+		}
+		for _, key := range []string{"ProgramFiles", "ProgramFiles(x86)"} {
+			if root := os.Getenv(key); filepath.IsAbs(root) {
+				dirs = append(dirs, filepath.Join(root, "IamTheSwarm", "llama"))
+			}
+		}
+	}
+	detectEngineDirs(dirs)
+}
+
+func detectEngineDirs(dirs []string) {
 	ext := ""
 	if runtime.GOOS == "windows" {
 		ext = ".exe"
 	}
-	for _, d := range []string{filepath.Join(filepath.Dir(exe), "llama"), filepath.Join(filepath.Dir(exe), "..", "llama")} {
+	for _, d := range dirs {
 		if os.Getenv("SWARM_LLAMA_SERVER") == "" {
-			if p := filepath.Join(d, "llama-server"+ext); fileExists(p) {
+			if p := filepath.Join(d, "llama-server"+ext); engineExecutable(p) {
 				os.Setenv("SWARM_LLAMA_SERVER", p)
 			}
 		}
 		if os.Getenv("SWARM_RPC_SERVER") == "" {
 			for _, n := range []string{"rpc-server", "ggml-rpc-server", "llama-rpc-server"} {
-				if p := filepath.Join(d, n+ext); fileExists(p) {
+				if p := filepath.Join(d, n+ext); engineExecutable(p) {
 					os.Setenv("SWARM_RPC_SERVER", p)
+					break
 				}
 			}
 		}

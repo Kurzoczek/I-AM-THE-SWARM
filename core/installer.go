@@ -965,18 +965,26 @@ func (a *App) handleToolset(w http.ResponseWriter, r *http.Request) {
 			}
 			out = append(out, tstat{Tool: t, Found: found})
 		}
-		writeJSON(w, 200, map[string]any{"tools": out, "os": runtime.GOOS, "arch": runtime.GOARCH, "android": isAndroid(),
+		writeJSON(w, 200, map[string]any{"version": revision(cfg.Tools), "tools": out, "os": runtime.GOOS, "arch": runtime.GOARCH, "android": isAndroid(),
 			"models": cfg.Dirs.Models, "outputs": cfg.Dirs.Outputs})
-	case "PUT", "POST":
+	case "PATCH":
+		if !a.allowDeviceConfig(r) {
+			denyConfig(w, r)
+			return
+		}
 		if a.identity(r).Level < lvlOperator {
 			httpErr(w, 403, "Brak uprawnień (potrzebna rola: operator)")
+			return
+		}
+		p, ok := parsePatch(w, r)
+		if !ok {
 			return
 		}
 		var q struct {
 			Tools []Tool `json:"tools"`
 		}
-		if err := readJSON(r, &q); err != nil {
-			httpErr(w, 400, err.Error())
+		if len(p.Changes) != 1 || json.Unmarshal(p.Changes["tools"], &q.Tools) != nil || q.Tools == nil {
+			httpErr(w, 400, "Nieprawidłowa lista narzędzi")
 			return
 		}
 		seen := map[string]bool{}
@@ -999,9 +1007,26 @@ func (a *App) handleToolset(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		a.cfg.Update(func(c *Config) { c.Tools = q.Tools })
+		a.cfg.mu.Lock()
+		before := a.cfg.Tools
+		if revision(before) != p.Version {
+			a.cfg.mu.Unlock()
+			conflict(w)
+			return
+		}
+		a.cfg.Tools = q.Tools
+		err := a.cfg.saveLocked()
+		if err != nil {
+			a.cfg.Tools = before
+		}
+		a.cfg.mu.Unlock()
+		if err != nil {
+			httpErr(w, 500, err.Error())
+			return
+		}
+		logf("Narzędzia · %s · %s · liczba %d → %d", a.self.ID, r.Header.Get("X-Swarm-User"), len(before), len(q.Tools))
 		writeJSON(w, 200, map[string]any{"ok": true, "count": len(q.Tools)})
 	default:
-		httpErr(w, 405, "GET/PUT")
+		httpErr(w, 405, "GET/PATCH")
 	}
 }

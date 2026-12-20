@@ -38,10 +38,11 @@ type App struct {
 	started   time.Time
 	exiting   atomic.Bool // rdzeń się zamyka – nie nadpisuj spisu procesów
 
-	library    modelLibrary
-	testingCPU atomic.Bool
-	localOnce  sync.Once
-	localMux   map[string]http.HandlerFunc // /api/local/<sub> → handler (see localRoutes)
+	pendingConfig sync.Map
+	library       modelLibrary
+	testingCPU    atomic.Bool
+	localOnce     sync.Once
+	localMux      map[string]http.HandlerFunc // /api/local/<sub> → handler (see localRoutes)
 }
 
 func (a *App) routes() http.Handler {
@@ -98,7 +99,8 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/cluster/plan", a.need(lvlViewer, a.handleClusterPlan))
 	mux.HandleFunc("/api/jobs", a.need(lvlUser, a.leaderOnly(a.handleCreateJob)))
 	mux.HandleFunc("/api/jobs/", a.need(lvlUser, a.leaderOnly(a.handleJobAction)))
-	mux.HandleFunc("/api/settings", a.need(lvlAdmin, a.leaderOnly(a.handleSettings)))
+	mux.HandleFunc("/api/timings", a.need(lvlAdmin, func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, timingSpecs) }))
+	mux.HandleFunc("/api/settings", a.need(lvlAdmin, a.handleSettings))
 	mux.HandleFunc("/api/events", a.need(lvlAdmin, a.leaderOnly(a.handleClearEvents)))
 	mux.HandleFunc("/api/nodes/", a.need(lvlOperator, a.leaderOnly(a.handleNodeAction2)))
 	mux.HandleFunc("/api/files/", a.filesAuth(a.handleFiles))
@@ -116,6 +118,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/internal/append", a.auth(a.handleAppend))
 	mux.HandleFunc("/internal/vote", a.auth(a.handleVote))
 	mux.HandleFunc("/internal/timeout-now", a.auth(a.handleTimeoutNow))
+	mux.HandleFunc("/internal/config-confirm", a.auth(a.confirmConfig))
 	mux.HandleFunc("/internal/report", a.auth(a.leaderOnly(a.handleReport)))
 	mux.HandleFunc("/internal/join", a.auth(a.leaderOnly(a.handleJoin)))
 	mux.HandleFunc("/internal/progress", a.auth(a.leaderOnly(a.handleProgress)))
@@ -594,6 +597,10 @@ func (a *App) handleCreate(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, err.Error())
 		return
 	}
+	if err := validateRPCConfig(&q.Llama); err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
 	if q.ClusterName == "" {
 		q.ClusterName = "Rój"
 	}
@@ -611,6 +618,10 @@ func (a *App) handleCreate(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleJoinSetup(w http.ResponseWriter, r *http.Request) {
 	var q setupReq
 	if err := readJSON(r, &q); err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
+	if err := validateRPCConfig(&q.Llama); err != nil {
 		httpErr(w, 400, err.Error())
 		return
 	}
@@ -730,7 +741,7 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 		a.handleTools(w, r, sub)
 	case sub == "config" && r.Method == "GET":
 		a.handleLocalConfigGet(w)
-	case sub == "config" && (r.Method == "PUT" || r.Method == "POST"):
+	case sub == "config":
 		a.handleLocalConfigPut(w, r)
 	case sub == "bench" && r.Method == "POST":
 		a.handleLocalBench(w)
@@ -759,9 +770,10 @@ func (a *App) handleLocal(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleLocalConfigGet(w http.ResponseWriter) {
 	cfg := a.cfg.Snapshot()
+	ver := revision(cfg)
 	cfg.ClusterKey = ""
 	cfg.LinkedModels = nil
-	writeJSON(w, 200, map[string]any{"config": cfg, "metrics": a.ag.mc.Collect(cfg.Dirs), "report": a.ag.buildReport(), "systemLang": systemLang()})
+	writeJSON(w, 200, map[string]any{"version": ver, "config": cfg, "metrics": a.ag.mc.Collect(cfg.Dirs), "report": a.ag.buildReport(), "systemLang": systemLang()})
 }
 
 // applyConfigUpdate – copies the settings a panel may change from q into c (fields left empty
@@ -801,7 +813,7 @@ func applyConfigUpdate(c *Config, q *Config) {
 		c.AutoJoin = q.AutoJoin
 	}
 	c.LogLevel = q.LogLevel
-	setLogLevel(c.LogLevel)
+
 }
 
 // rpcSettingsChanged – whether the rpc-server has to be restarted. Other settings do not touch a
@@ -811,17 +823,43 @@ func rpcSettingsChanged(before, after LlamaConfig) bool {
 }
 
 func (a *App) handleLocalConfigPut(w http.ResponseWriter, r *http.Request) {
-	var q Config
-	if err := readJSON(r, &q); err != nil {
-		httpErr(w, 400, err.Error())
+	if !a.allowDeviceConfig(r) {
+		denyConfig(w, r)
+		return
+	}
+	p, ok := parsePatch(w, r)
+	if !ok {
 		return
 	}
 	before := a.cfg.Snapshot()
+	if revision(before) != p.Version {
+		conflict(w)
+		return
+	}
+	for k := range p.Changes {
+		switch k {
+		case "name", "dirs", "limits", "llama", "externals", "seeds", "web", "lang", "keepScreenOn", "ragEnabled", "ragPrivate", "loraEnabled", "loraModel", "loraExact", "loraAdapter", "webSearchEnabled", "webSearchProvider", "searxUrl", "autoJoin", "logLevel":
+		default:
+			httpErr(w, 400, "Nieznane ustawienie")
+			return
+		}
+	}
+	q, err := mergeFields(before, p)
+	if err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
 	if a.callerLevel(r) < lvlAdmin {
 		cand := before
 		applyConfigUpdate(&cand, &q)
 		if why := adminChangeReason(before, cand); why != "" {
 			httpErr(w, 403, "Tylko administrator może zmienić: "+why)
+			return
+		}
+	}
+	if p.Changes["llama"] != nil {
+		if err := validateRPCConfig(&q.Llama); err != nil {
+			httpErr(w, 400, err.Error())
 			return
 		}
 	}
@@ -831,11 +869,27 @@ func (a *App) handleLocalConfigPut(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := a.cfg.Update(func(c *Config) { applyConfigUpdate(c, &q) }); err != nil {
+	a.cfg.mu.Lock()
+	if revision(a.cfg) != p.Version {
+		a.cfg.mu.Unlock()
+		conflict(w)
+		return
+	}
+	applyConfigUpdate(a.cfg, &q)
+
+	savedVersion := revision(a.cfg)
+	err = a.cfg.saveLocked()
+	if err != nil {
+		before.mu = a.cfg.mu
+		*a.cfg = before
+	}
+	a.cfg.mu.Unlock()
+	if err != nil {
 		httpErr(w, 500, err.Error())
 		return
 	}
 	cfg := a.cfg.Snapshot()
+	setLogLevel(cfg.LogLevel)
 	a.self.Name, a.cl.self.Name, a.ag.self.Name = cfg.Name, cfg.Name, cfg.Name
 	for _, d := range []string{cfg.Dirs.Models, cfg.Dirs.Outputs, cfg.Dirs.Downloads, cfg.Dirs.Cache} {
 		os.MkdirAll(d, 0o755)
@@ -847,8 +901,8 @@ func (a *App) handleLocalConfigPut(w http.ResponseWriter, r *http.Request) {
 	go a.ag.adapt()
 	logLang = a.deviceLang() // dziennik i powiadomienia od razu w nowym języku
 	setKeepAwake(cfg.KeepScreenOn)
-	logf("Ustawienia urządzenia zmienione (%s): %s", r.Header.Get("X-Swarm-User"), configDiff(before, cfg))
-	writeJSON(w, 200, map[string]any{"ok": true})
+	logf("Ustawienia urządzenia zmienione (%s): %s", r.Header.Get("X-Swarm-User"), a.self.ID+" · "+changeSummary(before, cfg))
+	writeJSON(w, 200, map[string]any{"ok": true, "version": savedVersion})
 }
 
 func (a *App) handleLocalBench(w http.ResponseWriter) {
@@ -895,6 +949,26 @@ func (a *App) handleNodeProxy(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if (sub == "/local/config" || sub == "/local/toolset") && r.Method != "GET" {
+		if !coordinatorPanel(a, r) {
+			denyConfig(w, r)
+			return
+		}
+		if r.Method != "PATCH" {
+			httpErr(w, 405, "PATCH")
+			return
+		}
+		if id != a.self.ID {
+			b, e := patchBody(r)
+			if e != nil {
+				httpErr(w, 400, e.Error())
+				return
+			}
+			ticket := configTicket(id, r, b)
+			a.pendingConfig.Store(ticket, true)
+			defer a.pendingConfig.Delete(ticket)
+		}
+	}
 	if id == a.self.ID {
 		r.URL.Path = "/api" + sub
 		a.handleLocal(w, r)
@@ -932,7 +1006,8 @@ func (a *App) handleNodeProxy(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
 	var st *State
-	a.cl.View(func(s *State) { st = s.clone() })
+	var ver string
+	a.cl.View(func(s *State) { st = s.clone(); ver = settingsVersion(s) })
 	// do panelu nie wysyłamy pełnych zapytań czatu (mogą być duże)
 	if r.URL.Query().Get("full") != "1" {
 		for _, j := range st.Jobs {
@@ -940,7 +1015,7 @@ func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sanitizeState(st, roleLevel[r.Header.Get("X-Swarm-Role")])
-	writeJSON(w, 200, map[string]any{"info": a.cl.Info(), "state": st, "reports": a.cl.Reports(), "self": a.self.ID, "now": time.Now(),
+	writeJSON(w, 200, map[string]any{"settingsVersion": ver, "info": a.cl.Info(), "state": st, "reports": a.cl.Reports(), "self": a.self.ID, "now": time.Now(),
 		"me": map[string]any{"name": r.Header.Get("X-Swarm-User"), "role": r.Header.Get("X-Swarm-Role")}})
 }
 
@@ -1109,8 +1184,36 @@ func (a *App) handleJobAction(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
+	if !coordinatorPanel(a, r) {
+		denyConfig(w, r)
+		return
+	}
+	p, ok := parsePatch(w, r)
+	if !ok {
+		return
+	}
 	var q Settings
-	if err := readJSON(r, &q); err != nil {
+	var err error
+	var stale bool
+	a.cl.View(func(st *State) {
+		stale = p.Version != settingsVersion(st)
+		if !stale {
+			q, err = mergeFields(st.Settings, p)
+		}
+	})
+	if stale {
+		conflict(w)
+		return
+	}
+	if err != nil {
+		httpErr(w, 400, err.Error())
+		return
+	}
+	if !q.AllowSharding && q.ModelCluster.Enabled {
+		httpErr(w, 409, "Zatrzymaj klaster przed wyłączeniem podziału lub włącz podział w Mocy obliczeniowej")
+		return
+	}
+	if err := q.Timings.validate(); err != nil {
 		httpErr(w, 400, err.Error())
 		return
 	}
@@ -1128,7 +1231,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, "signActions: off | audit | enforce")
 		return
 	}
-	_, err := a.cl.Apply(func(st *State) {
+	_, err = a.cl.applyChecked(func(st *State) bool { return settingsVersion(st) == p.Version }, func(st *State) {
 		if q.Fallbacks == nil {
 			q.Fallbacks = map[string][]string{}
 		}
@@ -1144,7 +1247,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		if q.DegradeWaitSec < 1 {
 			q.DegradeWaitSec = 60
 		}
-		if q.ModelCopies < 1 {
+		if q.ModelCopies < 1 && p.Changes["modelCopies"] != nil {
 			q.ModelCopies = 2
 		}
 		if q.ModelSources == nil {
@@ -1179,10 +1282,22 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 				delete(q.UpdateSilent, id)
 			}
 		}
+		st.addEvent("info", "Ustawienia · "+a.self.ID+" · "+who+" · "+changeSummary(st.Settings, q))
+		if old := st.Settings.ModelCluster; old.Enabled && !q.ModelCluster.Enabled {
+			for _, j := range st.Jobs {
+				if j.Warmup && j.Model == old.Model && (j.Status == "queued" || j.Status == "running" || j.Status == "paused") {
+					j.Status, j.Finished, j.Updated = "cancelled", time.Now(), time.Now()
+				}
+			}
+		}
 		st.Settings = q
 		st.SettingsAt = time.Now()
-		st.addEvent("info", "Zmieniono ustawienia klastra")
+
 	})
+	if err == errRevision {
+		conflict(w)
+		return
+	}
 	if err != nil {
 		httpErr(w, 503, err.Error())
 		return
@@ -1852,7 +1967,7 @@ func (a *App) handleClusterPlan(w http.ResponseWriter, r *http.Request) {
 		} else if !q.Has("workers") && model == mc.Model {
 			workers = mc.Workers
 		}
-		plan = planCluster(s, reports, alive, model, head, workers)
+		plan = previewCluster(s, reports, alive, model, head, workers, q.Get("force") == "1")
 	})
 	writeJSON(w, 200, plan)
 }

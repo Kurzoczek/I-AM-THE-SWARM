@@ -35,46 +35,49 @@ type ToolInfo struct {
 }
 
 type Report struct {
-	LeaseAware   bool               `json:"leaseAware,omitempty"`
-	ID           string             `json:"id"`
-	Name         string             `json:"name"`
-	HTTP         string             `json:"http"`
-	MAC          string             `json:"mac,omitempty"`
-	Update       UpdateStatus       `json:"update"`
-	AppVersion   string             `json:"appVersion"`
-	Metrics      Metrics            `json:"metrics"`
-	Accepting    bool               `json:"accepting"`
-	Reason       string             `json:"reason"`
-	Threads      int                `json:"threads"`
-	RAMBudget    uint64             `json:"ramBudget"`
-	RAMLimit     uint64             `json:"ramLimit,omitempty"`
-	RAMNote      string             `json:"ramNote,omitempty"`
-	SwapBudget   uint64             `json:"swapBudget,omitempty"` // swap, z którego rój skorzysta, gdy zabraknie RAM
-	ForceStep    int                `json:"forceStep,omitempty"`  // tryb Wymuś: o ile kroków złagodzony
-	RPCSplit     []float64          `json:"rpcSplit,omitempty"`   // udziały urządzeń z RPCUse w wczytanym modelu
-	Slots        int                `json:"slots"`
-	Running      []string           `json:"running"`
-	Models       []ModelInfo        `json:"models"`
-	LoadedModel  string             `json:"loadedModel"`
-	Tools        []ToolInfo         `json:"tools"`
-	RPC          string             `json:"rpc,omitempty"`
-	RPCMemMB     int                `json:"rpcMemMb,omitempty"`
-	RPCUse       []string           `json:"rpcUse,omitempty"`       // rpc-servery innych urządzeń z częścią wczytanego tu modelu
-	LoadingModel string             `json:"loadingModel,omitempty"` // model właśnie wczytywany do pamięci
-	LoadingPct   int                `json:"loadingPct,omitempty"`
-	LoadingSec   int                `json:"loadingSec,omitempty"`
-	Bench        *BenchResult       `json:"bench,omitempty"`
-	RTT          map[string]float64 `json:"rtt"`
-	Limits       Limits             `json:"limits"`
-	Dirs         Dirs               `json:"dirs"`
-	Downloads    []*DownloadInfo    `json:"downloads,omitempty"`
-	DLKeepHours  int                `json:"dlKeepHours,omitempty"` // finished downloads stay listed (0 – 24 h, -1 – until removed)
-	Suitability  float64            `json:"suitability"`
-	Caps         []string           `json:"caps"`
-	Web          WebStatus          `json:"web"`
-	LinkedModels []ModelFile        `json:"linkedModels,omitempty"`
-	ModelFiles   []ModelFile        `json:"modelFiles"`
-	ReceivedAt   time.Time          `json:"receivedAt"`
+	LeaseAware    bool               `json:"leaseAware,omitempty"`
+	ID            string             `json:"id"`
+	Name          string             `json:"name"`
+	HTTP          string             `json:"http"`
+	MAC           string             `json:"mac,omitempty"`
+	Update        UpdateStatus       `json:"update"`
+	AppVersion    string             `json:"appVersion"`
+	Metrics       Metrics            `json:"metrics"`
+	Accepting     bool               `json:"accepting"`
+	Reason        string             `json:"reason"`
+	Threads       int                `json:"threads"`
+	RAMBudget     uint64             `json:"ramBudget"`
+	RAMLimit      uint64             `json:"ramLimit,omitempty"`
+	RPCShareLimit int                `json:"rpcShareLimit,omitempty"`
+	RAMNote       string             `json:"ramNote,omitempty"`
+	SwapBudget    uint64             `json:"swapBudget,omitempty"` // swap, z którego rój skorzysta, gdy zabraknie RAM
+	ForceStep     int                `json:"forceStep,omitempty"`  // tryb Wymuś: o ile kroków złagodzony
+	RPCSplit      []float64          `json:"rpcSplit,omitempty"`   // udziały urządzeń z RPCUse w wczytanym modelu
+	Slots         int                `json:"slots"`
+	Running       []string           `json:"running"`
+	Models        []ModelInfo        `json:"models"`
+	LoadedModel   string             `json:"loadedModel"`
+	Tools         []ToolInfo         `json:"tools"`
+	RPCEnabled    bool               `json:"rpcEnabled"`
+	RPCIssue      string             `json:"rpcIssue,omitempty"`
+	RPC           string             `json:"rpc,omitempty"`
+	RPCMemMB      int                `json:"rpcMemMb,omitempty"`
+	RPCUse        []string           `json:"rpcUse,omitempty"`       // rpc-servery innych urządzeń z częścią wczytanego tu modelu
+	LoadingModel  string             `json:"loadingModel,omitempty"` // model właśnie wczytywany do pamięci
+	LoadingPct    int                `json:"loadingPct,omitempty"`
+	LoadingSec    int                `json:"loadingSec,omitempty"`
+	Bench         *BenchResult       `json:"bench,omitempty"`
+	RTT           map[string]float64 `json:"rtt"`
+	Limits        Limits             `json:"limits"`
+	Dirs          Dirs               `json:"dirs"`
+	Downloads     []*DownloadInfo    `json:"downloads,omitempty"`
+	DLKeepHours   int                `json:"dlKeepHours,omitempty"` // finished downloads stay listed (0 – 24 h, -1 – until removed)
+	Suitability   float64            `json:"suitability"`
+	Caps          []string           `json:"caps"`
+	Web           WebStatus          `json:"web"`
+	LinkedModels  []ModelFile        `json:"linkedModels,omitempty"`
+	ModelFiles    []ModelFile        `json:"modelFiles"`
+	ReceivedAt    time.Time          `json:"receivedAt"`
 }
 
 type Agent struct {
@@ -125,11 +128,11 @@ func newAgent(cfg *Config, cl *Cluster, self NodeInfo) *Agent {
 
 func (a *Agent) Run(ctx context.Context) {
 	a.adapt()
-	go a.loop(ctx, 1500*time.Millisecond, a.report)
-	go a.loop(ctx, 5*time.Second, a.adapt)
-	go a.loop(ctx, 3*time.Second, a.syncFiles)
-	go a.loop(ctx, 6*time.Second, a.measureRTT)
-	go a.loop(ctx, 20*time.Second, a.syncModels)
+	go a.reportLoop(ctx)
+	go a.timedLoop(ctx, "adapt", a.adapt)
+	go a.timedLoop(ctx, "files", a.syncFiles)
+	go a.timedLoop(ctx, "ping", a.measureRTT)
+	go a.timedLoop(ctx, "models", a.syncModels)
 	go a.loop(ctx, 60*time.Second, a.cleanFiles)
 	go a.loop(ctx, 5*time.Second, func() {
 		if a.cfg.Snapshot().SetupDone {
@@ -151,6 +154,19 @@ func (a *Agent) Run(ctx context.Context) {
 	}
 }
 
+func (a *Agent) timedLoop(ctx context.Context, key string, fn func()) {
+	ticker := time.NewTicker(interval(key))
+	defer ticker.Stop()
+	for {
+		fn()
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			ticker.Reset(interval(key))
+		}
+	}
+}
 func (a *Agent) loop(ctx context.Context, d time.Duration, fn func()) {
 	t := time.NewTicker(d)
 	defer t.Stop()
@@ -267,7 +283,9 @@ func (a *Agent) adapt() {
 	if !busy {
 		a.releaseRPCPeers()
 	}
+	a.be.mu.Lock()
 	a.be.rpcThreads = threads
+	a.be.mu.Unlock()
 	// rpc-server zatrzymany w chwili, gdy inne urządzenie trzyma w nim część modelu, wywraca tamten
 	// silnik (llama-server: ggml_backend_rpc_buffer_set_tensor) – zostaje, dopóki model go używa
 	a.be.EnsureRPC(cfg.SetupDone && (accepting || a.rpcNeeded(cfg)))
@@ -287,7 +305,9 @@ func rpcEndpoint(cfg Config) string {
 
 // rpcNeeded – czy któreś urządzenie ma wczytany model z częścią w rpc-serverze tego urządzenia.
 func (a *Agent) rpcNeeded(cfg Config) bool {
-	me := rpcEndpoint(cfg)
+	a.be.mu.Lock()
+	me := a.be.rpcEndpointLocked(cfg)
+	a.be.mu.Unlock()
 	if containsStr(a.be.RPCInUse(), me) { // model prowadzony przez to urządzenie trzyma część we własnym rpc-serverze
 		return true
 	}
@@ -389,11 +409,16 @@ func (a *Agent) buildReport() *Report {
 		r.Tools = append(r.Tools, ti)
 	}
 	r.RPCUse, r.RPCSplit = a.be.RPCInUse(), a.be.RPCShares()
-	if a.be.RPCRunning() {
+	r.RPCShareLimit = cfg.Llama.ShareRAMMB
+	r.RPCEnabled = cfg.Llama.ShareRAM
+	port, issue := a.be.rpcStatus()
+	r.RPCIssue = issue
+	if port != 0 && r.RPCEnabled {
+		cfg.Llama.RPCPort = port
 		r.RPC = rpcEndpoint(cfg)
 		r.RPCMemMB = cfg.Llama.ShareRAMMB
 		if r.RPCMemMB == 0 {
-			r.RPCMemMB = int(a.ramBudget >> 20)
+			r.RPCMemMB = int(r.RAMBudget >> 20)
 		}
 	}
 	r.Downloads = a.dl.List()
@@ -413,11 +438,65 @@ func (a *Agent) buildReport() *Report {
 	return r
 }
 
-func (a *Agent) report() {
-	if !a.cfg.Snapshot().SetupDone {
-		return
+// Never let a slow filesystem scan block presence reports. Only one scan
+// runs at a time. While delayed, decline new work instead of claiming free RAM.
+func (a *Agent) reportLoop(ctx context.Context) {
+	a.pulse(ctx, func() time.Duration { return interval("report") }, a.buildReport, a.sendReport)
+}
+func (a *Agent) pulse(ctx context.Context, every func() time.Duration, build func() *Report, send func(*Report)) {
+	tick := time.NewTicker(every())
+	defer tick.Stop()
+	done := make(chan *Report, 1)
+	var last *Report
+	pending := false
+	for {
+		if !pending && a.cfg.Snapshot().SetupDone {
+			pending = true
+			go func() { done <- build() }()
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case r := <-done:
+			pending = false
+			last = r
+			send(r)
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				tick.Reset(every())
+			}
+		case <-tick.C:
+			tick.Reset(every())
+			if !pending {
+				continue
+			}
+			r := Report{ID: a.self.ID, Name: a.self.Name, HTTP: selfHTTP()}
+			if last != nil {
+				r = *last
+			}
+			r.Accepting = false
+			r.Reason = "Odświeżanie raportu urządzenia"
+			if a.be != nil {
+				port, issue := a.be.rpcStatus()
+				r.RPCIssue = issue
+				if port == 0 {
+					r.RPC = ""
+					r.RPCMemMB = 0
+				}
+			}
+			a.mu.Lock()
+			r.Running = nil
+			for id := range a.active {
+				r.Running = append(r.Running, id)
+			}
+			a.mu.Unlock()
+			send(&r)
+		}
 	}
-	r := a.buildReport()
+}
+func (a *Agent) sendReport(r *Report) {
 	addr, self := a.cl.LeaderHTTP(0)
 	if self {
 		a.cl.SubmitReport(r)
@@ -453,7 +532,7 @@ func (a *Agent) measureRTT() {
 		go func(id, addr string) {
 			defer wg.Done()
 			t := time.Now()
-			if callJSON(context.Background(), "GET", "http://"+addr+"/internal/ping", key, nil, nil, 2*time.Second) == nil {
+			if callJSON(context.Background(), "GET", "http://"+addr+"/internal/ping", key, nil, nil, interval("pingTimeout")) == nil {
 				mu.Lock()
 				res[id] = float64(time.Since(t).Microseconds()) / 1000
 				mu.Unlock()
@@ -632,10 +711,6 @@ func (a *Agent) progress(ctx context.Context, p progressReq) bool {
 }
 
 // Chat job timing.
-const (
-	loadReportEvery = 10 * time.Second       // progress while a model loads (keeps the lease alive)
-	chatReportEvery = 800 * time.Millisecond // partial answer sent to the coordinator
-)
 
 // runChat – loads the model (reporting load progress), streams the answer from the engine and
 // sends partial text and "thinking" to the coordinator until done.
@@ -723,7 +798,7 @@ func (a *Agent) reportModelLoading(ctx context.Context, j *Job) (stop func(), se
 	done := make(chan struct{})
 	var loadSeen atomic.Value
 	go func() {
-		t := time.NewTicker(loadReportEvery)
+		t := time.NewTicker(interval("loading"))
 		defer t.Stop()
 		for {
 			select {
@@ -732,6 +807,7 @@ func (a *Agent) reportModelLoading(ctx context.Context, j *Job) (stop func(), se
 			case <-ctx.Done():
 				return
 			case <-t.C:
+				t.Reset(interval("loading"))
 				m, frac, took := a.be.Loading()
 				if m == "" {
 					continue
@@ -804,7 +880,7 @@ func (c *chatAnswer) snapshot() (string, string) {
 // reportAnswer – sends the partial answer periodically; stops the job when the coordinator says
 // it is no longer ours.
 func (a *Agent) reportAnswer(ctx context.Context, j *Job, ans *chatAnswer, stop <-chan struct{}) {
-	t := time.NewTicker(chatReportEvery)
+	t := time.NewTicker(interval("chat"))
 	defer t.Stop()
 	for {
 		select {
@@ -813,6 +889,7 @@ func (a *Agent) reportAnswer(ctx context.Context, j *Job, ans *chatAnswer, stop 
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			t.Reset(interval("chat"))
 			cur, curThink := ans.snapshot()
 			if !a.progress(ctx, progressReq{Lease: j.Lease, Job: j.ID, Partial: cur, Thinking: curThink}) {
 				a.mu.Lock()
@@ -830,10 +907,9 @@ var rePercent = regexp.MustCompile(`(\d{1,3}(?:[.,]\d+)?)\s*%`)
 
 // Tool run limits.
 const (
-	toolDefaultTimeout = 6 * time.Hour   // when the tool sets no timeout
-	toolLogLines       = 60              // last output lines kept
-	toolLogChars       = 6000            // log characters sent with progress
-	toolProgressEvery  = 2 * time.Second // progress report interval
+	toolDefaultTimeout = 6 * time.Hour // when the tool sets no timeout
+	toolLogLines       = 60            // last output lines kept
+	toolLogChars       = 6000          // log characters sent with progress
 )
 
 // runTool – runs a tool job: prepares parameters (fetching models/files), starts the program,
@@ -981,13 +1057,14 @@ func placeholderReplacer(vals map[string]string) func(string) string {
 // watchTool – reports log and progress until the program ends; stops it when the coordinator no
 // longer wants the job.
 func (a *Agent) watchTool(ctx context.Context, j *Job, out *toolOutput, waitErr <-chan error, note string, cancel func()) error {
-	t := time.NewTicker(toolProgressEvery)
+	t := time.NewTicker(interval("tool"))
 	defer t.Stop()
 	for {
 		select {
 		case err := <-waitErr:
 			return err
 		case <-t.C:
+			t.Reset(interval("tool"))
 			lg, p := out.snapshot()
 			if !a.progress(ctx, progressReq{Lease: j.Lease, Job: j.ID, Log: tail(lg, toolLogChars), Progress: p, Note: note}) {
 				cancel()

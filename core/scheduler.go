@@ -32,7 +32,10 @@ func newScheduler(cl *Cluster) *Scheduler {
 }
 
 func (s *Scheduler) Run() {
-	for range time.Tick(700 * time.Millisecond) {
+	t := time.NewTicker(interval("schedule"))
+	defer t.Stop()
+	for range t.C {
+		t.Reset(interval("schedule"))
 		if !s.cl.IsLeader() {
 			s.mu.Lock()
 			s.leaderSince = time.Time{}
@@ -349,12 +352,12 @@ func (s *Scheduler) pickChat(c *pickCtx, cands []candRef, j *Job, degradeOK bool
 		purpose, want = p, "auto"
 	}
 	auto := want == "" || want == "auto"
-	if auto && purpose == "chat" {
+	if auto && purpose == "chat" && !(st.Settings.AllowSharding && st.Settings.ModelCluster.Enabled && st.Settings.ModelCluster.Model != "") {
 		want = st.Settings.DefaultModel
 		auto = want == "" || want == "auto"
 	}
 	// tryb „klaster modelu”: jeden duży model na wielu urządzeniach
-	if mc := st.Settings.ModelCluster; mc.Enabled && mc.Model != "" && (want == mc.Model || (auto && purpose == "chat")) {
+	if mc := st.Settings.ModelCluster; st.Settings.AllowSharding && mc.Enabled && mc.Model != "" && (want == mc.Model || (auto && purpose == "chat")) {
 		return s.pickModelCluster(c, cands, mc, purpose, degradeOK)
 	}
 	var models []string
@@ -385,7 +388,7 @@ func (s *Scheduler) pickChat(c *pickCtx, cands []candRef, j *Job, degradeOK bool
 }
 
 func (s *Scheduler) pickModelCluster(c *pickCtx, cands []candRef, mc ModelCluster, purpose string, degradeOK bool) (pickResult, string) {
-	plan := planCluster(c.st, availableReports(c.reports, c.busy), c.alive, mc.Model, mc.Head, mc.Workers)
+	plan := previewCluster(c.st, availableReports(c.reports, c.busy), c.alive, mc.Model, mc.Head, mc.Workers, mc.Force)
 	if plan.OK {
 		if r := c.reports[plan.Head]; r != nil && r.Accepting && c.busy[plan.Head] < maxInt(1, r.Slots) {
 			return pickResult{node: plan.Head, model: mc.Model, rpc: plan.Endpoints, split: plan.Split,
@@ -1233,6 +1236,7 @@ func hasPurpose(ps []string, p string) bool {
 // ---------- klaster modelu (jak PrivateLM: master + pomocnicy) ----------
 
 type ModelCluster struct {
+	Force   bool     `json:"force,omitempty"`
 	Enabled bool     `json:"enabled"`
 	Model   string   `json:"model"`
 	Head    string   `json:"head"`    // urządzenie główne (ma plik modelu); "" = wybierz samo
@@ -1497,4 +1501,31 @@ func loadBucket(note string) int {
 	}
 	n, _ := strconv.Atoi(m[1])
 	return n / 25
+}
+
+// Force ignores the instantaneous free-memory estimate, never a device's
+// sharing cap, thermal refusal, missing RPC endpoint or crash backoff.
+func previewCluster(st *State, reports map[string]*Report, alive func(string) bool, model, head string, workers []string, force bool) ClusterPlan {
+	if !st.Settings.AllowSharding {
+		return ClusterPlan{Model: model, Reason: "Włącz podział w zakładce Moc obliczeniowa"}
+	}
+	if force {
+		adjusted := make(map[string]*Report, len(reports))
+		for id, r := range reports {
+			if r == nil {
+				continue
+			}
+			cp := *r
+			if cp.ForceStep == 0 && cp.Limits.Mode != "force" && cp.RAMLimit > cp.RAMBudget && (cp.RPCMemMB == 0 || uint64(cp.RPCMemMB) >= cp.RAMBudget>>20) {
+				cp.RAMBudget = cp.RAMLimit
+			}
+			if cp.RPCShareLimit > 0 {
+				cp.RAMBudget = min(cp.RAMBudget, uint64(cp.RPCShareLimit)<<20)
+			}
+			cp.Metrics.RAMAvail = cp.RAMBudget
+			adjusted[id] = &cp
+		}
+		reports = adjusted
+	}
+	return planCluster(st, reports, alive, model, head, workers)
 }
