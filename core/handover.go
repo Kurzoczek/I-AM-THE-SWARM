@@ -66,7 +66,7 @@ func (a *App) procSnapshot() procFile {
 		pf.Llama = &procRec{PID: b.proc.Pid, Port: b.port, Model: b.model, Key: b.rpcKey, Threads: b.threads, Ctx: b.ctx, Exe: "llama-server"}
 	}
 	if b.rpcProc != nil {
-		pf.RPC = &procRec{PID: b.rpcProc.Pid, Bind: b.rpcBind, Port: a.cfg.Snapshot().Llama.RPCPort, Threads: b.rpcThreads, Exe: "rpc-server"}
+		pf.RPC = &procRec{PID: b.rpcProc.Pid, Bind: b.rpcBind, Port: b.rpcPort, Threads: b.rpcThreads, Exe: "rpc-server"}
 	}
 	b.mu.Unlock()
 	return pf
@@ -186,11 +186,17 @@ func (b *Backend) adoptRPC(r procRec) bool {
 	}
 	b.mu.Lock()
 	b.rpcProc, b.rpcBind, b.rpcThreads = p, r.Bind, r.Threads
+	b.rpcPort = r.Port
+	b.rpcReady = false
+	go b.watchRPCStart(p, r.Port)
 	b.mu.Unlock()
 	go watchAdopted(r.PID, make(chan struct{}), func() {
 		b.mu.Lock()
 		if b.rpcProc == p {
 			b.rpcProc = nil
+			b.stopRPCLocked()
+			b.rpcIssue = "exit"
+			b.rpcFailAt = time.Now()
 		}
 		b.mu.Unlock()
 	})

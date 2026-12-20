@@ -277,10 +277,10 @@ def test(args, root):
             pid=next((pid for pid,name in native_children(proc.pid) if "rpc-server" in name),None)
             check(pid,"OS does not see RPC worker")
             workers.append(pid)
-        settings=s["state"]["settings"]
+        settings={}
         settings.update(modelCopies=1,compute={"mode":"manual","percent":{n:50 for n in ids.values()}},
                         modelCluster={"enabled":True,"model":"SwarmProbe","head":ids["A"],"workers":list(ids.values())})
-        api(a,"/api/settings",settings,key,"PUT")
+        api(a,"/api/settings",{"version":s["settingsVersion"],"changes":settings},key,"PATCH")
         print("Workers",workers,flush=True)
         start=time.perf_counter()
         def sample():

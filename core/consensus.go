@@ -161,6 +161,9 @@ func (c *Cluster) Unsubscribe(ch chan struct{}) {
 }
 
 func (c *Cluster) notifyLocked() {
+	if c.st != nil {
+		publishTimings(c.st.Settings.Timings)
+	}
 	for ch := range c.subs {
 		select {
 		case ch <- struct{}{}:
@@ -232,11 +235,18 @@ func (c *Cluster) LeaderHTTP(wait time.Duration) (string, bool) {
 
 // ---------- zapis (tylko koordynator) ----------
 
-func (c *Cluster) Apply(fn func(s *State)) (uint64, error) {
+var errRevision = errors.New("Nieaktualna wersja")
+
+func (c *Cluster) Apply(fn func(s *State)) (uint64, error) { return c.applyChecked(nil, fn) }
+func (c *Cluster) applyChecked(check func(*State) bool, fn func(s *State)) (uint64, error) {
 	c.mu.Lock()
 	if c.role != roleLeader {
 		c.mu.Unlock()
 		return 0, errNotLeader
+	}
+	if check != nil && !check(c.st) {
+		c.mu.Unlock()
+		return 0, errRevision
 	}
 	fn(c.st)
 	c.st.Version++
@@ -284,19 +294,21 @@ func (c *Cluster) resetElectionLocked() {
 
 func (c *Cluster) Run(ctx context.Context) {
 	go c.saverLoop()
-	t := time.NewTicker(100 * time.Millisecond)
+	c.View(func(s *State) { publishTimings(s.Settings.Timings) })
+	t := time.NewTicker(interval("control"))
 	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			t.Reset(interval("control"))
 		case <-c.kickCh:
 		}
 		c.mu.Lock()
 		role := c.role
 		if role == roleLeader {
-			if time.Since(c.lastHB) >= 450*time.Millisecond || [2]uint64{c.st.Term, c.st.Version} != c.replVer {
+			if time.Since(c.lastHB) >= interval("heartbeat") || [2]uint64{c.st.Term, c.st.Version} != c.replVer {
 				c.lastHB = time.Now()
 				c.hbCount++
 				c.replicateLocked()

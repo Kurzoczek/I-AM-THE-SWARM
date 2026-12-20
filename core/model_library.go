@@ -144,7 +144,7 @@ func (l *modelLibrary) scan(ctx context.Context, root, managed string) ([]diskMo
 	out := []diskModel{}
 	limited := false
 	visited, skipped := 0, 0
-	deadline := time.Now().Add(45 * time.Second)
+	deadline := time.Now().Add(interval("scan"))
 	err = filepath.WalkDir(root, func(path string, d os.DirEntry, e error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -195,7 +195,7 @@ func (l *modelLibrary) scan(ctx context.Context, root, managed string) ([]diskMo
 		out = append(out, m)
 		return nil
 	})
-	l.expires = time.Now().Add(30 * time.Minute)
+	l.expires = time.Now().Add(interval("expiry"))
 	return out, limited, skipped, err
 }
 
