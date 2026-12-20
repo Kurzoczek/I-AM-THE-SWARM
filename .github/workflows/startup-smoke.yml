@@ -1,0 +1,101 @@
+name: SWARM Android startup
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/startup-smoke.yml
+      - core/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: swarm-android-startup-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android:
+    name: Start Android emulator / ${{ matrix.arch }}
+    timeout-minutes: 30
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            abi: x86_64
+            arch: amd64
+            accel: on
+          - runner: macos-15-intel
+            abi: arm64-v8a
+            arch: arm64
+            accel: off
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch source
+        run: |
+          git clone --single-branch --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" src
+          test "$(git -C src rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26'
+          cache: false
+      - name: Build Android core
+        run: |
+          cd src/core
+          export GOOS=android GOARCH=${{ matrix.arch }} CGO_ENABLED=0
+          if [[ "$GOARCH" == amd64 ]]; then
+            export CGO_ENABLED=1 CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android29-clang"
+          fi
+          go build -trimpath -o ../../probe .
+      - name: Boot emulator and verify HTTP
+        run: |
+          export ANDROID_USER_HOME="$RUNNER_TEMP/swarm-sdk-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          mkdir -p "$ANDROID_AVD_HOME"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          image="system-images;android-34;google_apis;${{ matrix.abi }}"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sdkmanager --install "platform-tools" "emulator" "$image"
+            sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+          else
+            export ANDROID_I_WANT_MY_TCG=yes
+            sdkmanager --install "platform-tools" "emulator"
+            sdkmanager --install "$image" </dev/null >sdk-image.log 2>&1 || true
+            if grep -Fq 'License android-sdk-arm-dbt-license:' sdk-image.log; then
+              printf 'y\n' | sdkmanager --install "$image"
+            fi
+            test -d "$ANDROID_HOME/system-images/android-34/google_apis/arm64-v8a"
+          fi
+          avdmanager create avd --device pixel_6 --force -n swarm -k "$image" -p "$ANDROID_AVD_HOME/swarm.avd"
+          if ! test -f "$ANDROID_AVD_HOME/swarm.ini"; then
+            test -f "$ANDROID_AVD_HOME/swarm.avd/config.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-34\n' "$ANDROID_AVD_HOME/swarm.avd" >"$ANDROID_AVD_HOME/swarm.ini"
+          fi
+          emulator -list-avds | grep -Fx swarm
+          emulator @swarm -cores 2 -memory 2048 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -accel "${{ matrix.accel }}" > emulator.log 2>&1 &
+          ep=$!
+          trap 'tail -40 emulator.log; adb emu kill || true' EXIT
+          for i in {1..270}; do
+            kill -0 "$ep"
+            if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 4
+          done
+          adb shell getprop sys.boot_completed | grep -q 1
+          adb push probe /data/local/tmp/probe
+          adb shell chmod 700 /data/local/tmp/probe
+          adb forward tcp:17432 tcp:17432
+          adb shell 'cd /data/local/tmp && SWARM_TEST=1 SWARM_LOOPBACK=1 SWARM_DATA=/data/local/tmp/lab ./probe -data /data/local/tmp/lab -advertise 127.0.0.1 -name StartupProbe -port 17432' &
+          proc=$!
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 1 http://127.0.0.1:17432/api/hello -o hello.json
+          grep -q '"arch":"${{ matrix.arch }}"' hello.json
+          curl -fsS http://127.0.0.1:17432/app.js -o panel.js
+          grep -q timingMenu panel.js
+          sleep 10
+          kill -0 "$proc"
+          curl -fsS http://127.0.0.1:17432/api/hello | grep -q StartupProbe
+          echo PASS
