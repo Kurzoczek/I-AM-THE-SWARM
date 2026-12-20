@@ -109,7 +109,7 @@ jobs:
       matrix:
         include:
           - {runner: ubuntu-24.04, abi: x86_64, arch: amd64}
-          - {runner: macos-15, abi: arm64-v8a, arch: arm64}
+          # arm64 emulator needs HVF, which GitHub macOS VMs lack (HV_UNSUPPORTED)
     steps:
       - run: |
           git clone --single-branch --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" src
