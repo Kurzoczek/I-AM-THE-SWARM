@@ -108,6 +108,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - {runner: ubuntu-24.04, abi: x86_64, arch: amd64}
           - {runner: macos-15, abi: arm64-v8a, arch: arm64}
     steps:
       - run: |
@@ -127,19 +128,35 @@ jobs:
           go build -trimpath -o ../../probe .
       - name: Boot emulator and verify HTTP
         run: |
+          export ANDROID_USER_HOME="$RUNNER_TEMP/swarm-sdk-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          mkdir -p "$ANDROID_AVD_HOME"
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           image="system-images;android-34;google_apis;${{ matrix.abi }}"
-          sdkmanager --install "platform-tools" "emulator"
-          sdkmanager --install "$image" </dev/null >sdk-image.log 2>&1 || true
-          if grep -Fq 'License android-sdk-arm-dbt-license:' sdk-image.log; then
-            printf 'y\n' | sdkmanager --install "$image"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sdkmanager --install "platform-tools" "emulator" "$image"
+            accel=on
+          else
+            accel=off
+            export ANDROID_I_WANT_MY_TCG=yes
+            sdkmanager --install "platform-tools" "emulator"
+            sdkmanager --install "$image" </dev/null >sdk-image.log 2>&1 || true
+            if grep -Fq 'License android-sdk-arm-dbt-license:' sdk-image.log; then
+              printf 'y\n' | sdkmanager --install "$image"
+            fi
+            test -d "$ANDROID_HOME/system-images/android-34/google_apis/arm64-v8a"
           fi
-          test -d "$ANDROID_HOME/system-images/android-34/google_apis/arm64-v8a"
-          echo no | avdmanager create avd --force -n swarm -k "$image"
+          avdmanager create avd --device pixel_6 --force -n swarm -k "$image" -p "$ANDROID_AVD_HOME/swarm.avd"
+          if ! test -f "$ANDROID_AVD_HOME/swarm.ini"; then
+            test -f "$ANDROID_AVD_HOME/swarm.avd/config.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-34\n' "$ANDROID_AVD_HOME/swarm.avd" >"$ANDROID_AVD_HOME/swarm.ini"
+          fi
+          emulator -list-avds | grep -Fx swarm
           if [[ "$RUNNER_OS" == Linux ]]; then
             sudo setfacl -m u:"$(id -un)":rw /dev/kvm
           fi
-          emulator @swarm -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -accel off > emulator.log 2>&1 &
+          emulator @swarm -cores 2 -memory 2048 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -accel "$accel" > emulator.log 2>&1 &
           ep=$!
           trap 'tail -40 emulator.log; adb emu kill || true' EXIT
           for i in {1..170}; do
