@@ -212,12 +212,17 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         if (prefs.getBoolean("hinted", false)) return
         prefs.edit().putBoolean("hinted", true).apply()
+        val fileHint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            "• (opcjonalnie) zezwól na dostęp do plików – wtedy wyniki i modele trafią do folderu „Swarm” w pamięci telefonu."
+        } else {
+            "• na Androidzie 10 modele i wyniki są domyślnie w folderze aplikacji. Wybierz „Pliki”, aby zobaczyć ścieżkę."
+        }
         AlertDialog.Builder(this)
             .setTitle("Praca w tle")
             .setMessage(
                 "Żeby telefon mógł liczyć dla roju także przy wygaszonym ekranie:\n\n" +
                 "• zezwól na pracę bez optymalizacji baterii,\n" +
-                "• (opcjonalnie) zezwól na dostęp do plików – wtedy wyniki i modele trafią do folderu „Swarm” w pamięci telefonu.\n\n" +
+                fileHint + "\n\n" +
                 "Obie opcje są też w menu (⋮)."
             )
             .setPositiveButton("Bateria") { _, _ -> askBattery() }
@@ -240,6 +245,14 @@ class MainActivity : Activity() {
     }
 
     private fun askFiles() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            AlertDialog.Builder(this)
+                .setTitle("Domyślny folder na Androidzie 10")
+                .setMessage(SwarmService.defaultBase(this))
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            return
+        }
         if (Environment.isExternalStorageManager()) {
             toast("Dostęp do plików już jest"); return
         }
@@ -356,7 +369,8 @@ class MainActivity : Activity() {
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menu.add(0, 1, 0, "Odśwież panel")
         menu.add(0, 2, 0, "Bez optymalizacji baterii")
-        menu.add(0, 3, 0, "Dostęp do plików (folder Swarm)")
+        menu.add(0, 3, 0, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+            "Dostęp do plików (folder Swarm)" else "Domyślny folder Swarm")
         menu.add(0, 4, 0, "Uruchamiaj samo (start telefonu, Wi‑Fi)").apply {
             isCheckable = true
             isChecked = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("autostart", true)
