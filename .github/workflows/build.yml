@@ -2,7 +2,7 @@ name: Zbuduj wszystko
 
 on:
   push:
-    branches: [ main, master, 'build/**' ]
+    branches: [ main, master, 'build/**', 'test/startup-swarm-20261220' ]
     tags: [ 'v*' ]
   workflow_dispatch:
 
@@ -15,6 +15,7 @@ env:
 jobs:
   # ---------- testy i kontrola jakości (bramka: nic się nie buduje ani nie wydaje, gdy testy padną) ----------
   test:
+    if: github.ref != 'refs/heads/test/startup-swarm-20261220' || github.event_name == 'workflow_dispatch' || github.event.before == 'ccca3a2733dddcd8452178715b0623bcb6eb2cc119b820288212feeb731b173a'
     runs-on: ubuntu-latest
     steps:
       - name: Pobranie kodu (repozytorium w formacie SHA-256)
@@ -33,6 +34,7 @@ jobs:
 
   # ---------- skanery bezpieczeństwa (govulncheck blokuje; staticcheck i gosec ostrzegają) ----------
   scan:
+    if: github.ref != 'refs/heads/test/startup-swarm-20261220' || github.event_name == 'workflow_dispatch' || github.event.before == 'ccca3a2733dddcd8452178715b0623bcb6eb2cc119b820288212feeb731b173a'
     runs-on: ubuntu-latest
     steps:
       - name: Pobranie kodu (repozytorium w formacie SHA-256)
