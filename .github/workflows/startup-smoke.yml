@@ -100,6 +100,28 @@ jobs:
             fetch -q -o - http://127.0.0.1:17432/api/hello | grep -q StartupProbe
             echo PASS
 
+  rpc-checks:
+    name: RPC port fallback and Android telemetry (Go on Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - run: |
+          git clone --single-branch --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" src
+          test "$(git -C src rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26'
+          cache: false
+      - name: Test conflicts on both ports, readiness and CPU fallback
+        working-directory: src/core
+        run: |
+          set -euo pipefail
+          tests='TestRPCAndroidFallback|TestRPCMissingFileBackoff|TestRPCReadyAfterListen|TestRPCSettingsValidation|TestRPCDiscovery|TestAndroidDeviceCPU|TestAppCPUFallback'
+          go test -race -v -count=1 -run "^($tests)$" . | tee "$RUNNER_TEMP/rpc-tests.log"
+          for testname in ${tests//|/ }; do
+            grep -Fq -- "--- PASS: $testname (" "$RUNNER_TEMP/rpc-tests.log"
+          done
+
   android:
     if: ${{ !contains(github.event.head_commit.message, '[arm-only]') }}
     name: Android APK / ${{ matrix.abi }}
@@ -126,12 +148,21 @@ jobs:
       - name: Build debug APK with Android core
         run: |
           cd src/core
-          libs=../android/app/src/main/jniLibs/${{ matrix.abi }}
-          mkdir -p "$libs"
+          set -euo pipefail
+          base=../android/app/src/main/jniLibs
+          libs="$base/${{ matrix.abi }}"
+          mkdir -p "$base/arm64-v8a" "$libs"
+          # Gradle validates the ARM64 core even for a split x86 debug APK.
+          GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o "$base/arm64-v8a/libswarm.so" .
           export CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/${{ matrix.target }}-linux-android29-clang"
           GOOS=android GOARCH=${{ matrix.arch }} CGO_ENABLED=1 go build -trimpath -o "$libs/libswarm.so" .
+          test -s "$base/arm64-v8a/libswarm.so"
+          test -s "$libs/libswarm.so"
           cd ../android
           bash gradlew assembleDebug --no-daemon
+          apk="app/build/outputs/apk/debug/app-${{ matrix.abi }}-debug.apk"
+          unzip -tq "$apk"
+          unzip -Z1 "$apk" | grep -Fx 'lib/${{ matrix.abi }}/libswarm.so'
       - name: Launch APK and check activity, process and API for 60 seconds
         run: |
           set -euo pipefail
@@ -141,7 +172,7 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           image="system-images;android-${{ matrix.api }};google_apis;${{ matrix.abi }}"
-          sdkmanager --install "platform-tools" "emulator" "$image"
+          sdkmanager --install "platform-tools" "emulator" "$image" </dev/null
           avdmanager create avd --device pixel_6 --force -n swarm -k "$image" -p "$ANDROID_AVD_HOME/swarm.avd"
           if ! test -f "$ANDROID_AVD_HOME/swarm.ini"; then
             test -f "$ANDROID_AVD_HOME/swarm.avd/config.ini"
@@ -211,12 +242,14 @@ jobs:
           sudo apt-get install -y --no-install-recommends qemu-user android-sdk-libsparse-utils
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           image="system-images;android-30;google_apis;arm64-v8a"
-          sdkmanager --install "$image" </dev/null >sdk-image.log 2>&1 || true
-          if grep -Fq 'License android-sdk-arm-dbt-license:' sdk-image.log && [ "$(grep -c '^License .*:' sdk-image.log)" -eq 1 ]; then
-            printf 'y\n' | sdkmanager --install "$image" >install.log 2>&1 || tail -c 550 install.log
-          fi
           img="$ANDROID_HOME/system-images/android-30/google_apis/arm64-v8a/system.img"
-          test -f "$img" || { tail -c 600 sdk-image.log; exit 1; }
+          if ! test -s "$img"; then
+            if ! sdkmanager --install "$image" </dev/null >sdk-image.log 2>&1 || ! test -s "$img"; then
+              tail -c 800 sdk-image.log
+              echo "::error::ARM runtime unavailable. Check the SDK image and license status on the runner. No ARM runtime test ran."
+              exit 1
+            fi
+          fi
           file "$img"
           if file "$img" | grep -iq sparse; then simg2img "$img" raw.img; img=raw.img; fi
           debugfs -R 'ls -p /' "$img" | head -40
