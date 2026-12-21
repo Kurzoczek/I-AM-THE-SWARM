@@ -101,15 +101,16 @@ jobs:
             echo PASS
 
   android:
-    name: Start Android emulator / ${{ matrix.arch }}
-    timeout-minutes: 20
-    runs-on: ${{ matrix.runner }}
+    if: ${{ !contains(github.event.head_commit.message, '[arm-only]') }}
+    name: Android APK / ${{ matrix.abi }}
+    timeout-minutes: 18
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {runner: ubuntu-24.04, abi: x86_64, arch: amd64}
-          # arm64 emulator needs HVF, which GitHub macOS VMs lack (HV_UNSUPPORTED)
+          - {abi: x86_64, arch: amd64, api: 34, target: x86_64}
+          - {abi: x86, arch: '386', api: 29, target: i686}
     steps:
       - run: |
           git clone --single-branch --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" src
@@ -118,63 +119,132 @@ jobs:
         with:
           go-version: '1.26'
           cache: false
-      - name: Build Android core
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build debug APK with Android core
         run: |
           cd src/core
-          export GOOS=android GOARCH=${{ matrix.arch }} CGO_ENABLED=0
-          if [[ "$GOARCH" == amd64 ]]; then
-            export CGO_ENABLED=1 CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android29-clang"
-          fi
-          go build -trimpath -o ../../probe .
-      - name: Boot emulator and verify HTTP
+          libs=../android/app/src/main/jniLibs/${{ matrix.abi }}
+          mkdir -p "$libs"
+          export CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/${{ matrix.target }}-linux-android29-clang"
+          GOOS=android GOARCH=${{ matrix.arch }} CGO_ENABLED=1 go build -trimpath -o "$libs/libswarm.so" .
+          cd ../android
+          bash gradlew assembleDebug --no-daemon
+      - name: Launch APK and check activity, process and API for 60 seconds
         run: |
+          set -euo pipefail
           export ANDROID_USER_HOME="$RUNNER_TEMP/swarm-sdk-user"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
           mkdir -p "$ANDROID_AVD_HOME"
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          image="system-images;android-34;google_apis;${{ matrix.abi }}"
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            sdkmanager --install "platform-tools" "emulator" "$image"
-            accel=on
-          else
-            accel=off
-            export ANDROID_I_WANT_MY_TCG=yes
-            sdkmanager --install "platform-tools" "emulator"
-            sdkmanager --install "$image" </dev/null >sdk-image.log 2>&1 || true
-            if grep -Fq 'License android-sdk-arm-dbt-license:' sdk-image.log; then
-              printf 'y\n' | sdkmanager --install "$image"
-            fi
-            test -d "$ANDROID_HOME/system-images/android-34/google_apis/arm64-v8a"
-          fi
+          image="system-images;android-${{ matrix.api }};google_apis;${{ matrix.abi }}"
+          sdkmanager --install "platform-tools" "emulator" "$image"
           avdmanager create avd --device pixel_6 --force -n swarm -k "$image" -p "$ANDROID_AVD_HOME/swarm.avd"
           if ! test -f "$ANDROID_AVD_HOME/swarm.ini"; then
             test -f "$ANDROID_AVD_HOME/swarm.avd/config.ini"
-            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-34\n' "$ANDROID_AVD_HOME/swarm.avd" >"$ANDROID_AVD_HOME/swarm.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-${{ matrix.api }}\n' "$ANDROID_AVD_HOME/swarm.avd" >"$ANDROID_AVD_HOME/swarm.ini"
           fi
           emulator -list-avds | grep -Fx swarm
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            sudo setfacl -m u:"$(id -un)":rw /dev/kvm
-          fi
-          emulator @swarm -cores 2 -memory 2048 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -accel "$accel" > emulator.log 2>&1 &
+          sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+          emulator @swarm -cores 2 -memory 2048 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -accel on > emulator.log 2>&1 &
           ep=$!
-          trap 'tail -40 emulator.log; adb emu kill || true' EXIT
-          for i in {1..170}; do
+          trap 'tail -12 emulator.log; adb logcat -b crash -d | tail -35 || true; adb emu kill || true' EXIT
+          for i in {1..125}; do
             kill -0 "$ep"
             if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
             sleep 4
           done
           adb shell getprop sys.boot_completed | grep -q 1
-          adb push probe /data/local/tmp/probe
-          adb shell chmod 700 /data/local/tmp/probe
-          adb forward tcp:17432 tcp:17432
-          adb shell 'cd /data/local/tmp && SWARM_TEST=1 SWARM_LOOPBACK=1 SWARM_DATA=/data/local/tmp/lab ./probe -data /data/local/tmp/lab -advertise 127.0.0.1 -name StartupProbe -port 17432' &
-          proc=$!
-          curl -fsS --retry 30 --retry-all-errors --retry-delay 1 http://127.0.0.1:17432/api/hello -o hello.json
-          grep -q '"arch":"${{ matrix.arch }}"' hello.json
-          curl -fsS http://127.0.0.1:17432/app.js -o panel.js
+          adb shell getprop ro.product.cpu.abilist
+          pkg=pl.iamtheswarm.app
+          adb install "src/android/app/build/outputs/apk/debug/app-${{ matrix.abi }}-debug.apk"
+          adb forward tcp:17432 tcp:7700
+          adb shell am start -W -n "$pkg/.MainActivity" | tee activity.log
+          grep -q 'Status: ok' activity.log
+          url=http://127.0.0.1:17432
+          curl -fsS --max-time 5 --retry 30 --retry-all-errors --retry-delay 1 "$url/api/hello" -o hello.json
+          jq -e '.arch=="${{ matrix.arch }}" and .app=="I am THE SWARM" and .platform=="android"' hello.json
+          curl -fsS "$url/app.js" -o panel.js
           grep -q timingMenu panel.js
-          sleep 10
-          kill -0 "$proc"
-          curl -fsS http://127.0.0.1:17432/api/hello | grep -q StartupProbe
+          pid=$(adb shell pidof "$pkg")
+          corepid=$(adb shell 'ps -A | grep libswarm' | awk 'NR==1 {print $2}')
+          test -n "$pid" && test -n "$corepid"
+          for i in {1..6}; do
+            sleep 10
+            test "$(adb shell pidof "$pkg")" = "$pid"
+            test "$(adb shell 'ps -A | grep libswarm' | awk 'NR==1 {print $2}')" = "$corepid"
+            curl -fsS --max-time 5 "$url/api/hello" -o next.json
+            jq -e -s '.[0].self == .[1].self and .[0].self != null' hello.json next.json
+            echo "OK after $((10*i)) seconds: activity process $pid core $corepid"
+          done
           echo PASS
+
+  arm:
+    if: ${{ !contains(github.event.head_commit.message, '[apk-only]') }}
+    name: Android ARM / QEMU userspace
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - run: |
+          git clone --single-branch --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" src
+          test "$(git -C src rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26'
+          cache: false
+      - name: Build both Android ARM executables
+        run: |
+          cd src/core
+          GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o ../../probe-arm64 .
+          export CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi29-clang"
+          GOOS=android GOARCH=arm GOARM=7 CGO_ENABLED=1 go build -trimpath -o ../../probe-arm .
+          cd ../..
+          file probe-*
+          readelf -d probe-* | grep NEEDED || true
+      - name: Get Android ARM runtime from the official SDK image
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user android-sdk-libsparse-utils
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          image="system-images;android-30;google_apis;arm64-v8a"
+          sdkmanager --install "$image" </dev/null >sdk-image.log 2>&1 || true
+          if grep -Fq 'License android-sdk-arm-dbt-license:' sdk-image.log && [ "$(grep -c '^License .*:' sdk-image.log)" -eq 1 ]; then
+            printf 'y\n' | sdkmanager --install "$image" >install.log 2>&1 || tail -c 550 install.log
+          fi
+          img="$ANDROID_HOME/system-images/android-30/google_apis/arm64-v8a/system.img"
+          test -f "$img" || { tail -c 600 sdk-image.log; exit 1; }
+          file "$img"
+          if file "$img" | grep -iq sparse; then simg2img "$img" raw.img; img=raw.img; fi
+          debugfs -R 'ls -p /' "$img" | head -40
+          mkdir -p root/system/{bin,lib,lib64,etc} root/apex/com.android.runtime
+          base=/system
+          if ! debugfs -R 'stat /system/bin' "$img" 2>/dev/null | grep -q directory; then base=""; fi
+          debugfs -R "ls -p $base/apex" "$img" | grep runtime
+          for name in lib lib64; do
+            debugfs -R "rdump $base/$name root/system" "$img"
+          done
+          if debugfs -R "stat $base/apex/com.android.runtime" "$img" 2>/dev/null | grep -q directory; then
+            debugfs -R "rdump $base/apex/com.android.runtime root/apex" "$img"
+          else
+            debugfs -R "dump $base/apex/com.android.runtime.apex runtime.zip" "$img"
+            unzip -p runtime.zip apex_payload.img >payload.img
+            for name in bin lib lib64; do
+              debugfs -R "rdump /$name root/apex/com.android.runtime" payload.img
+            done
+          fi
+          cp root/apex/com.android.runtime/bin/linker* root/system/bin/
+          chmod +x root/system/bin/linker*
+          file root/system/bin/linker*
+      - name: Check both Go Android cores against Bionic
+        run: |
+          set -eu
+          for arch in arm64 arm; do
+            if [[ "$arch" = arm64 ]]; then q=qemu-aarch64; lib=lib64; else q=qemu-arm; lib=lib; fi
+            export QEMU_LD_PREFIX="$PWD/root"
+            export QEMU_SET_ENV="LD_LIBRARY_PATH=/apex/com.android.runtime/$lib/bionic:/apex/com.android.runtime/$lib:/system/$lib"
+            python3 src/scripts/test/startup_probe.py "./probe-$arch" "$arch" "$q"
+          done
