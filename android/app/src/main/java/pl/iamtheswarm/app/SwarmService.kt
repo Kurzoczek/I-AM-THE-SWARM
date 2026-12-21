@@ -53,7 +53,7 @@ class SwarmService : Service() {
 
         /** Foldery widoczne dla użytkownika, jeśli jest dostęp do wszystkich plików. */
         fun defaultBase(ctx: Context): String {
-            return if (Environment.isExternalStorageManager()) {
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()) {
                 File(Environment.getExternalStorageDirectory(), "Swarm").absolutePath
             } else {
                 File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "Swarm").absolutePath
