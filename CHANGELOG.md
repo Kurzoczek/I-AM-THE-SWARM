@@ -4,6 +4,10 @@
 
 Najnowsze zmiany są na górze. Pierwsza sekcja trafia automatycznie do opisu każdego wydania na GitHubie, więc przed wypchnięciem warto ją uzupełnić (we wszystkich plikach `CHANGELOG*.md`).
 
+## 2026-12-28 – Prywatność danych w kodzie i wydaniach
+- Usunięto identyfikatory kont osobistych z kodu, interfejsu i metadanych instalatorów. Aktualizator rozpoznaje projekt po stałym identyfikatorze repozytorium i nadal weryfikuje źródło oraz SHA-256 pobieranych plików.
+- Dodano kontrolę kodu i plików dystrybucyjnych przed publikacją. Historyczne opisy wydań znajdują się w [archiwum](docs/RELEASE-HISTORY.md).
+
 ## 2026-12-19 – Foldery modeli i import narzędzi
 - Zakładki „Modele” i „Urządzenia” korzystają ze wspólnego domyślnego magazynu. Zmiana folderu nie przenosi plików. Ustawienia wyszukiwania i pobierania pozostają niezależne.
 - Poprawiono obsługę ścieżek Unicode i walidację paczek ZIP/JSON. Dodano weryfikację kopiowania, wskazanie konfliktów nazw i przenoszenie pojedynczych modeli Whisper GGML z poprzedniego magazynu.

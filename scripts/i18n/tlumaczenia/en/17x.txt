@@ -36,7 +36,7 @@
 2137	Author
 2138	Repository
 2139	Releases
-2141	">Kurzoczek – the author's GitHub page
+2141	">I am THE SWARM – project's GitHub page
 2142	/releases">all versions and downloadable files
 2143	/issues/new">new issue
 2144	/security/policy">vulnerability reporting rules

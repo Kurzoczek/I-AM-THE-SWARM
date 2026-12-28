@@ -13,8 +13,8 @@ Name: iamtheswarm
 Version: ${VER}
 Release: 1
 Summary: I am THE SWARM – klaster obliczeniowy z Twoich urządzeń
-License: LicenseRef-Kurzoczek
-URL: https://github.com/Kurzoczek/I-AM-THE-SWARM
+License: LicenseRef-I-am-THE-SWARM
+URL: https://github.com/repositories/1481436638
 AutoReqProv: no
 Recommends: python3-pyqt6
 %global debug_package %{nil}

@@ -25,6 +25,10 @@ jobs:
         with:
           go-version: '1.26'
           check-latest: true
+      - name: Privacy audit (source)
+        env:
+          SWARM_FORBIDDEN_IDENTIFIERS: ${{ secrets.SWARM_FORBIDDEN_IDENTIFIERS }}
+        run: python3 scripts/check-private-identifiers.py --source .
       - name: go vet
         working-directory: core
         run: go vet ./...
@@ -323,6 +327,57 @@ jobs:
           name: windows-${{ matrix.arch }}
           path: dist/
 
+  # ---------- verify real installed payloads on matching disposable Windows runners ----------
+  windows-audit:
+    needs: windows
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: windows-latest }
+          - { arch: x86, runner: windows-latest }
+          - { arch: arm64, runner: windows-11-arm }
+    steps:
+      - name: Checkout audit script
+        shell: bash
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-${{ matrix.arch }}
+          path: dist
+      - name: Install and verify distribution
+        shell: pwsh
+        env:
+          SWARM_FORBIDDEN_IDENTIFIERS: ${{ secrets.SWARM_FORBIDDEN_IDENTIFIERS }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'swarm-privacy-audit'
+          $installed = Join-Path $root 'installed'
+          New-Item -ItemType Directory -Force $root | Out-Null
+          $installer = (Resolve-Path 'dist/IamTheSwarm-windows-${{ matrix.arch }}-setup.exe').Path
+          $portable = (Resolve-Path 'dist/IamTheSwarm-windows-${{ matrix.arch }}.zip').Path
+          $arguments = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOICONS','/TASKS=""','/LANG=en',('/DIR="' + $installed + '"'))
+          $proc = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "Installer exit code: $($proc.ExitCode)" }
+          if (-not (Test-Path "$installed/IamTheSwarm.exe")) { throw "Installed executable not found" }
+          $key = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' | Get-ItemProperty | Where-Object { $_.DisplayName -eq 'I am THE SWARM' } | Select-Object -First 1
+          if (-not $key) {
+            $key = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' | Get-ItemProperty | Where-Object { $_.DisplayName -like 'I am THE SWARM *' } | Select-Object -First 1
+          }
+          if (-not $key -or $key.Publisher -ne 'I am THE SWARM') { throw "Unexpected installer publisher metadata" }
+          $key | Select-Object DisplayName, Publisher, URLInfoAbout, HelpLink, URLUpdateInfo | ConvertTo-Json | Set-Content -Encoding utf8 "$root/metadata.json"
+          python scripts/check-private-identifiers.py --artifacts "$root" --installer-proof-dir proof --record-installer "$installer" "$portable" "$installed"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-privacy-${{ matrix.arch }}
+          path: proof/
+          if-no-files-found: error
+
   # ---------- wydanie ----------
   # • build/** → zawsze beta, także przy ręcznym uruchomieniu i z dopiskiem „[wydanie]”
   # • main i master → domyślnie beta
@@ -332,7 +387,7 @@ jobs:
   # więc najpierw powstaje szkic z kompletem plików, a dopiero potem jest publikowany.
   release:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    needs: [ linux, android, windows, scan ]  # znane podatności (govulncheck) blokują wydanie
+    needs: [ linux, android, windows, windows-audit, scan ]  # znane podatności (govulncheck) blokują wydanie
     runs-on: ubuntu-latest
     steps:
       - name: Wersja
@@ -354,6 +409,13 @@ jobs:
         with:
           path: art
           merge-multiple: true
+      - name: Privacy audit (distribution files)
+        env:
+          SWARM_FORBIDDEN_IDENTIFIERS: ${{ secrets.SWARM_FORBIDDEN_IDENTIFIERS }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rpm rpm2cpio
+          python3 src/scripts/check-private-identifiers.py --artifacts art --installer-proof-dir art
       - name: Publikacja wydania
         env:
           GH_TOKEN: ${{ github.token }}
@@ -384,7 +446,7 @@ jobs:
             if [ -n "$PREV" ] && git -C src rev-parse -q --verify "$PREV^{commit}" >/dev/null; then
               echo "## Commity od $PREV"; echo
               git -C src log --no-merges --format='- %s (%h)' "$PREV..HEAD" | grep -v '^- i18n: .*segment' | head -80 || true
-              echo; echo "[Pełna lista zmian](https://github.com/$REPO/compare/$PREV...$TAG) · [CHANGELOG.md](https://github.com/$REPO/blob/main/CHANGELOG.md)"; echo
+              echo; echo "Zakres zmian: $PREV...$TAG · CHANGELOG.md w repozytorium projektu."; echo
             fi
           } > changes.md
           cat > body.md <<EOT

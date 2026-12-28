@@ -7,7 +7,7 @@
 567	Este dispositivo
 568	Canal de actualizaciones
 569	Autor y proyecto
-570	Kurzoczek – página del autor en GitHub
+570	I am THE SWARM – página del proyecto en GitHub
 571	todas las versiones y archivos descargables
 572	Informar de un problema
 573	nueva incidencia (issue)

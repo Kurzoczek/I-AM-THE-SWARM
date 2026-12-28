@@ -4,6 +4,10 @@
 
 Newest changes first. The first section goes automatically into every GitHub release description.
 
+## 2026-12-28 – Source and release privacy
+- Removed personal account identifiers from source, UI and installer metadata. The updater resolves the project by its stable repository ID and still verifies the source and SHA-256 of downloaded files.
+- Added source and distribution file checks before publication. Historical release notes are available in the [archive](docs/RELEASE-HISTORY.md).
+
 ## 2026-12-19 – Model folders and tool imports
 - Models and Devices share one default model store. Switching folders moves no files. Search and download folders remain independent.
 - Improved Unicode paths and ZIP/JSON validation. Added copy verification, name conflict details and moves for individual Whisper GGML models from the previous store.

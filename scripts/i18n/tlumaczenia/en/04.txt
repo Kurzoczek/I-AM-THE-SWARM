@@ -88,7 +88,7 @@
 567	This device
 568	Update channel
 569	Author and project
-570	Kurzoczek – the author's GitHub page
+570	I am THE SWARM – project's GitHub page
 571	all versions and downloadable files
 572	Report a problem
 573	new issue
