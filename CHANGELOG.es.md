@@ -4,6 +4,10 @@
 
 Los cambios más recientes, arriba. La primera sección se añade automáticamente a la descripción de cada versión en GitHub.
 
+## 2026-12-28 – Privacidad del código y las versiones
+- Se eliminaron identificadores de cuentas personales del código, la interfaz y los metadatos de los instaladores. El actualizador identifica el proyecto mediante el ID estable del repositorio y sigue comprobando el origen y SHA-256 de los archivos.
+- Se añadieron controles del código y los archivos de distribución antes de publicar. Las notas históricas están en el [archivo](docs/RELEASE-HISTORY.md).
+
 ## 2026-12-19 – Carpetas de modelos e importación de herramientas
 - Modelos y Dispositivos comparten la carpeta predeterminada. Cambiarla no mueve archivos ni modifica las carpetas de búsqueda y descarga.
 - Se mejoraron las rutas Unicode y la validación ZIP/JSON. Se verifican las copias, se muestran los conflictos de nombres y se pueden mover modelos Whisper GGML individuales desde la carpeta anterior.

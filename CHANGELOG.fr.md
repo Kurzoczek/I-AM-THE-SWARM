@@ -4,6 +4,10 @@
 
 Les modifications les plus récentes en haut. La première section est ajoutée automatiquement à la description de chaque version sur GitHub.
 
+## 2026-12-28 – Confidentialité du code et des versions
+- Suppression des identifiants de comptes personnels dans le code, l’interface et les métadonnées des installateurs. Le programme de mise à jour identifie le projet grâce à l’identifiant stable du dépôt et vérifie toujours la source et le SHA-256 des fichiers.
+- Contrôle du code et des fichiers de distribution avant publication. Les notes historiques sont dans les [archives](docs/RELEASE-HISTORY.md).
+
 ## 2026-12-19 – Dossiers des modèles et importation d’outils
 - Modèles et Appareils partagent le dossier par défaut. Le changer ne déplace aucun fichier et préserve les dossiers de recherche et de téléchargement.
 - Amélioration des chemins Unicode et de la validation ZIP/JSON. Vérification des copies, affichage des conflits de noms et déplacement individuel des modèles Whisper GGML depuis l’ancien dossier.

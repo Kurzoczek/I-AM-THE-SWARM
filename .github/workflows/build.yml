@@ -25,6 +25,10 @@ jobs:
         with:
           go-version: '1.26'
           check-latest: true
+      - name: Privacy audit (source)
+        env:
+          SWARM_FORBIDDEN_IDENTIFIERS: ${{ vars.SWARM_FORBIDDEN_IDENTIFIERS }}
+        run: python3 scripts/check-private-identifiers.py --source .
       - name: go vet
         working-directory: core
         run: go vet ./...
@@ -354,6 +358,13 @@ jobs:
         with:
           path: art
           merge-multiple: true
+      - name: Privacy audit (distribution files)
+        env:
+          SWARM_FORBIDDEN_IDENTIFIERS: ${{ vars.SWARM_FORBIDDEN_IDENTIFIERS }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rpm rpm2cpio innoextract
+          python3 src/scripts/check-private-identifiers.py --artifacts art
       - name: Publikacja wydania
         env:
           GH_TOKEN: ${{ github.token }}
@@ -384,7 +395,7 @@ jobs:
             if [ -n "$PREV" ] && git -C src rev-parse -q --verify "$PREV^{commit}" >/dev/null; then
               echo "## Commity od $PREV"; echo
               git -C src log --no-merges --format='- %s (%h)' "$PREV..HEAD" | grep -v '^- i18n: .*segment' | head -80 || true
-              echo; echo "[Pełna lista zmian](https://github.com/$REPO/compare/$PREV...$TAG) · [CHANGELOG.md](https://github.com/$REPO/blob/main/CHANGELOG.md)"; echo
+              echo; echo "Zakres zmian: $PREV...$TAG · CHANGELOG.md w repozytorium projektu."; echo
             fi
           } > changes.md
           cat > body.md <<EOT

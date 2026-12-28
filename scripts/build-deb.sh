@@ -11,8 +11,8 @@ cat > "$PKG/DEBIAN/control" <<CTL
 Package: iamtheswarm
 Version: ${VER}
 Architecture: ${ARCH}
-Maintainer: Kurzoczek <https://github.com/Kurzoczek>
-Homepage: https://github.com/Kurzoczek/I-AM-THE-SWARM
+Maintainer: I am THE SWARM <https://github.com/repositories/1481436638>
+Homepage: https://github.com/repositories/1481436638
 Section: net
 Priority: optional
 Recommends: python3-pyqt6

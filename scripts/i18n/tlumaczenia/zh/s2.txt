@@ -7,7 +7,7 @@
 567	此设备
 568	更新渠道
 569	作者与项目
-570	Kurzoczek – 作者的 GitHub 页面
+570	I am THE SWARM – 项目的 GitHub 页面
 571	所有版本和下载文件
 572	报告问题
 573	新建问题（issue）

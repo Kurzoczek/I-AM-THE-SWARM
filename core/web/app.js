@@ -2416,7 +2416,7 @@ function updConfirm(ids,doIt){
     <li>${st.updateRestart==="now"?"Instalacja od razu – bieżące zadania przejmą inne urządzenia.":`Każde urządzenie najpierw dokończy bieżące zadania (najwyżej ${st.updateDrainMin||15} min) i nie weźmie nowych.`}</li>
     <li>Załadowane modele: ${st.updateModels==="reload"?"zostaną wczytane od nowa":"działają dalej – aplikacja uruchamia się ponownie bez ich przerywania"} (na Androidzie i w Windows przy wymianie aplikacji – od nowa).</li>
     ${(()=>{ const ask=ids.filter(id=>{ const r=rep(id), c=r&&r.update&&r.update.silent; return c&&c!=="silent"; }); return ask.length?`<li>Potwierdzenie na urządzeniu będzie potrzebne na: ${ask.map(nodeName).map(esc).join(", ")} (${ask.map(id=>esc((SILENT_CAPS[rep(id).update.silent]||[,""])[1])).join("; ")}).</li>`:"<li>Wszystkie wybrane urządzenia zainstalują aktualizację bez pytania.</li>"; })()}</ul>
-   ${rel?`<p class="small"><a target="_blank" rel="noopener" style="color:var(--acc2)" href="https://github.com/Kurzoczek/I-AM-THE-SWARM/releases/tag/${esc(rel.tag)}">Co nowego w ${esc(rel.tag)} ↗</a> · zmienisz to w Urządzenia → Aktualizacje</p>`:""}
+   ${rel?`<p class="small"><a target="_blank" rel="noopener" style="color:var(--acc2)" href="${esc(projectLink("/releases/tag/" + encodeURIComponent(rel.tag)))}">Co nowego w ${esc(rel.tag)} ↗</a> · zmienisz to w Urządzenia → Aktualizacje</p>`:""}
    <div class="row" style="margin-top:10px"><button class="b" id="ucGo">⬆ Zainstaluj</button><button class="b2" onclick="closeModal()">Anuluj</button></div>`);
   $("#ucGo").onclick=()=>{ closeModal(); doIt(); };
 }
@@ -2665,12 +2665,11 @@ const DL_TARGETS=[
   ["mac-x64","🍎 macOS – Intel",n=>n==="IamTheSwarm-macos-x64.zip"],
   ["freebsd-amd64","😈 FreeBSD – sam rdzeń (x64)",n=>n==="swarm-freebsd-amd64"],
 ];
-const RELEASES_URL="https://github.com/Kurzoczek/I-AM-THE-SWARM/releases";
 function dlAsset(target){
   const u=(S&&S.state.update)||{}, ch=(S&&S.state.settings.updateChannel)||"beta";
   const rel=(ch==="stable"?u.stable:u.beta)||u.beta||u.stable; const t=DL_TARGETS.find(x=>x[0]===target);
   if(rel&&t){ const a=Object.values(rel.assets||{}).find(x=>t[2](x.name)); if(a) return {url:a.url,name:a.name,size:a.size,tag:rel.tag}; }
-  return {url:RELEASES_URL+(rel?"/tag/"+rel.tag:""),name:"",tag:rel?rel.tag:""};
+  return {url:projectLink("/releases"+(rel?"/tag/"+encodeURIComponent(rel.tag):"")),name:"",tag:rel?rel.tag:""};
 }
 function drawDlQR(){
   const sel=$("#dlSys"); if(!sel) return; store.set("dlSys",sel.value);

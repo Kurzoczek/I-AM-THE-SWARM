@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -39,7 +40,103 @@ var (
 	llamaTag     = "" // wersja wbudowanego llama.cpp (ustawiana przy budowaniu)
 )
 
-const updateRepo = "Kurzoczek/I-AM-THE-SWARM"
+// The numeric repository ID is stable across owner and repository renames.
+const updateRepoID int64 = 1481436638
+const updateRepoAPI = "https://api.github.com/repositories/1481436638"
+
+var updateRepoName = regexp.MustCompile(`^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+package main
+
+// Aktualizacje aplikacji z wydań na GitHubie.
+//
+// Koordynator co 6 godzin (albo na żądanie) sprawdza najnowsze wydanie w wybranym kanale
+// (beta albo stabilna). Każde urządzenie porównuje skrót SHA-256 swojego rdzenia ze skrótem
+// rdzenia w wydaniu (GitHub podaje go przy każdym pliku) – różny i nowszy = jest aktualizacja.
+// Instalacja:
+//   Android – rdzeń pobiera APK, aplikacja instaluje go (PackageInstaller),
+//   Windows – rdzeń pobiera ZIP, aplikacja podmienia pliki i uruchamia się ponownie,
+//   Linux (.deb) – usługa systemowa (root) sama pobiera i instaluje paczkę z tego repozytorium,
+//   sam plik wykonywalny – podmiana pliku i ponowne uruchomienie.
+// „Aktualizuj wszystkie” robi to po kolei, urządzenie po urządzeniu (koordynator na końcu),
+// żeby rój cały czas działał.
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Ustawiane przy kompilacji w GitHub Actions (-ldflags -X).
+var (
+	appBuild     = ""
+	appBuildTime = ""
+	llamaTag     = "" // wersja wbudowanego llama.cpp (ustawiana przy budowaniu)
+)
+
+)
+
+func decodeUpdateRepo(body io.Reader) (string, error) {
+	var metadata struct {
+		ID       int64  `json:"id"`
+		FullName string `json:"full_name"`
+	}
+	if err := json.NewDecoder(io.LimitReader(body, 1<<20)).Decode(&metadata); err != nil {
+		return "", err
+	}
+	if metadata.ID != updateRepoID || !updateRepoName.MatchString(metadata.FullName) {
+		return "", fmt.Errorf("GitHub: invalid project identity")
+	}
+	parts := strings.Split(metadata.FullName, "/")
+	if parts[1] == "." || parts[1] == ".." {
+		return "", fmt.Errorf("GitHub: invalid project path")
+	}
+	return metadata.FullName, nil
+}
+
+func resolveUpdateRepo(ctx context.Context, client *http.Client) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, updateRepoAPI, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "IamTheSwarm/"+appVersion)
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("GitHub: %s", resp.Status)
+	}
+	return decodeUpdateRepo(resp.Body)
+}
+
+// Only allow release assets from the repository resolved by its stable ID.
+func validUpdateAssetURL(raw, repo string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host != "github.com" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	prefix := "/" + repo + "/releases/download/"
+	if !strings.HasPrefix(u.Path, prefix) {
+		return false
+	}
+	parts := strings.Split(strings.TrimPrefix(u.Path, prefix), "/")
+	return len(parts) == 2 && reTag.MatchString(parts[0]) && parts[1] != "" && parts[1] != "." && parts[1] != ".."
+}
 const exitUpdate = 76 // pakiet aktualizacji gotowy – aplikacja (Android/Windows) go instaluje
 
 type RelAsset struct {
@@ -51,6 +148,7 @@ type RelAsset struct {
 
 type Release struct {
 	Tag        string              `json:"tag"`
+	ProjectURL string              `json:"projectURL,omitempty"`
 	Name       string              `json:"name"`
 	Prerelease bool                `json:"prerelease"`
 	Published  time.Time           `json:"published"`
@@ -100,7 +198,14 @@ func (s *State) channelRelease() *Release {
 // ---------- sprawdzanie wydań (koordynator) ----------
 
 func fetchReleases(ctx context.Context) (beta, stable *Release, err error) {
-	req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.github.com/repos/"+updateRepo+"/releases?per_page=30", nil)
+	repo, err := resolveUpdateRepo(ctx, httpClient)
+	if err != nil {
+		return nil, nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/"+repo+"/releases?per_page=30", nil)
+	if err != nil {
+		return nil, nil, err
+	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "IamTheSwarm/"+appVersion)
 	resp, err := httpClient.Do(req)
@@ -132,7 +237,7 @@ func fetchReleases(ctx context.Context) (beta, stable *Release, err error) {
 		if r.Draft || len(r.Assets) == 0 {
 			continue // szkic albo nieudane wydanie bez plików – nie przesłania poprzedniego
 		}
-		rel := &Release{Tag: r.Tag, Name: r.Name, Prerelease: r.Prerelease, Published: r.Published, Assets: map[string]RelAsset{}}
+		rel := &Release{Tag: r.Tag, ProjectURL: "https://github.com/" + repo, Name: r.Name, Prerelease: r.Prerelease, Published: r.Published, Assets: map[string]RelAsset{}}
 		for _, a := range r.Assets {
 			rel.Assets[a.Name] = RelAsset{Name: a.Name, URL: a.URL, Digest: a.Digest, Size: a.Size}
 		}
@@ -693,8 +798,17 @@ func copyFile(src, dst string) error {
 // downloadVerified – pobranie z GitHuba z kontrolą SHA-256 (skrót podaje GitHub przy pliku wydania).
 func downloadVerified(a RelAsset, dst string, progress func(float64)) error {
 	want := strings.TrimPrefix(a.Digest, "sha256:")
-	if want == "" || !strings.HasPrefix(a.URL, "https://github.com/"+updateRepo+"/") {
-		return fmt.Errorf("brak skrótu SHA-256 albo obcy adres pliku – przerwano")
+	if decoded, err := hex.DecodeString(want); err != nil || len(decoded) != sha256.Size || !strings.HasPrefix(a.Digest, "sha256:") {
+		return fmt.Errorf("brak prawidłowego skrótu SHA-256 – przerwano")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	repo, err := resolveUpdateRepo(ctx, httpClient)
+	if err != nil {
+		return err
+	}
+	if !validUpdateAssetURL(a.URL, repo) {
+		return fmt.Errorf("obcy adres pliku – przerwano")
 	}
 	resp, err := httpClient.Get(a.URL)
 	if err != nil {
@@ -792,7 +906,16 @@ func runSystemUpdate() int {
 	status("installing " + tag)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.github.com/repos/"+updateRepo+"/releases/tags/"+tag, nil)
+	repo, err := resolveUpdateRepo(ctx, httpClient)
+	if err != nil {
+		status("error " + err.Error())
+		return 1
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/"+repo+"/releases/tags/"+tag, nil)
+	if err != nil {
+		status("error " + err.Error())
+		return 1
+	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "IamTheSwarm-updater")
 	resp, err := http.DefaultClient.Do(req)
@@ -808,8 +931,17 @@ func runSystemUpdate() int {
 			Size   int64  `json:"size"`
 		} `json:"assets"`
 	}
-	json.NewDecoder(resp.Body).Decode(&rel)
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		status("error GitHub: " + resp.Status)
+		return 1
+	}
+	err = json.NewDecoder(resp.Body).Decode(&rel)
 	resp.Body.Close()
+	if err != nil {
+		status("error " + err.Error())
+		return 1
+	}
 	all := map[string]RelAsset{}
 	for _, x := range rel.Assets {
 		all[x.Name] = RelAsset{Name: x.Name, URL: x.URL, Digest: x.Digest, Size: x.Size}

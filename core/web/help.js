@@ -3,8 +3,16 @@
 "use strict";
 
 const HELP_OS = { windows: "🖥️ Windows", linux: "🐧 Linux", android: "📱 Android", darwin: "🍎 macOS" };
-const REPO = "https://github.com/Kurzoczek/I-AM-THE-SWARM";
-const AUTHOR = "https://github.com/Kurzoczek";
+const PROJECT_HOME = "https://github.com/repositories/1481436638";
+// Use the canonical project URL learned from the repository ID, with a neutral fallback.
+function projectLink(suffix = "") {
+  const update = (S && S.state && S.state.update) || {};
+  for (const release of [update.beta, update.stable]) {
+    const base = (release && release.projectURL) || "";
+    if (/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(base) && !base.endsWith("/.") && !base.endsWith("/..")) return base + suffix;
+  }
+  return PROJECT_HOME;
+}
 
 function helpOS() {
   const own = S && S.state && S.state.nodes[S.self] ? S.state.nodes[S.self].platform : "linux";
@@ -29,7 +37,7 @@ const HELP = [
     <p>I am THE SWARM łączy Twoje urządzenia (komputery, telefony) w jeden <b>rój</b>, który razem liczy zadania AI: rozmowy, obrazy, mowę i muzykę. Każde urządzenie może być <b>koordynatorem</b> (rozdziela pracę) albo <b>elementem</b> (liczy). Rolę rój wybiera sam – i przekazuje ją dalej, gdy koordynator zniknie.</p>
     <h4>Instalacja na tym systemie (${HELP_OS[helpOS()]})</h4>
     ${hos("windows", hsteps([
-      `Pobierz instalator <b>IamTheSwarm-windows-x64-setup.exe</b> (komputery z procesorem ARM: <b>-arm64-setup.exe</b>, stare 32-bitowe: <b>-x86-setup.exe</b>) z ${hb("strony wydań", `window.open('${REPO}/releases')`)}`,
+      `Pobierz instalator <b>IamTheSwarm-windows-x64-setup.exe</b> (komputery z procesorem ARM: <b>-arm64-setup.exe</b>, stare 32-bitowe: <b>-x86-setup.exe</b>) z ${hb("strony wydań", `window.open('${projectLink('/releases')}')`)}`,
       "Uruchom instalator – nie potrzebuje uprawnień administratora. Doda aplikację do menu Start i (do wyboru) do autostartu; odinstalujesz ją w Ustawieniach → Aplikacje.",
       "Panel roju otwiera się w przeglądarce. Aplikacja działa w tle jako ikona w zasobniku obok zegara – stamtąd otworzysz panel ponownie.",
       "Wersja przenośna bez instalacji: <b>IamTheSwarm-windows-x64.zip</b> – rozpakuj do stałego folderu i uruchom <b>IamTheSwarm.exe</b>.",
@@ -411,15 +419,15 @@ async function vInfo() {
       <span>To urządzenie</span><span>${esc(h.name || "")} · ${platIcon(h.platform || "")} · ${esc(h.arch || "")}</span>
       <span>Rodzaj instalacji</span><span>${esc({ deb: "paczka Linux (.deb/.rpm)", android: "aplikacja Android", windows: "aplikacja Windows", binary: "plik programu" }[h.kind] || h.kind || "")}</span>
       <span>Silnik LLM</span><span>llama.cpp${h.llama ? " " + esc(h.llama) : ""}</span>
-      <span>Kanał aktualizacji</span><span>${ch === "stable" ? "stabilny" : "beta"}${rel ? ` · najnowsze: <a target="_blank" style="color:var(--acc2)" href="${REPO}/releases/tag/${esc(rel.tag)}">${esc(rel.tag)}</a>` : ""}</span>
+      <span>Kanał aktualizacji</span><span>${ch === "stable" ? "stabilny" : "beta"}${rel ? ` · najnowsze: <a target="_blank" style="color:var(--acc2)" href="${esc(projectLink("/releases/tag/" + encodeURIComponent(rel.tag)))}">${esc(rel.tag)}</a>` : ""}</span>
       <span>Go</span><span>${esc(h.go || "")}</span></div></div>
    <div class="card"><h3>Autor i projekt</h3>
     <div class="kv small">
-      <span>Autor</span><span><a target="_blank" style="color:var(--acc2)" href="${AUTHOR}">Kurzoczek – strona autora na GitHubie</a></span>
-      <span>Repozytorium</span><span><a target="_blank" style="color:var(--acc2)" href="${REPO}">${REPO.replace("https://", "")}</a></span>
-      <span>Wydania</span><span><a target="_blank" style="color:var(--acc2)" href="${REPO}/releases">wszystkie wersje i pliki do pobrania</a></span>
-      <span>Zgłoś problem</span><span><a target="_blank" style="color:var(--acc2)" href="${REPO}/issues/new">nowe zgłoszenie (issue)</a></span>
-      <span>Bezpieczeństwo</span><span><a target="_blank" style="color:var(--acc2)" href="${REPO}/security/policy">zasady zgłaszania luk</a></span></div>
+      <span>Autor</span><span><a target="_blank" style="color:var(--acc2)" href="${esc(projectLink())}">I am THE SWARM – strona projektu na GitHubie</a></span>
+      <span>Repozytorium</span><span><a target="_blank" style="color:var(--acc2)" href="${esc(projectLink())}">I am THE SWARM</a></span>
+      <span>Wydania</span><span><a target="_blank" style="color:var(--acc2)" href="${esc(projectLink("/releases"))}">wszystkie wersje i pliki do pobrania</a></span>
+      <span>Zgłoś problem</span><span><a target="_blank" style="color:var(--acc2)" href="${esc(projectLink("/issues/new"))}">nowe zgłoszenie (issue)</a></span>
+      <span>Bezpieczeństwo</span><span><a target="_blank" style="color:var(--acc2)" href="${esc(projectLink("/security/policy"))}">zasady zgłaszania luk</a></span></div>
     <p class="small muted" style="margin-top:10px">Rój działa w całości w Twojej sieci. Z internetu korzysta tylko przy sprawdzaniu aktualizacji (GitHub), pobieraniu modeli (Hugging Face) i programów (GitHub, menedżery pakietów).</p></div>
    <div class="card"><h3>Wersje urządzeń w roju</h3><div style="overflow:auto"><table><tr><th>Urządzenie</th><th>System</th><th>Wersja</th><th>Stan</th></tr>${ver}</table></div>
     <div style="margin-top:8px">${hgo("urzadzenia", "Aktualizacje", "updBox")}</div></div>
