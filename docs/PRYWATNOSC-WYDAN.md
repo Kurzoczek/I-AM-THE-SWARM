@@ -15,6 +15,6 @@ python3 scripts/check-private-identifiers.py --source .
 python3 scripts/check-private-identifiers.py --artifacts dist
 ```
 
-Dla gotowych pakietów DEB/RPM/instalatorów Windows wymagane są odpowiednio dpkg-deb, rpm/rpm2cpio i innoextract. Nie publikuj plików, których kontrola nie została zakończona.
+Pakiety DEB i RPM są kontrolowane przy użyciu dpkg-deb i rpm/rpm2cpio. Instalatory Windows testujemy na jednorazowych maszynach zgodnej architektury z rzeczywistą instalacją, kontrolą metadanych i porównaniem plików z paczką ZIP. Przed publikacją ponownie sprawdzane są SHA-256 instalatora oraz ZIP względem zapisanej kontroli tej instalacji. Narzędzie innoextract pozostaje opcją do lokalnego testowania zgodnych starszych instalatorów. Nie publikuj plików, których kontrola nie została zakończona.
 
 Archiwum wcześniejszych opisów: [RELEASE-HISTORY.md](RELEASE-HISTORY.md). Usunięcie wydania lub tagu nie usuwa automatycznie wszystkich starych commitów, klonów i kopii pobranych przez użytkowników.

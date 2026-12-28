@@ -2,7 +2,9 @@
 """Check source and distribution files for private build identifiers."""
 
 import argparse
+import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -20,11 +22,12 @@ def identifiers():
 
 
 class Audit:
-    def __init__(self, names):
+    def __init__(self, names, proof_dir=None):
         self.patterns = {name.encode(enc) for name in names
                          for enc in ("utf-8", "utf-16le", "utf-16be")}
         self.overlap = max((len(p) for p in self.patterns), default=1) - 1
         self.hits = 0
+        self.proof_dir = proof_dir
 
     def stream(self, stream, label):
         tail = b""
@@ -88,6 +91,18 @@ class Audit:
             self.command_stream(["rpm2cpio", str(path)], label + ":payload")
             self.command_stream(["rpm", "-qp", "--qf", "%{LICENSE} %{URL} %{PACKAGER}", str(path)], label + ":metadata")
         elif packages and lower.endswith("-setup.exe"):
+            if self.proof_dir is not None:
+                proof = self.proof_dir / (path.name + ".privacy.json")
+                metadata = json.loads(proof.read_text(encoding="utf-8"))
+                portable = path.with_name(path.name.replace("-setup.exe", ".zip"))
+                if (metadata.get("installer") != path.name
+                        or metadata.get("installer_sha256") != digest_path(path)
+                        or metadata.get("portable") != portable.name
+                        or metadata.get("portable_sha256") != digest_path(portable)
+                        or not isinstance(metadata.get("payload_files_verified"), int)
+                        or metadata["payload_files_verified"] <= 0):
+                    raise ValueError(f"Missing or mismatched Windows installer audit: {label}")
+                return
             with tempfile.TemporaryDirectory() as work:
                 subprocess.run(["innoextract", "--silent", "--extract",
                                 "--output-dir", work, str(path)], check=True)
@@ -96,15 +111,61 @@ class Audit:
                         self.file(member, label + ":" + member.relative_to(work).as_posix())
 
 
+def digest_stream(stream):
+    digest = hashlib.sha256()
+    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        digest.update(chunk)
+    return digest.hexdigest()
+
+
+def digest_path(path):
+    with path.open("rb") as stream:
+        return digest_stream(stream)
+
+
+def record_installer_proof(installer, portable, installed, proof_dir):
+    root = installed.resolve()
+    if not (root / "IamTheSwarm.exe").is_file():
+        raise ValueError("The installer did not install the application")
+    checked = 0
+    with zipfile.ZipFile(portable) as archive:
+        for member in archive.infolist():
+            if member.is_dir():
+                continue
+            destination = (root / member.filename).resolve()
+            if not destination.is_relative_to(root) or not destination.is_file():
+                raise ValueError("Installer payload does not match the portable package")
+            with archive.open(member) as stream:
+                expected = digest_stream(stream)
+            if digest_path(destination) != expected:
+                raise ValueError("Installer payload differs from the portable package")
+            checked += 1
+    if not checked:
+        raise ValueError("Portable package is empty")
+    proof_dir.mkdir(parents=True, exist_ok=True)
+    metadata = {
+        "installer": installer.name,
+        "installer_sha256": digest_path(installer),
+        "portable": portable.name,
+        "portable_sha256": digest_path(portable),
+        "payload_files_verified": checked,
+    }
+    (proof_dir / (installer.name + ".privacy.json")).write_text(
+        json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    print(f"Installer payload: {checked} files verified against the portable package.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path)
     parser.add_argument("--artifacts", type=Path)
+    parser.add_argument("--installer-proof-dir", type=Path)
+    parser.add_argument("--record-installer", nargs=3, type=Path, metavar=("SETUP_EXE", "PORTABLE_ZIP", "INSTALLED_DIR"))
     args = parser.parse_args()
     names = identifiers()
     if not names or not (args.source or args.artifacts):
         parser.error("Provide identifiers through the environment and a scan directory.")
-    audit = Audit(names)
+    audit = Audit(names, args.installer_proof_dir)
     count = 0
     if args.source:
         root = args.source.resolve()
@@ -124,7 +185,16 @@ def main():
     if not count:
         raise RuntimeError("No files were checked")
     print(f"Privacy audit: {count} files, {audit.hits} matches.")
-    return int(audit.hits != 0)
+    if audit.hits:
+        return 1
+    if args.record_installer:
+        if args.installer_proof_dir is None or args.artifacts is None:
+            parser.error("Recording an installer requires an artifact scan and proof directory.")
+        installer, portable, installed = args.record_installer
+        if not installed.resolve().is_relative_to(args.artifacts.resolve()):
+            parser.error("Installed payload must be covered by the artifact scan.")
+        record_installer_proof(installer, portable, installed, args.installer_proof_dir)
+    return 0
 
 
 if __name__ == "__main__":
