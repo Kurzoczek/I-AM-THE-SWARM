@@ -27,7 +27,7 @@ jobs:
           check-latest: true
       - name: Privacy audit (source)
         env:
-          SWARM_FORBIDDEN_IDENTIFIERS: ${{ vars.SWARM_FORBIDDEN_IDENTIFIERS }}
+          SWARM_FORBIDDEN_IDENTIFIERS: ${{ secrets.SWARM_FORBIDDEN_IDENTIFIERS }}
         run: python3 scripts/check-private-identifiers.py --source .
       - name: go vet
         working-directory: core
@@ -360,7 +360,7 @@ jobs:
           merge-multiple: true
       - name: Privacy audit (distribution files)
         env:
-          SWARM_FORBIDDEN_IDENTIFIERS: ${{ vars.SWARM_FORBIDDEN_IDENTIFIERS }}
+          SWARM_FORBIDDEN_IDENTIFIERS: ${{ secrets.SWARM_FORBIDDEN_IDENTIFIERS }}
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends rpm rpm2cpio innoextract
