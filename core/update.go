@@ -44,49 +44,7 @@ var (
 const updateRepoID int64 = 1481436638
 const updateRepoAPI = "https://api.github.com/repositories/1481436638"
 
-var updateRepoName = regexp.MustCompile(`^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+package main
-
-// Aktualizacje aplikacji z wydań na GitHubie.
-//
-// Koordynator co 6 godzin (albo na żądanie) sprawdza najnowsze wydanie w wybranym kanale
-// (beta albo stabilna). Każde urządzenie porównuje skrót SHA-256 swojego rdzenia ze skrótem
-// rdzenia w wydaniu (GitHub podaje go przy każdym pliku) – różny i nowszy = jest aktualizacja.
-// Instalacja:
-//   Android – rdzeń pobiera APK, aplikacja instaluje go (PackageInstaller),
-//   Windows – rdzeń pobiera ZIP, aplikacja podmienia pliki i uruchamia się ponownie,
-//   Linux (.deb) – usługa systemowa (root) sama pobiera i instaluje paczkę z tego repozytorium,
-//   sam plik wykonywalny – podmiana pliku i ponowne uruchomienie.
-// „Aktualizuj wszystkie” robi to po kolei, urządzenie po urządzeniu (koordynator na końcu),
-// żeby rój cały czas działał.
-
-import (
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-	"net/url"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"regexp"
-	"runtime"
-	"sort"
-	"strings"
-	"sync"
-	"time"
-)
-
-// Ustawiane przy kompilacji w GitHub Actions (-ldflags -X).
-var (
-	appBuild     = ""
-	appBuildTime = ""
-	llamaTag     = "" // wersja wbudowanego llama.cpp (ustawiana przy budowaniu)
-)
-
-)
+var updateRepoName = regexp.MustCompile(`^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$`)
 
 func decodeUpdateRepo(body io.Reader) (string, error) {
 	var metadata struct {
