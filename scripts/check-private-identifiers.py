@@ -2,6 +2,7 @@
 """Check source and distribution files for private build identifiers."""
 
 import argparse
+import codecs
 import hashlib
 import io
 import json
@@ -12,40 +13,135 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import unicodedata
 import zipfile
+
+
+# Bound the memory used by a malicious or malformed combining sequence.
+MAX_COMBINING_SEQUENCE = 65536
+READ_SIZE = 1024 * 1024
+
+
+def fold_identifier(value):
+    """Compatibility-decompose, casefold and canonical-order Unicode text."""
+    if value.isascii():
+        return value.lower()
+    return unicodedata.normalize(
+        "NFKD", unicodedata.normalize("NFKD", value).casefold())
 
 
 def identifiers():
     values = [os.environ.get("GITHUB_REPOSITORY_OWNER", "")]
     values.extend(re.split(r"[,;\n]+", os.environ.get("SWARM_FORBIDDEN_IDENTIFIERS", "")))
-    return sorted({v.strip().lower() for v in values if v.strip()})
+    return sorted({v.strip() for v in values if v.strip()})
+
+
+class DecompositionStream:
+    """Emit complete NFKD segments; preserve canonical order across reads."""
+
+    def __init__(self):
+        self.pending = ""
+
+    def feed(self, text, final=False):
+        if not text and not final:
+            return ""
+        value = self.pending + text
+        if not value.isascii():
+            value = unicodedata.normalize("NFKD", value)
+        if final:
+            self.pending = ""
+            return value
+        # NFKD never composes across a starter (combining class zero).
+        boundary = len(value) - 1
+        while boundary >= 0 and unicodedata.combining(value[boundary]):
+            boundary -= 1
+        boundary = max(0, boundary)
+        self.pending = value[boundary:]
+        if len(self.pending) > MAX_COMBINING_SEQUENCE:
+            raise ValueError("Unicode combining sequence exceeds the scanner limit")
+        return value[:boundary]
+
+
+class UnicodeSearchStream:
+    """Decode arbitrary bytes without joining text across invalid sequences."""
+
+    def __init__(self, encoding, offset, names, overlap):
+        self.decoder = codecs.getincrementaldecoder(encoding)(errors="replace")
+        self.offset = offset
+        self.first = DecompositionStream()
+        self.second = DecompositionStream()
+        self.names = names
+        self.overlap = overlap
+        self.tail = ""
+
+    def feed(self, data, final=False):
+        if self.offset:
+            skip = min(self.offset, len(data))
+            data = data[skip:]
+            self.offset -= skip
+        text = self.decoder.decode(data, final=final)
+        folded = self.first.feed(text, final=final).casefold()
+        normalized = self.second.feed(folded, final=final)
+        if not normalized:
+            return False
+        value = self.tail + normalized
+        if any(name in value for name in self.names):
+            return True
+        self.tail = value[-self.overlap:] if self.overlap else ""
+        return False
 
 
 class Audit:
     def __init__(self, names, proof_dir=None):
-        self.patterns = {name.encode(enc) for name in names
-                         for enc in ("utf-8", "utf-16le", "utf-16be")}
-        self.overlap = max((len(p) for p in self.patterns), default=1) - 1
+        self.names = tuple(sorted({fold_identifier(name) for name in names if name}))
+        self.text_overlap = max((len(name) for name in self.names), default=1) - 1
+        # Preserve the fast byte search for ASCII identifiers only. Applying
+        # bytes.lower() to an encoded non-ASCII character corrupts UTF-16.
+        self.ascii_patterns = {
+            name.encode(enc) for name in self.names if name.isascii()
+            for enc in ("utf-8", "utf-16le", "utf-16be")
+        }
+        self.byte_overlap = max((len(p) for p in self.ascii_patterns), default=1) - 1
+        # Exact byte matches also protect non-ASCII identifiers embedded at
+        # arbitrary offsets in executables and other binary files.
+        self.exact_patterns = {
+            name.encode(enc) for name in names if not name.isascii()
+            for enc in ("utf-8", "utf-16le", "utf-16be")
+        }
+        self.byte_overlap = max(self.byte_overlap,
+                                max((len(p) for p in self.exact_patterns), default=1) - 1)
         self.hits = 0
         self.proof_dir = proof_dir
 
     def stream(self, stream, label):
         tail = b""
+        readers = [
+            UnicodeSearchStream(enc, offset, self.names, self.text_overlap)
+            for enc, offset in (("utf-8", 0), ("utf-16le", 0), ("utf-16le", 1),
+                                ("utf-16be", 0), ("utf-16be", 1))
+        ]
         while True:
-            data = stream.read(1024 * 1024)
-            if not data:
-                return
-            data = tail + data.lower()
-            if any(p in data for p in self.patterns):
+            data = stream.read(READ_SIZE)
+            final = not data
+            if data:
+                window = tail + data
+                lowered = window.lower()
+                hit = (any(p in lowered for p in self.ascii_patterns)
+                       or any(p in window for p in self.exact_patterns))
+                tail = window[-self.byte_overlap:] if self.byte_overlap else b""
+            else:
+                hit = False
+            if hit or any(reader.feed(data, final=final) for reader in readers):
                 self.hits += 1
                 # Do not echo the matching text or personal identifiers.
                 print(f"Privacy identifier found in {label}", file=sys.stderr)
                 return
-            tail = data[-self.overlap:] if self.overlap else b""
+            if final:
+                return
 
     def name(self, label):
-        data = label.encode("utf-8", errors="replace")
-        if any(p in data.lower() for p in self.patterns):
+        value = fold_identifier(label)
+        if any(name in value for name in self.names):
             self.hits += 1
             print("Privacy identifier found in a file name", file=sys.stderr)
             return "[redacted file name]"

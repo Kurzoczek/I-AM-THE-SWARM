@@ -6,7 +6,7 @@ Aktualizator identyfikuje repozytorium po niezmiennym identyfikatorze numeryczny
 
 ## Kontrola przed wydaniem
 
-Workflow budowania sprawdza kod oraz pakiety przed publikacją. Domyślnie odrzuca utrwalony identyfikator bieżącego właściciela repozytorium. Dodatkowe identyfikatory (np. lokalne nazwy użytkowników) można podać jako sekret repozytorium `SWARM_FORBIDDEN_IDENTIFIERS`, oddzielając je przecinkiem lub nową linią. Nie zapisuj ich w plikach projektu. Kontrola uwzględnia kodowanie UTF-8 i UTF-16 oraz pliki wewnątrz obsługiwanych archiwów i pakietów.
+Workflow budowania sprawdza kod oraz pakiety przed publikacją. Domyślnie odrzuca utrwalony identyfikator bieżącego właściciela repozytorium. Dodatkowe identyfikatory (np. lokalne nazwy użytkowników) można podać jako sekret repozytorium `SWARM_FORBIDDEN_IDENTIFIERS`, oddzielając je przecinkiem lub nową linią. Nie zapisuj ich w plikach projektu. Kontrola uwzględnia UTF-8 oraz UTF-16 LE/BE (także ciągi na nieparzystych offsetach w binariach), pełne Unicode casefold, normalizację zgodności NFKD i pliki wewnątrz obsługiwanych archiwów i pakietów. Sekwencje Unicode zachowują kolejność kanoniczną również na granicach odczytów. Skaner nie tłumaczy nazw ani nie utożsamia dowolnych podobnych znaków z różnych alfabetów: takie warianty należy dodać do sekretu. Długie, nieprawidłowe sekwencje znaków łączących mogą spowodować przerwanie kontroli zamiast pominięcia danych. Bardzo krótkie identyfikatory oraz normalizacja zgodności mogą powodować fałszywe alarmy; preferuj pełne, charakterystyczne nazwy. Kontrola Unicode plików binarnych jest bardziej kosztowna niż proste porównanie bajtów.
 
 Lokalnie ustaw odpowiednie zmienne w środowisku procesu, a następnie wykonaj:
 
