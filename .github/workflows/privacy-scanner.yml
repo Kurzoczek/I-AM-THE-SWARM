@@ -1,0 +1,32 @@
+name: Privacy scanner regression tests
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/check-private-identifiers.py'
+      - 'scripts/test/test_private_identifiers.py'
+      - '.github/workflows/privacy-scanner.yml'
+      - '.github/workflows/build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  privacy-scanner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch SHA-256 pull request source
+        shell: bash
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          git clone --no-checkout --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" src
+          git -C src fetch --depth 1 origin "refs/pull/$PR_NUMBER/head"
+          git -C src checkout --detach FETCH_HEAD
+          test "$(git -C src rev-parse HEAD)" = "$PR_HEAD_SHA"
+      - name: Run isolated Unicode regression tests (no repository secrets)
+        working-directory: src
+        run: python3 -B -m unittest discover -s scripts/test -p test_private_identifiers.py -v

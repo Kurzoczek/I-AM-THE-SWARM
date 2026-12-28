@@ -25,6 +25,8 @@ jobs:
         with:
           go-version: '1.26'
           check-latest: true
+      - name: Privacy scanner regression tests
+        run: python3 -B -m unittest discover -s scripts/test -p test_private_identifiers.py
       - name: Privacy audit (source)
         env:
           SWARM_FORBIDDEN_IDENTIFIERS: ${{ secrets.SWARM_FORBIDDEN_IDENTIFIERS }}
