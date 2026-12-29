@@ -26,6 +26,18 @@ jobs:
             TAG=$(gh api "repos/$REPO/releases?per_page=50" --jq '[.[] | select(.prerelease)][0].tag_name')
           fi
           [ -n "$TAG" ] && [ "$TAG" != "null" ] || { echo "Brak wersji beta"; exit 1; }
+          # Do not promote historical unsigned releases or incomplete signature sets.
+          RELEASE=$(gh api "repos/$REPO/releases/tags/$TAG")
+          if ! jq -e '
+            (.assets // []) as $assets
+            | [$assets[] | select(.name | endswith(".sig") | not)] as $payloads
+            | (($payloads | length) > 0) and
+              all($payloads[]; .name as $name |
+                any($assets[]; .name == ($name + ".sig") and .size == 88))
+          ' <<< "$RELEASE" >/dev/null; then
+            echo "::error::Release is missing one or more Ed25519 signature assets; promotion blocked"
+            exit 1
+          fi
           ID=$(gh api "repos/$REPO/releases/tags/$TAG" --jq .id)
           NAME=$(gh api "repos/$REPO/releases/tags/$TAG" --jq .name | sed 's/ beta [0-9]*$//')
           BODY=$(gh api "repos/$REPO/releases/tags/$TAG" --jq .body | sed 's/^⚠️ \*\*Wersja beta\*\*.*$/✅ Wersja stabilna (zatwierdzona po testach)./')

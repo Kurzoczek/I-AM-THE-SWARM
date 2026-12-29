@@ -31,3 +31,7 @@ podpisanie zmodyfikowanego pliku. Zabezpiecz dostęp do repozytorium i klucza pr
 zaplanowanym procesie. Bieżący workflow nie dopuszcza publikacji bez podpisów. Uzupełnianie
 podpisów w opublikowanych wydaniach nie jest możliwe, gdy GitHub wymusza niezmienność wydań;
 w takim przypadku przygotuj kolejne podpisane wydanie.
+
+Akcja zatwierdzania bety wymaga kompletu plików podpisów dla wszystkich zasobów. Sprawdza
+obecność podpisów i ich deklarowany rozmiar, a kryptograficzna weryfikacja pozostaje zadaniem
+aktualizatora na urządzeniu.
