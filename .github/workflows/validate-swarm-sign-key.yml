@@ -1,0 +1,106 @@
+name: Validate SWARM_SIGN_KEY
+
+on:
+  push:
+    branches:
+      - 'diagnostics/swarm-sign-key-20261229'
+    paths:
+      - '.github/workflows/validate-swarm-sign-key.yml'
+
+permissions: {}
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Compile isolated diagnostic and run synthetic self-test
+        shell: bash
+        env:
+          GO111MODULE: 'off'
+          GOTOOLCHAIN: local
+        run: |
+          cat > "$RUNNER_TEMP/validate-swarm-key.go" <<'GO'
+          package main
+          
+          import (
+            "bytes"
+            "crypto/ed25519"
+            "crypto/rand"
+            "crypto/sha256"
+            "encoding/base64"
+            "encoding/hex"
+            "fmt"
+            "os"
+            "strings"
+          )
+          
+          func diagnose(raw string) string {
+            s := strings.TrimSpace(raw)
+            if s == "" { return "MISSING_OR_EMPTY" }
+            if strings.HasPrefix(s, "\"" ) || strings.HasPrefix(s, "'") {
+              return "SURROUNDING_QUOTES"
+            }
+            if strings.HasPrefix(s, "-----BEGIN ") { return "PEM_NOT_SUPPORTED" }
+            if len(s) == 128 || len(s) == 64 {
+              if _, err := hex.DecodeString(s); err == nil { return "POSSIBLE_HEX_FORMAT" }
+            }
+            key, err := base64.StdEncoding.DecodeString(s)
+            if err != nil {
+              if _, e := base64.RawStdEncoding.DecodeString(s); e == nil { return "UNPADDED_BASE64" }
+              if _, e := base64.URLEncoding.DecodeString(s); e == nil { return "URL_SAFE_BASE64" }
+              if _, e := base64.RawURLEncoding.DecodeString(s); e == nil { return "UNPADDED_URL_SAFE_BASE64" }
+              return "INVALID_STANDARD_BASE64"
+            }
+            if len(key) == ed25519.SeedSize { return "32_BYTES_SEED_OR_PUBLIC_KEY" }
+            if len(key) != ed25519.PrivateKeySize { return "UNEXPECTED_DECODED_LENGTH" }
+            reconstructed := ed25519.NewKeyFromSeed(key[:ed25519.SeedSize])
+            if !bytes.Equal(key, reconstructed) { return "INCONSISTENT_PRIVATE_KEY" }
+            digest := sha256.Sum256([]byte("SWARM signing diagnostic"))
+            sig := ed25519.Sign(ed25519.PrivateKey(key), digest[:])
+            if !ed25519.Verify(reconstructed.Public().(ed25519.PublicKey), digest[:], sig) {
+              return "SIGN_VERIFY_FAILED"
+            }
+            return "VALID_ED25519_SIGN_VERIFY_OK"
+          }
+          
+          func selfTest() bool {
+            _, key, err := ed25519.GenerateKey(rand.Reader)
+            if err != nil { return false }
+            b64 := base64.StdEncoding.EncodeToString(key)
+            broken := append([]byte(nil), key...)
+            broken[0] ^= 1
+            for _, c := range []struct{ value, expected string }{
+              {"", "MISSING_OR_EMPTY"},
+              {b64, "VALID_ED25519_SIGN_VERIFY_OK"},
+              {" \t"+b64+"\n", "VALID_ED25519_SIGN_VERIFY_OK"},
+              {" "+b64+" ", "VALID_ED25519_SIGN_VERIFY_OK"},
+              {"\""+b64+"\"", "SURROUNDING_QUOTES"},
+              {base64.StdEncoding.EncodeToString(key.Seed()), "32_BYTES_SEED_OR_PUBLIC_KEY"},
+              {base64.RawStdEncoding.EncodeToString(key), "UNPADDED_BASE64"},
+              {base64.StdEncoding.EncodeToString(broken), "INCONSISTENT_PRIVATE_KEY"},
+            } {
+              if diagnose(c.value) != c.expected { return false }
+            }
+            return true
+          }
+          
+          func main() {
+            if len(os.Args) == 2 && os.Args[1] == "--self-test" {
+              if !selfTest() { fmt.Println("Synthetic self-test failed"); os.Exit(1) }
+              fmt.Println("Synthetic self-test passed")
+              return
+            }
+            result := diagnose(os.Getenv("SWARM_SIGN_KEY"))
+            fmt.Println("Signing diagnostic:", result)
+            if result != "VALID_ED25519_SIGN_VERIFY_OK" { os.Exit(1) }
+          }
+          GO
+          go build -o "$RUNNER_TEMP/validate-swarm-key" "$RUNNER_TEMP/validate-swarm-key.go"
+          "$RUNNER_TEMP/validate-swarm-key" --self-test
+      - name: Check existing repository secret without exposing it
+        shell: bash
+        env:
+          SWARM_SIGN_KEY: ${{ secrets.SWARM_SIGN_KEY }}
+        run: |
+          "$RUNNER_TEMP/validate-swarm-key"
