@@ -27,6 +27,8 @@ jobs:
           check-latest: true
       - name: Privacy scanner regression tests
         run: python3 -B -m unittest discover -s scripts/test -p test_private_identifiers.py
+      - name: Release signing gate regression tests
+        run: bash scripts/test/test-release-signing.sh
       - name: Privacy audit (source)
         env:
           SWARM_FORBIDDEN_IDENTIFIERS: ${{ secrets.SWARM_FORBIDDEN_IDENTIFIERS }}
@@ -397,6 +399,7 @@ jobs:
         run: |
           # full commit history (without file contents) – the changelog lists commits since the previous release
           git clone --filter=blob:none --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" src
+          test "$(git -C src rev-parse HEAD)" = "$GITHUB_SHA"
           V=$(grep -oP 'appVersion = "\K[^"]+' src/core/util.go)
           MSG=$(git -C src log -1 --format=%B)
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
@@ -472,16 +475,12 @@ jobs:
           shopt -s nullglob
           FILES=(art/*.apk art/*-setup.exe art/*.zip art/*.deb art/*.rpm art/*.tar.gz art/swarm-*)
           [ ${#FILES[@]} -gt 0 ] || { echo "Brak plików do wydania"; exit 1; }
-          # Podpisanie plików wydania (gdy ustawiono sekret SWARM_SIGN_KEY): każdy plik dostaje
-          # „<plik>.sig”, a urządzenia z wbudowanym kluczem publicznym instalują tylko podpisane.
-          if [ -n "$SWARM_SIGN_KEY" ] && [ -x art/swarm-linux-amd64 ]; then
-            for f in "${FILES[@]}"; do
-              art/swarm-linux-amd64 -sign "$f" > "$f.sig" && echo "podpisano $(basename "$f")"
-            done
-            FILES+=(art/*.sig)
-          else
-            echo "::notice::SWARM_SIGN_KEY nie ustawiony – wydanie bez podpisów (działa, ale bez weryfikacji autentyczności)"
-          fi
+          # Artifact downloads do not preserve executable permissions. The signing gate
+          # restores them and requires a valid signature for every file before any upload.
+          bash src/scripts/sign-release-assets.sh art/swarm-linux-amd64 "${FILES[@]}" || exit 1
+          for f in "${FILES[@]}"; do
+            FILES+=("$f.sig")
+          done
           if DRAFT=$(gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name==\"$TAG\") | .draft" 2>/dev/null) && [ -n "$DRAFT" ]; then
             [ "$DRAFT" = "true" ] || { echo "Wydanie $TAG jest już opublikowane – pomijam"; exit 0; }
             gh release upload "$TAG" "${FILES[@]}" --repo "$REPO" --clobber
