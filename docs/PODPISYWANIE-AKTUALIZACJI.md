@@ -25,12 +25,10 @@ Automatyczne podpisywanie daje wygodę, ale zaufanie obejmuje konto GitHub, upra
 repozytorium i CI. Przejęcie środowiska zdolnego do korzystania z sekretu może umożliwić
 podpisanie zmodyfikowanego pliku. Zabezpiecz dostęp do repozytorium i klucza prywatnego.
 
-## Podpisywanie offline
+## Publikacja wydania
 
-`scripts/podpisz-wydanie.sh` jest narzędziem do ręcznego podpisywania w odrębnym, wcześniej
-zaplanowanym procesie. Bieżący workflow nie dopuszcza publikacji bez podpisów. Uzupełnianie
-podpisów w opublikowanych wydaniach nie jest możliwe, gdy GitHub wymusza niezmienność wydań;
-w takim przypadku przygotuj kolejne podpisane wydanie.
+Bieżący workflow nie dopuszcza publikacji bez podpisów. Uzupełnianie podpisów w już
+opublikowanych, niezmiennych wydaniach nie jest możliwe; przygotuj nowe podpisane wydanie.
 
 Akcja zatwierdzania bety wymaga kompletu plików podpisów dla wszystkich zasobów. Sprawdza
 obecność podpisów i ich deklarowany rozmiar, a kryptograficzna weryfikacja pozostaje zadaniem
