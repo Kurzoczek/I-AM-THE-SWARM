@@ -39,6 +39,8 @@ jobs:
           git checkout --detach FETCH_HEAD
       - name: Privacy scanner regression tests
         run: python3 -B -m unittest discover -s scripts/test -p test_private_identifiers.py
+      - name: Release signing gate regression tests
+        run: bash scripts/test/test-release-signing.sh
       - name: Privacy audit (tracked source)
         env:
           SWARM_FORBIDDEN_IDENTIFIERS: ${{ secrets.SWARM_FORBIDDEN_IDENTIFIERS }}
